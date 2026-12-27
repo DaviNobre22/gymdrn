@@ -13,6 +13,11 @@
 		"**/__snapshots__/**",
 		"**/test/**",
 		"**/tests/**",
-		"**/e2e/**"
+		"**/e2e/**",
+		"playwright.config.ts",
+		"biome.json",
+		"**/tsconfig.json",
+		".github/**",
+		".claude/**"
 	]
 }

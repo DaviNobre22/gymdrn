@@ -7,12 +7,14 @@
 			"PowerShell(bun install --frozen-lockfile)"
 		],
 		"deny": [
-			"Bash(*wrangler deploy*)",
-			"PowerShell(*wrangler deploy*)",
-			"Bash(*wrangler delete*)",
-			"PowerShell(*wrangler delete*)",
-			"Bash(*wrangler secret *)",
-			"PowerShell(*wrangler secret *)",
+			"Bash(*wrangler*deploy*)",
+			"PowerShell(*wrangler*deploy*)",
+			"Bash(*wrangler*delete*)",
+			"PowerShell(*wrangler*delete*)",
+			"Bash(*wrangler*secret*)",
+			"PowerShell(*wrangler*secret*)",
+			"Bash(*wrangler*rollback*)",
+			"PowerShell(*wrangler*rollback*)",
 			"Bash(*wrangler*--remote*)",
 			"PowerShell(*wrangler*--remote*)"
 		]
