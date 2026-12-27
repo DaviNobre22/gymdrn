@@ -64,8 +64,10 @@ test('everything downloaded at install stays under its limit', async () => {
 
 test('opens any page with no signal, fast, on a slow CPU', async ({ page, context }) => {
 	await openInstalled(page);
-	await context.setOffline(true);
 	const cdp = await context.newCDPSession(page);
+	// Otherwise the browser's own cache could hide a file the service worker failed to save.
+	await cdp.send('Network.clearBrowserCache');
+	await context.setOffline(true);
 	await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
 
 	// Best of three: a busy machine only ever makes a run slower.
@@ -75,6 +77,8 @@ test('opens any page with no signal, fast, on a slow CPU', async ({ page, contex
 		await expect(heading(page)).toBeVisible();
 		times.push(await page.evaluate(firstPaint));
 	}
+	await page.goto('/any/deep/address');
+	await expect(page.getByRole('heading')).toBeVisible();
 	console.log(`offline open: ${times.map((ms) => ms.toFixed(0)).join(', ')} ms`);
 	expect(Math.min(...times)).toBeLessThan(OPEN_MS);
 });
@@ -91,7 +95,10 @@ test('memory and storage stay under their limits', async ({ page, context }) => 
 	expect(storage).toBeLessThanOrEqual(INSTALLED_STORAGE);
 });
 
-test('the API is never answered by the app shell', async ({ request }) => {
-	const response = await request.get('/api/unknown');
-	expect(response.status()).toBe(404);
+test('missing files and API addresses are never answered with the app page', async ({
+	request,
+}) => {
+	for (const path of ['/api/unknown', '/_app/immutable/gone.js']) {
+		expect((await request.get(path)).status()).toBe(404);
+	}
 });
