@@ -17,9 +17,13 @@ const choose = (page: Page, group: string, option: string) =>
 const background = (page: Page) =>
 	page.evaluate(() => {
 		const canvas = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
-		canvas.fillStyle = getComputedStyle(document.body).backgroundColor;
-		canvas.fillRect(0, 0, 1, 1);
-		return (canvas.getImageData(0, 0, 1, 1).data[0] ?? 0) > 127 ? 'light' : 'dark';
+		for (const element of [document.body, document.documentElement]) {
+			canvas.fillStyle = getComputedStyle(element).backgroundColor;
+			canvas.fillRect(0, 0, 1, 1);
+			const [red = 0, , , alpha] = canvas.getImageData(0, 0, 1, 1).data;
+			if (alpha === 255) return red > 127 ? 'light' : 'dark';
+		}
+		return 'none';
 	});
 const barColour = (page: Page) =>
 	page.evaluate(
@@ -114,6 +118,7 @@ test.describe('before the app code runs', () => {
 		await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
 		await page.route('**/*.js', (route) => route.abort());
 		await page.goto('/');
+		await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
 		expect(await background(page)).toBe('dark');
 	});
 
