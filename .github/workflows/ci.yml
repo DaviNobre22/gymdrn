@@ -1,0 +1,70 @@
+# Runs install, lint, typecheck and test from .claude/stack.json.
+# Copy to .github/workflows/ci.yml (GitHub) or .gitea/workflows/ci.yml (Gitea Actions).
+# On Gitea, the runner must be able to fetch these actions; if it can't reach GitHub, ask your admin
+# to mirror them or set DEFAULT_ACTIONS_URL.
+name: ci
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Read stack.json
+        id: stack
+        run: |
+          node -e 'const s = require("./.claude/stack.json"); for (const k of ["packageManager", "install", "lint", "typecheck", "test"]) console.log(k + "=" + (s[k] ?? ""))' >> "$GITHUB_OUTPUT"
+
+      - if: steps.stack.outputs.packageManager == 'pnpm' || steps.stack.outputs.packageManager == 'yarn'
+        run: corepack enable
+      - if: steps.stack.outputs.packageManager == 'bun'
+        uses: oven-sh/setup-bun@v2
+      - if: steps.stack.outputs.packageManager == 'uv'
+        uses: astral-sh/setup-uv@v5
+      - if: steps.stack.outputs.packageManager == 'pip' || steps.stack.outputs.packageManager == 'poetry'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - if: steps.stack.outputs.packageManager == 'poetry'
+        run: pipx install poetry
+      - if: steps.stack.outputs.packageManager == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - if: steps.stack.outputs.packageManager == 'cargo'
+        run: rustup toolchain install stable --profile minimal --component clippy
+
+      - name: Install
+        if: steps.stack.outputs.install != ''
+        run: ${{ steps.stack.outputs.install }}
+      - name: Lint
+        if: steps.stack.outputs.lint != ''
+        run: ${{ steps.stack.outputs.lint }}
+      - name: Typecheck
+        if: steps.stack.outputs.typecheck != ''
+        run: ${{ steps.stack.outputs.typecheck }}
+      - name: Test
+        if: steps.stack.outputs.test != ''
+        run: ${{ steps.stack.outputs.test }}
+
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # Uses the Chrome that ships with the runner.
+      - run: bun run perf

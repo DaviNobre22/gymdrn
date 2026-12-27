@@ -1,0 +1,20 @@
+{
+	"permissions": {
+		"allow": [
+			"Bash(bun run perf)",
+			"PowerShell(bun run perf)",
+			"Bash(bun install --frozen-lockfile)",
+			"PowerShell(bun install --frozen-lockfile)"
+		],
+		"deny": [
+			"Bash(*wrangler deploy*)",
+			"PowerShell(*wrangler deploy*)",
+			"Bash(*wrangler delete*)",
+			"PowerShell(*wrangler delete*)",
+			"Bash(*wrangler secret *)",
+			"PowerShell(*wrangler secret *)",
+			"Bash(*wrangler*--remote*)",
+			"PowerShell(*wrangler*--remote*)"
+		]
+	}
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+	<title>gymdrn</title>
+	<path fill="#0a0a0a" d="M0 0h512v512H0z" />
+	<path
+		fill="#fafafa"
+		d="M136 240h240v32H136zM152 168h40v176h-40zM320 168h40v176h-40zM112 200h28v112h-28zM372 200h28v112h-28z"
+	/>
+</svg>

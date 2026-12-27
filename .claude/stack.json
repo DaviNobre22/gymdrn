@@ -1,0 +1,18 @@
+{
+	"packageManager": "bun",
+	"install": "bun install --frozen-lockfile",
+	"test": "bun run test",
+	"lint": "bun run lint",
+	"typecheck": "bun run typecheck",
+	"format": "bunx --no-install biome format --write --files-ignore-unknown=true {file}",
+	"formatGlobs": ["**/*"],
+	"testGlobs": [
+		"**/*.test.*",
+		"**/*.spec.*",
+		"**/__tests__/**",
+		"**/__snapshots__/**",
+		"**/test/**",
+		"**/tests/**",
+		"**/e2e/**"
+	]
+}
