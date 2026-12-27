@@ -62,10 +62,11 @@ The owner and a few friends who already train and want to log their workouts. Ac
 
 ## Why this stack
 
-**Chosen:** SvelteKit (Svelte 5) built as a static app, with Dexie storing the data on the phone. A small Hono API runs on Cloudflare Workers with a D1 database (accessed through Drizzle). TypeScript throughout, with Bun, Biome and Vitest as tooling.
+**Chosen:** SvelteKit (Svelte 5) built as a static app, with the data stored on the phone in IndexedDB, through the tiny `idb` library. A small Hono API runs on Cloudflare Workers with a D1 database (accessed through Drizzle). TypeScript throughout, with Bun, Biome and Vitest as tooling.
 
 - **Svelte 5:** ships much less code than React (about 20 KB against 69 KB in a minimal build), which helps the first visit and slower phones. SvelteKit adds routing, per-page code splitting and offline support without extra libraries.
 - **Static app:** every screen opens from files and data already on the phone, so it works with no signal and can be packaged for the stores later.
+- **`idb` over Dexie:** about 1 KB instead of 33 KB, which leaves the room for our own screens. We write our own queries in return.
 - **Hono on Cloudflare:** the app and API share one free host, and the phone and server share the same types and validation, which makes sync safer.
 
 **Alternative:** a Go API. It is a good fit for a server of our own, but it would need separate hosting and its own copy of the types, and its speed would go unnoticed because the app never waits for the server.
