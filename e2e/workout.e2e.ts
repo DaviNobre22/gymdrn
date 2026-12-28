@@ -491,6 +491,54 @@ test('a correction is saved also when the screen is left or the workout finished
 	expect((await saved(page)).sets).toMatchObject([{ weight: 85, reps: 10 }]);
 });
 
+for (const [how, unload] of [
+	['reloading', (page: Page) => page.reload()],
+	['closing the tab', (page: Page) => page.close({ runBeforeUnload: true })],
+] as const) {
+	test(`${how} in the middle of a correction keeps the old numbers`, async ({ page, context }) => {
+		await start(page);
+		await add(page, 'Barbell Squat');
+		await add(page, 'Plank');
+		const squat = set(page, 'Barbell Squat', 1);
+		const plank = set(page, 'Plank', 1);
+		await field(squat, 'Weight (kg)').fill('80');
+		await field(squat, 'Reps').fill('12');
+		await field(plank, 'Minutes').fill('1');
+		await field(plank, 'Seconds').fill('00');
+		for (const row of [squat, plank]) {
+			await done(row).tap();
+			await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+		}
+		const other = await context.newPage();
+		await other.goto('/settings');
+		for (const [name, label, text] of [
+			['Barbell Squat', 'Weight (kg)', '8'],
+			['Barbell Squat', 'Reps', '1'],
+			['Plank', 'Seconds', '45'],
+		] as const) {
+			const tab = await context.newPage();
+			await tab.goto('/');
+			const input = field(set(tab, name, 1), label);
+			await input.tap();
+			await input.press('End');
+			await input.press('Backspace');
+			await input.press('Backspace');
+			await input.pressSequentially(text);
+			await Promise.all([
+				how === 'reloading' ? tab.waitForEvent('load') : tab.waitForEvent('close'),
+				unload(tab),
+			]);
+			await other.waitForTimeout(200);
+			const { sets: rows } = await saved(other);
+			const of = (id: string) => rows.find(({ exerciseId }) => exerciseId === id);
+			expect(of('Barbell_Squat')).toMatchObject({ weight: 80, reps: 12 });
+			expect(of('Plank')).toMatchObject({ seconds: 60 });
+			expect(rows.every(({ doneAt }) => doneAt !== null)).toBe(true);
+			if (how === 'reloading') await tab.close();
+		}
+	});
+}
+
 test('a set shows as done only after it is on the phone', async ({ page }) => {
 	await controlWrites(page);
 	await start(page);
