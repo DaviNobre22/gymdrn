@@ -89,8 +89,8 @@ export function focusField(field: SetField | undefined): void {
 	else if (field === 'seconds') secEl?.focus();
 }
 
-export function reveal(): void {
-	rowEl?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+export function element(): HTMLElement | undefined {
+	return rowEl;
 }
 
 function handleToggleDone(): void {

@@ -132,22 +132,20 @@ function pending(): Batch | null {
 		},
 		remove: { sets: sent.flatMap(({ entry, row }) => (row ? [] : entry.id)) },
 		saved() {
-			let latestDone: { workoutId: string; setId: string; doneAt: number } | null = null;
+			let latest: { entry: SetState; doneAt: number } | null = null;
 			for (const { entry, rev, row } of sent) {
 				const wasDone = entry.confirmedDoneAt;
-				const nowDone = row?.doneAt ?? null;
-				const late = entry.saved(rev, nowDone);
+				const doneAt = row?.doneAt ?? null;
+				const late = entry.saved(rev, doneAt);
 				if (entry.rev === rev) dirty.delete(entry);
 				if (late) mark(entry, true);
-				if (wasDone === null && nowDone !== null) {
-					if (!latestDone || nowDone > latestDone.doneAt) {
-						latestDone = { workoutId: entry.workoutId, setId: entry.id, doneAt: nowDone };
-					}
-				} else if (row && wasDone !== null && nowDone === null) {
-					rest.unmark(entry.id);
+				if (row && doneAt === null && wasDone !== null) rest.unmark(entry.id);
+				if (entry.justMarked && doneAt !== null && doneAt > (latest?.doneAt ?? 0)) {
+					latest = { entry, doneAt };
 				}
+				if (doneAt !== null || !row) entry.justMarked = false;
 			}
-			if (latestDone) rest.start(latestDone.workoutId, latestDone.setId, latestDone.doneAt);
+			if (latest) rest.start(latest.entry.workoutId, latest.entry.id, latest.doneAt);
 			savedWorkoutRev = rev;
 			if (dirty.size === 0 && workoutRev === rev) reported = false;
 		},
@@ -587,10 +585,13 @@ export const workoutStore = {
 				return { focusField };
 			}
 			entry.desiredDoneAt = Date.now();
+			entry.justMarked = true;
 		} else {
 			entry.desiredDoneAt = null;
+			entry.justMarked = false;
 		}
 		entry.error = null;
+		entry.markFailed = false;
 		mark(entry, true);
 		void write();
 		return {};

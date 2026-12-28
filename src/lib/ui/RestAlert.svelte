@@ -18,6 +18,7 @@ const LATE_MS = 1000;
 
 let audio: AudioContext | null = null;
 let isReady = false;
+let isBeeping = false;
 
 /** Phones only play sound once a tap has allowed it. Then it sleeps until the rest ends. */
 async function prepare(): Promise<void> {
@@ -28,18 +29,27 @@ async function prepare(): Promise<void> {
 		audio ??= new AudioContext();
 		await audio.resume();
 		isReady = true;
-		await audio.suspend();
+		if (!isBeeping) await audio.suspend();
 	} catch {
 		// The next tap tries again. The rest ends the same without sound.
 	}
 }
 
+function sleep(): void {
+	isBeeping = false;
+	void audio?.suspend().catch(() => {});
+}
+
 async function beep(): Promise<void> {
 	if (!audio) return;
 	const asked = Date.now();
+	isBeeping = true;
 	try {
 		await audio.resume();
-		if (Date.now() - asked > LATE_MS) return;
+		if (Date.now() - asked > LATE_MS) {
+			sleep();
+			return;
+		}
 		for (const delay of [0, 0.22]) {
 			const at = audio.currentTime + delay;
 			const tone = audio.createOscillator();
@@ -50,10 +60,11 @@ async function beep(): Promise<void> {
 			tone.connect(volume).connect(audio.destination);
 			tone.start(at);
 			tone.stop(at + 0.15);
-			if (delay) tone.onended = () => void audio?.suspend().catch(() => {});
+			if (delay) tone.onended = sleep;
 		}
 	} catch {
 		// The Dock and the message still say it.
+		isBeeping = false;
 	}
 }
 

@@ -6,6 +6,8 @@ export const LENGTHS = [60, 90, 120, 180] as const;
 
 const DEFAULT_LENGTH = 120;
 const MAX_SECONDS = 3600;
+/** Later than this, as when the phone slept, an alert would only be wrong. */
+const LATE_MS = 2000;
 
 interface RestState {
 	workoutId: string;
@@ -84,7 +86,7 @@ function schedule(): void {
 		timer = null;
 		tick++;
 		if (remainingMs(state) <= 0) {
-			if (isVisible()) {
+			if (isVisible() && state && Date.now() - state.endsAt < LATE_MS) {
 				over = true;
 				for (const fn of listeners) fn();
 			}

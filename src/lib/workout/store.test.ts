@@ -109,6 +109,11 @@ async function saved() {
 	return { workouts, workout, sets: workout ? await real.setsOf(workout.id) : [] };
 }
 
+/** The rest, but for the second it may lose while a test runs. */
+function localRest() {
+	return { active: rest.active, long: rest.left > 50, short: rest.left <= 60 };
+}
+
 /** What the screen shows, in the form the phone keeps it. */
 function shown() {
 	const ids = [...(store.workout?.exerciseIds ?? [])];
@@ -528,6 +533,57 @@ test('the rest goes with the workout, and stays when its set is removed', async 
 		expect(rest).toMatchObject({ active: false, canRestart: false, workoutId: null });
 		await store.start();
 	}
+});
+
+test('Undo neither starts, ends nor changes a rest', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	for (const index of [0, 1]) {
+		fill('squat', index);
+		store.toggleDone(entry('squat', index), index);
+		await settled();
+	}
+	rest.add(-60);
+	const before = localRest();
+	store.removeSet('squat', entry('squat', 0).id);
+	await settled();
+	store.undo();
+	await settled();
+	expect(localRest()).toEqual(before);
+	rest.skip();
+	store.removeExercise('squat');
+	await settled();
+	store.undo();
+	await settled();
+	expect(rest).toMatchObject({ active: false, canRestart: true });
+	// Marked, but taken away before the phone had it.
+	store.addSet('squat');
+	fill('squat', 2);
+	await settled();
+	hold();
+	store.toggleDone(entry('squat', 2), 2);
+	store.removeSet('squat', entry('squat', 2).id);
+	release();
+	await settled();
+	rest.skip();
+	store.undo();
+	await settled();
+	expect(rest.active).toBe(false);
+});
+
+test('typed numbers that could not be saved are not a mark that failed', async () => {
+	await store.addExercise(exercise('squat'));
+	failing = () => true;
+	fill('squat');
+	await settled();
+	expect(entry('squat')).toMatchObject({ error: 'saveFailed', markFailed: false });
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	expect(entry('squat')).toMatchObject({ error: 'saveFailed', markFailed: true });
+	failing = () => false;
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	expect(entry('squat')).toMatchObject({ error: null, markFailed: false });
 });
 
 test('a rest left by another workout is forgotten when this one is read', async () => {

@@ -44,7 +44,7 @@ const mode = $derived<DockMode>(
 const isPending = $derived(
 	!!current && current.entry.desiredDoneAt !== null && current.entry.confirmedDoneAt === null,
 );
-const isFailed = $derived(!!current && current.entry.error === 'saveFailed');
+const isFailed = $derived(!!current && current.entry.markFailed);
 let showSaving = $state(false);
 
 $effect(() => {
@@ -85,9 +85,11 @@ let waitingRevealFrom: string | null = null;
 
 // Scroll the next current row into view once the set logged from the Dock is confirmed.
 $effect(() => {
-	if (!waitingRevealFrom || !current) return;
-	if (current.entry.id === waitingRevealFrom) return;
-	const { exerciseId, entry } = current;
+	// Read first: an effect only runs again for what it has read.
+	const next = current;
+	if (isFailed) waitingRevealFrom = null;
+	if (!waitingRevealFrom || !next || next.entry.id === waitingRevealFrom) return;
+	const { exerciseId, entry } = next;
 	waitingRevealFrom = null;
 	void tick().then(() => onRevealCurrent(exerciseId, entry.id));
 });
@@ -115,13 +117,25 @@ $effect.pre(() => {
 	}
 });
 
-// A double tap across a swap must never skip a rest or log the next set.
-function blocked(event: MouseEvent): boolean {
-	return event.detail > 0 && event.timeStamp - swappedAt < TAP_GUARD_MS;
+// A sheet that closes uncovers the Dock, under a finger that may tap again.
+function handleSheetClosed(): void {
+	swappedAt = performance.now();
 }
 
-function handleSetDone(event: MouseEvent): void {
-	if (blocked(event) || !current || showSaving) return;
+// A second tap or key press, meant for what was there before, must never skip a rest or log a set.
+function guard(event: MouseEvent): void {
+	if (event.timeStamp - swappedAt >= TAP_GUARD_MS) return;
+	event.preventDefault();
+	event.stopPropagation();
+}
+
+/** Holding Enter down is one press. */
+function ignoreRepeat(event: KeyboardEvent): void {
+	if (event.repeat && event.key === 'Enter') event.preventDefault();
+}
+
+function handleSetDone(): void {
+	if (!current || showSaving) return;
 	const { exerciseId, entry, index } = current;
 	const result = workoutStore.toggleDone(entry, index);
 	if (result.focusField) {
@@ -130,19 +144,17 @@ function handleSetDone(event: MouseEvent): void {
 	}
 	waitingRevealFrom = entry.id;
 }
-
-function handleSkip(event: MouseEvent): void {
-	if (!blocked(event)) rest.skip();
-}
-
-function handleFinish(event: MouseEvent): void {
-	if (!blocked(event)) onFinish(mainBtnEl);
-}
 </script>
 
+<svelte:document onclosecapture={handleSheetClosed} />
+
+<!-- The buttons in it are what is pressed: this only stops what comes too soon. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <section
 	bind:this={dockEl}
 	aria-label={w.dock.label}
+	onclickcapture={guard}
+	onkeydowncapture={ignoreRepeat}
 	class="dock glass fixed z-10 mx-auto flex max-w-md items-center gap-2"
 >
 	{#if mode === 'resting'}
@@ -169,7 +181,12 @@ function handleFinish(event: MouseEvent): void {
 		>
 			+15
 		</Button>
-		<Button variant="primary" bind:element={mainBtnEl} onclick={handleSkip} class="shrink-0 px-3!">
+		<Button
+			variant="primary"
+			bind:element={mainBtnEl}
+			onclick={() => rest.skip()}
+			class="shrink-0 px-3!"
+		>
 			{w.dock.skip}
 		</Button>
 		<div aria-hidden="true" class="progress">
@@ -190,7 +207,7 @@ function handleFinish(event: MouseEvent): void {
 		<Button
 			variant="primary"
 			bind:element={mainBtnEl}
-			disabled={showSaving}
+			aria-disabled={showSaving || undefined}
 			onclick={handleSetDone}
 			class="shrink-0 px-3!"
 		>
@@ -214,21 +231,13 @@ function handleFinish(event: MouseEvent): void {
 		<Button
 			variant="primary"
 			bind:element={mainBtnEl}
-			onclick={handleFinish}
+			onclick={() => onFinish(mainBtnEl)}
 			class="min-w-0 flex-1"
 		>
 			{w.finishConfirm}
 		</Button>
 	{:else}
-		<Button
-			variant="primary"
-			href="/workout/add"
-			bind:element={mainBtnEl}
-			onclick={(event) => {
-				if (blocked(event)) event.preventDefault();
-			}}
-			class="w-full"
-		>
+		<Button variant="primary" href="/workout/add" bind:element={mainBtnEl} class="w-full">
 			<Icon name="plus" />
 			{w.addExercise}
 		</Button>

@@ -69,7 +69,7 @@ const classes = $derived(
 	background-color: var(--color-fill);
 }
 
-.btn:disabled {
+.btn:is(:disabled, [aria-disabled="true"]) {
 	opacity: 0.5;
 	pointer-events: none;
 }

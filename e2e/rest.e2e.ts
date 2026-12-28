@@ -73,6 +73,12 @@ async function resting(page: Page) {
 	await expect(timer(page)).toBeVisible();
 }
 
+/** Skips to the last seconds of a rest just started. They pass for real, as the sound needs. */
+async function nearEnd(page: Page) {
+	await page.clock.runFor(116_000);
+}
+const SOON = { timeout: 10_000 };
+
 async function visibility(page: Page, state: 'hidden' | 'visible') {
 	await page.evaluate((next) => {
 		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
@@ -220,25 +226,24 @@ test('the end of the rest is heard, felt and said once', async ({ page }) => {
 	await resting(page);
 	await expect(page.getByText('Rest over')).toHaveCount(0);
 	await expect.poll(() => page.evaluate(() => window.sound?.state)).toBe('suspended');
-	await page.clock.fastForward(115_000);
+	await nearEnd(page);
 	await expect(timer(page)).toBeVisible();
 	expect((await alerts(page)).beeps).toBe(0);
-	await page.clock.fastForward(6000);
-	await expect(timer(page)).toHaveCount(0);
-	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over');
+	await expect(timer(page)).toHaveCount(0, SOON);
+	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over', SOON);
 	await expect.poll(() => alerts(page)).toMatchObject({ beeps: 2, buzzes: 1, contexts: 1 });
 	// It sleeps between the sounds, so it costs no battery.
 	await expect.poll(() => page.evaluate(() => window.sound?.state)).toBe('suspended');
 	await expect(button(page, 'Set done')).toBeVisible();
-	await page.clock.fastForward(60_000);
+	await page.clock.runFor(60_000);
 	expect(await alerts(page)).toMatchObject({ beeps: 2, buzzes: 1 });
 	// The next one is announced again.
 	await field(set(page, 'Pullups', 2), 'Reps').fill('10');
 	await done(set(page, 'Pullups', 2)).tap();
 	await expect(timer(page)).toBeVisible();
 	await expect(page.locator('[aria-live="polite"]')).toHaveText('');
-	await page.clock.fastForward(121_000);
-	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over');
+	await nearEnd(page);
+	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over', SOON);
 	await expect.poll(async () => (await alerts(page)).beeps).toBe(4);
 });
 
@@ -257,8 +262,8 @@ test('a phone with no sound still ends the rest', async ({ page }) => {
 	});
 	await page.clock.install();
 	await resting(page);
-	await page.clock.fastForward(121_000);
-	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over');
+	await nearEnd(page);
+	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over', SOON);
 	await expect(button(page, 'Set done')).toBeVisible();
 	expect(errors).toEqual([]);
 });
@@ -270,9 +275,9 @@ test('the end of the rest shows on the other screens too', async ({ page }) => {
 	await page.getByRole('button', { name: 'Go to another screen' }).tap();
 	await page.getByRole('dialog', { name: 'Go to' }).getByRole('link', { name: 'History' }).tap();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('History');
-	await page.clock.fastForward(121_000);
+	await nearEnd(page);
 	const link = page.getByRole('link', { name: 'Go to workout' });
-	await expect(link).toBeVisible();
+	await expect(link).toBeVisible(SOON);
 	await expect.poll(async () => (await alerts(page)).beeps).toBe(2);
 	const [message, bar] = [await link.boundingBox(), await tabs(page).boundingBox()];
 	expect(message?.height).toBeGreaterThanOrEqual(48);
@@ -364,6 +369,88 @@ test('a double tap never skips a rest or logs a set', async ({ page }) => {
 	await expect(timer(page)).toBeVisible();
 });
 
+test('no extra tap or key lands on what took a button’s place', async ({ page }) => {
+	await resting(page);
+	const second = done(set(page, 'Pullups', 2));
+	await field(set(page, 'Pullups', 2), 'Reps').fill('10');
+	await page.waitForTimeout(SETTLE_MS);
+	await button(page, 'Skip').focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(300);
+	await expect(second).toHaveAttribute('aria-pressed', 'false');
+	// A key held down.
+	await press(page, 'Restart rest');
+	await page.waitForTimeout(SETTLE_MS);
+	await button(page, 'Skip').focus();
+	await page.keyboard.down('Enter');
+	for (let repeat = 0; repeat < 12; repeat++) {
+		await page.waitForTimeout(50);
+		await page.keyboard.down('Enter');
+	}
+	await page.keyboard.up('Enter');
+	await page.waitForTimeout(200);
+	await expect(second).toHaveAttribute('aria-pressed', 'false');
+	await expect(button(page, 'Set done')).toBeVisible();
+
+	// One too many on the way to zero.
+	await press(page, 'Restart rest');
+	await page.waitForTimeout(SETTLE_MS);
+	const less = await button(page, '15 seconds less').boundingBox();
+	const [x, y] = [(less?.x ?? 0) + 24, (less?.y ?? 0) + 24];
+	for (let tap = 0; tap < 9; tap++) await page.touchscreen.tap(x, y);
+	await expect(button(page, 'Set done')).toBeVisible();
+	await page.waitForTimeout(300);
+	await expect(timer(page)).toHaveCount(0);
+
+	// The Dock is under the sheet that closes.
+	await page.waitForTimeout(SETTLE_MS);
+	const main = await button(page, 'Set done').boundingBox();
+	await page.getByRole('button', { name: 'Options for set 3' }).tap();
+	const remove = page.getByRole('button', { name: 'Remove set' });
+	await expect(remove).toBeVisible();
+	await page.waitForTimeout(400);
+	await remove.tap();
+	await page.waitForTimeout(80);
+	await page.touchscreen.tap((main?.x ?? 0) + 40, (main?.y ?? 0) + 24);
+	await page.waitForTimeout(300);
+	await expect(second).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the next set comes into view after "Set done" in the Dock', async ({ page }) => {
+	await page.setViewportSize({ width: 412, height: 480 });
+	await start(page);
+	await add(page, 'Pullups', 10);
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	for (const from of ['top', 'bottom'] as const) {
+		const number = from === 'top' ? 1 : 2;
+		await page.evaluate((top) => scrollTo(0, top ? 0 : 9999), from === 'top');
+		await press(page, 'Set done');
+		await expect(done(set(page, 'Pullups', number))).toHaveAttribute('aria-pressed', 'true');
+		const next = set(page, 'Pullups', number + 1);
+		const clear = async () => {
+			const [row, bar] = [await next.boundingBox(), await dock(page).boundingBox()];
+			return !!row && !!bar && row.y >= 0 && row.y + row.height <= bar.y;
+		};
+		await expect.poll(clear).toBe(true);
+		await press(page, 'Skip');
+	}
+});
+
+test('numbers that could not be saved do not offer to mark the set', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	await page.evaluate(() => {
+		window.broken = true;
+	});
+	const row = set(page, 'Pullups', 1);
+	await field(row, 'Reps').fill('12');
+	await expect(row.getByRole('alert')).toBeVisible();
+	await expect(button(page, 'Set done')).toBeVisible();
+	await expect(button(page, 'Try again')).toHaveCount(0);
+});
+
 test('the Dock says when a set is being saved, and when it could not be', async ({ page }) => {
 	await controlWrites(page);
 	await start(page);
@@ -374,8 +461,11 @@ test('the Dock says when a set is being saved, and when it could not be', async 
 	await page.evaluate(() => {
 		window.held = true;
 	});
-	await press(page, 'Set done');
+	await page.waitForTimeout(SETTLE_MS);
+	await button(page, 'Set done').focus();
+	await page.keyboard.press('Enter');
 	await expect(button(page, 'Saving…')).toBeDisabled();
+	await expect(button(page, 'Saving…')).toBeFocused();
 	await expect(timer(page)).toHaveCount(0);
 	await page.evaluate(() => {
 		window.broken = true;
@@ -563,6 +653,7 @@ for (const [locale, text] of [
 				await check('a set');
 				await row.getByRole('button', { name: text.done, exact: true }).tap();
 				await expect(bar.getByRole('timer')).toBeVisible();
+				await page.waitForTimeout(SETTLE_MS);
 				await bar.getByRole('button', { name: /^15 (seconds more|segundos a mais)$/ }).tap();
 				// The widest it gets.
 				for (let tap = 0; tap < 35; tap++) {

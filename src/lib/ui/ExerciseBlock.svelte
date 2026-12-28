@@ -60,7 +60,7 @@ export function focusSetOptions(setId: string): void {
 }
 
 export function revealSet(setId: string): void {
-	setRefs[setId]?.reveal();
+	bringIn(setRefs[setId]?.element());
 }
 
 export function focusSetField(setId: string, field: SetField): void {

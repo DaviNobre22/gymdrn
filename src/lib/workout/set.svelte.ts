@@ -23,6 +23,10 @@ export class SetState {
 	minutesText = $state('');
 	secondsText = $state('');
 	error = $state<SetError>(null);
+	/** What could not be saved is the done mark, not only the numbers. */
+	markFailed = $state(false);
+	/** Marked done by the person, and the phone does not have it yet. Undo is not a mark. */
+	justMarked = false;
 	removed = false;
 	/** Counts the changes, `editRev` is the person's last one and `savedRev` the last on the phone. */
 	rev = 0;
@@ -135,6 +139,7 @@ export class SetState {
 		this.confirmedDoneAt = doneAt;
 		this.savedRev = rev;
 		if (rev === this.rev && this.error === 'saveFailed') this.error = null;
+		if (this.error === null) this.markFailed = false;
 		// Typed while the mark was coming off: on a set not done it counts as typed.
 		return unmarked && !this.keepsNumbers && this.take(this.typed());
 	}
@@ -146,6 +151,8 @@ export class SetState {
 		}
 		// A set that goes back to not done must have the numbers its fields show.
 		if (this.confirmedDoneAt === null) this.leave();
+		this.markFailed ||= this.desiredDoneAt !== null && this.confirmedDoneAt === null;
+		this.justMarked = false;
 		// A done mark that was never shown must not appear later by itself.
 		this.desiredDoneAt = this.confirmedDoneAt;
 	}

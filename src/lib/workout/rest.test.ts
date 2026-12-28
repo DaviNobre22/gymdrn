@@ -105,6 +105,18 @@ test('alerts once when it ends in sight', () => {
 	stop();
 });
 
+test('a clock that wakes up late says nothing', () => {
+	const onEnd = vi.fn();
+	const stop = rest.watch(onEnd);
+	rest.start('w', 'a', START);
+	// The phone slept without hiding the page.
+	vi.setSystemTime(START + 1800 * SECOND);
+	vi.advanceTimersByTime(SECOND);
+	expect(onEnd).not.toHaveBeenCalled();
+	expect(rest).toMatchObject({ active: false, over: false, canRestart: true });
+	stop();
+});
+
 test('a new rest puts the last alert away', () => {
 	const stop = rest.watch(() => {});
 	rest.start('w', 'a', START);
