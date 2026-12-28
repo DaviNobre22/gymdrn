@@ -239,14 +239,14 @@ test('a write that fails after its last record was accepted is not reported as s
 
 test('says the phone is full even when it stops the write halfway', async () => {
 	const get = IDBObjectStore.prototype.get;
-	vi.spyOn(IDBTransaction.prototype, 'error', 'get').mockReturnValue(
-		new DOMException('full', 'QuotaExceededError'),
-	);
 	vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
 		this: IDBObjectStore,
 		...args
 	) {
 		const request = get.apply(this, args);
+		Object.defineProperty(this.transaction, 'error', {
+			value: new DOMException('full', 'QuotaExceededError'),
+		});
 		queueMicrotask(() => this.transaction.abort());
 		return request;
 	});
