@@ -582,6 +582,7 @@ export const workoutStore = {
 			const focusField = entry.fill(fallbackValues(entry.exerciseId, index));
 			if (focusField) {
 				entry.error = 'fillFirst';
+				entry.markFailed = false;
 				return { focusField };
 			}
 			entry.desiredDoneAt = Date.now();

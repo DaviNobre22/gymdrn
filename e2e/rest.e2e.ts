@@ -417,6 +417,31 @@ test('no extra tap or key lands on what took a button’s place', async ({ page 
 	await expect(second).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a tap meant for the tab bar never lands on the Dock that replaces it', async ({ page }) => {
+	await start(page);
+	await add(page, 'Pullups', 2);
+	await field(set(page, 'Pullups', 1), 'Reps').fill('10');
+	await page.addInitScript(() => {
+		const observer = new MutationObserver(() => {
+			const buttons = document.querySelectorAll<HTMLElement>('section.glass button');
+			const main = [...buttons].at(-1);
+			if (!main) return;
+			observer.disconnect();
+			setTimeout(() => {
+				main.click();
+				document.documentElement.dataset.tapped = 'yes';
+			}, 60);
+		});
+		observer.observe(document, { childList: true, subtree: true });
+	});
+	await page.reload();
+	await expect(page.locator('html[data-tapped]')).toHaveCount(1);
+	await page.waitForTimeout(300);
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'false');
+	await press(page, 'Set done');
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('the next set comes into view after "Set done" in the Dock', async ({ page }) => {
 	await page.setViewportSize({ width: 412, height: 480 });
 	await start(page);
@@ -611,6 +636,7 @@ for (const [locale, text] of [
 		for (const colorScheme of ['light', 'dark'] as const) {
 			test(`the Dock fits and is accessible in the ${colorScheme} theme`, async ({ page }) => {
 				await page.emulateMedia({ colorScheme });
+				await controlWrites(page);
 				await page.goto('/');
 				await page.getByRole('button', { name: text.go }).tap();
 				const bar = page.getByRole('region', { name: text.now, exact: true });
@@ -668,6 +694,18 @@ for (const [locale, text] of [
 				await page.locator('main section').getByRole('button').last().tap();
 				await expect(page.locator('main fieldset')).toHaveCount(2);
 				await check('a set after a rest');
+				await page.waitForTimeout(SETTLE_MS);
+				await page.evaluate(() => {
+					window.held = true;
+				});
+				await bar.getByRole('button').last().tap();
+				await expect(bar.getByRole('button', { name: /^(Saving|Salvando)…$/ })).toBeVisible();
+				await check('saving');
+				await page.evaluate(() => {
+					window.broken = true;
+				});
+				await expect(bar).toContainText(/Not saved|Não foi salva/);
+				await check('not saved');
 			});
 		}
 	});

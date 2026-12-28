@@ -106,6 +106,8 @@ $effect.pre(() => {
 	const next = mode;
 	if (lastMode === null) {
 		lastMode = next;
+		// It may take the tab bar's place just as a tab is tapped. "Add exercise" does no harm.
+		if (next !== 'empty') swappedAt = performance.now();
 		return;
 	}
 	if (next === lastMode) return;
