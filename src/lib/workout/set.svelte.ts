@@ -24,6 +24,8 @@ export class SetState {
 	secondsText = $state('');
 	error = $state<SetError>(null);
 	removed = false;
+	/** The field being edited, and the numbers the set had when it took the focus. */
+	private held: { field: SetField; numbers: SetNumbers } | null = null;
 	/** Counts the changes, `editRev` is the person's last one and `savedRev` the last on the phone. */
 	rev = 0;
 	editRev = 0;
@@ -59,17 +61,41 @@ export class SetState {
 		};
 	}
 
+	/** A field took the focus. */
+	hold(field: SetField): void {
+		// The same one again is the window coming back in the middle of the typing.
+		if (this.held?.field === field) return;
+		const { weight, reps, seconds } = this;
+		this.held = { field, numbers: { weight, reps, seconds } };
+	}
+
+	/** A done mark settles the numbers, also with a field still focused. */
+	holdAgain(): void {
+		const field = this.held?.field;
+		if (!field) return;
+		this.held = null;
+		this.hold(field);
+	}
+
+	/** The field was left, or its row is new on screen. */
+	release(): void {
+		this.held = null;
+		this.restoreDraft();
+	}
+
 	/** Takes what was typed. True when there is something to save. */
 	type(field: SetField, text: string): boolean {
 		this[`${field}Text`] = text;
 		const typed = this.typed();
 		const complete = Object.values(typed).every((value) => typeof value === 'number');
 		const done = this.confirmedDoneAt !== null || this.desiredDoneAt !== null;
-		// A done set is never left without its numbers.
-		if (done && !complete) return false;
+		// A done set is never left without its numbers. While a field can't be read it has
+		// the ones from before the typing, so that nothing typed on the way stays.
+		const numbers = done && !complete ? this.held?.numbers : typed;
+		if (!numbers) return false;
 
-		let changed = done;
-		for (const [key, value] of Object.entries(typed) as [keyof SetNumbers, number | null][]) {
+		let changed = done && complete;
+		for (const [key, value] of Object.entries(numbers) as [keyof SetNumbers, number | null][]) {
 			if (value === undefined || value === this[key]) continue;
 			this[key] = value;
 			changed = true;

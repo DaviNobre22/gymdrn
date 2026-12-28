@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onMount } from 'svelte';
 import type { WorkoutSet } from '#lib/db/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Icon from '#lib/ui/Icon.svelte';
@@ -91,9 +92,14 @@ function handleToggleDone(): void {
 	if (result.focusField) focusField(result.focusField);
 }
 
-function handleBlur(): void {
+function handleBlur(event: FocusEvent): void {
+	// Still the active element: it is the window that was left, not the field.
+	if (document.activeElement === event.currentTarget) return;
 	workoutStore.restoreInvalidDraft(entry);
 }
+
+// A field can go without a blur, as when another screen is opened while it has the focus.
+onMount(() => workoutStore.restoreInvalidDraft(entry));
 
 function positionMenu(): void {
 	if (!triggerEl || !menuEl) return;
@@ -190,6 +196,7 @@ export function focusOptions(): void {
 					value={entry.weightText}
 					placeholder={weightPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'weight', event.currentTarget.value)}
+					onfocus={() => workoutStore.holdNumbers(entry, 'weight')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -204,6 +211,7 @@ export function focusOptions(): void {
 					value={entry.repsText}
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
+					onfocus={() => workoutStore.holdNumbers(entry, 'reps')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -219,6 +227,7 @@ export function focusOptions(): void {
 					value={entry.repsText}
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
+					onfocus={() => workoutStore.holdNumbers(entry, 'reps')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -234,6 +243,7 @@ export function focusOptions(): void {
 					value={entry.minutesText}
 					placeholder={minutesPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'minutes', event.currentTarget.value)}
+					onfocus={() => workoutStore.holdNumbers(entry, 'minutes')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -248,6 +258,7 @@ export function focusOptions(): void {
 					value={entry.secondsText}
 					placeholder={secondsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'seconds', event.currentTarget.value)}
+					onfocus={() => workoutStore.holdNumbers(entry, 'seconds')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>

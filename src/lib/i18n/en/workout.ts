@@ -1,5 +1,4 @@
 export const workout = {
-	empty: 'Your next workout starts here.',
 	start: 'Start workout',
 	back: 'Workout',
 	addExercise: 'Add exercise',
@@ -52,4 +51,5 @@ export const workout = {
 	addFailed: 'Couldn’t add this exercise. Try again.',
 	actionFailed: 'Couldn’t save that change. Try again.',
 	changedElsewhere: 'This workout was changed in another window. Check your last change.',
+	dismiss: 'Dismiss',
 };

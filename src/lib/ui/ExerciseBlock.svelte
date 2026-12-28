@@ -1,4 +1,5 @@
 <script lang="ts">
+import { tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
@@ -64,21 +65,31 @@ function openMenu(): void {
 	firstEnabled?.focus();
 }
 
-function runAndClose(action: () => void, refocusTrigger: boolean): void {
+async function runAndClose(action: () => void, refocusTrigger: boolean): Promise<void> {
 	menuEl?.hidePopover();
 	action();
-	if (refocusTrigger) triggerEl?.focus();
+	if (!refocusTrigger) return;
+	// Moving the exercise moves the button, which drops the focus.
+	await tick();
+	if (!triggerEl) return;
+	triggerEl.focus({ preventScroll: true });
+	bringIn(triggerEl);
+}
+
+/** Scrolls as little as shows `element`, clear of the message that stays at the top. */
+function bringIn(element: HTMLElement | undefined): void {
+	if (!element) return;
+	const covered = document.querySelector<HTMLElement>('[data-message]')?.offsetHeight;
+	element.style.scrollMarginTop = covered
+		? `calc(env(safe-area-inset-top) + ${covered}px + 1rem)`
+		: '';
+	element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
 /** Brings the exercise on screen, its top first. The heading takes the focus: no keyboard. */
-export function reveal(covered = 0): void {
+export function reveal(): void {
 	headingEl?.focus({ preventScroll: true });
-	if (!sectionEl) return;
-	// A message that stays at the top of the screen needs its own room there.
-	sectionEl.style.scrollMarginTop = covered
-		? `calc(env(safe-area-inset-top) + ${covered}px + 1rem)`
-		: '';
-	sectionEl.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	bringIn(sectionEl);
 }
 
 export function focusHeading(): void {

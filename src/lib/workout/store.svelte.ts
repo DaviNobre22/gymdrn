@@ -158,6 +158,7 @@ function finished(name: string): Batch | null {
 		remove: { sets: gone },
 		saved() {
 			reset('none');
+			actionError = null;
 			savedNotice = true;
 		},
 	};
@@ -168,7 +169,10 @@ function discarded(): Batch | null {
 	return {
 		put: {},
 		remove: { workouts: [workout.id] },
-		saved: () => reset('none'),
+		saved() {
+			reset('none');
+			actionError = null;
+		},
 	};
 }
 
@@ -234,7 +238,8 @@ async function save(next: () => Batch | null): Promise<boolean> {
 			const updatedAt = await db.save(batch.put, batch.remove, seen);
 			if (seen && updatedAt !== undefined) seen = { id: seen.id, updatedAt };
 			batch.saved();
-			actionError = null;
+			// That one is for the person to put away.
+			if (actionError !== 'changedElsewhere') actionError = null;
 		}
 		return true;
 	} catch (error) {
@@ -257,12 +262,14 @@ function write(): Promise<boolean> {
 }
 
 /** Finishes or discards, with no other write before it ends. */
-async function close(batch: () => Batch | null): Promise<boolean> {
+async function close(batch: () => Batch | null, evenUnsaved = false): Promise<boolean> {
 	clearUndo();
 	const shown = workout;
-	while (writing) await writing;
-	// Not one that had to be read again, which the person has not seen.
-	if (!shown || workout !== shown) return false;
+	let saved = true;
+	while (writing) saved = (await writing) && saved;
+	// Not one that had to be read again, which the person has not seen. Nor may finishing
+	// drop a set they just marked done and that could not be saved.
+	if (!shown || workout !== shown || !(saved || evenUnsaved)) return false;
 	writing = save(batch);
 	return writing;
 }
@@ -347,6 +354,10 @@ export const workoutStore = {
 
 	dismissSavedNotice(): void {
 		savedNotice = false;
+	},
+
+	dismissChangeNotice(): void {
+		if (actionError === 'changedElsewhere') actionError = null;
 	},
 
 	load(): Promise<void> {
@@ -464,7 +475,8 @@ export const workoutStore = {
 			workoutId: workout.id,
 			exerciseId,
 			order: list.length,
-			kind: exercisesById[exerciseId]?.kind ?? list[0]?.kind ?? 'weight',
+			// Like the sets already there, which the column titles are for.
+			kind: list[0]?.kind ?? exercisesById[exerciseId]?.kind ?? 'weight',
 			weight: null,
 			reps: null,
 			seconds: null,
@@ -491,12 +503,18 @@ export const workoutStore = {
 		void write();
 	},
 
+	holdNumbers(entry: SetState, field: SetField): void {
+		entry.hold(field);
+	},
+
 	restoreInvalidDraft(entry: SetState): void {
-		entry.restoreDraft();
+		entry.release();
 	},
 
 	toggleDone(entry: SetState, index: number): { focusField?: SetField } {
 		if (entry.removed) return {};
+		// A field still focused may be empty: the set is marked with what it has.
+		entry.restoreDraft();
 		if (entry.confirmedDoneAt === null) {
 			const focusField = entry.fill(fallbackValues(entry.exerciseId, index));
 			if (focusField) {
@@ -508,6 +526,7 @@ export const workoutStore = {
 			entry.desiredDoneAt = null;
 		}
 		entry.error = null;
+		entry.holdAgain();
 		mark(entry, true);
 		void write();
 		return {};
@@ -589,6 +608,6 @@ export const workoutStore = {
 	},
 
 	discard(): Promise<boolean> {
-		return close(discarded);
+		return close(discarded, true);
 	},
 };

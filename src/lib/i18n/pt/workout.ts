@@ -1,5 +1,4 @@
 export const workout: typeof import('../en/workout').workout = {
-	empty: 'Seu próximo treino começa aqui.',
 	start: 'Começar treino',
 	back: 'Treino',
 	addExercise: 'Adicionar exercício',
@@ -54,4 +53,5 @@ export const workout: typeof import('../en/workout').workout = {
 	addFailed: 'Não foi possível adicionar este exercício. Tente de novo.',
 	actionFailed: 'Não foi possível salvar essa alteração. Tente de novo.',
 	changedElsewhere: 'Este treino foi alterado em outra janela. Confira sua última alteração.',
+	dismiss: 'Dispensar',
 };

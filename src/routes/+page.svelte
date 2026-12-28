@@ -15,7 +15,6 @@ const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] 
 let finishBtnEl = $state<HTMLButtonElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
 let undoBtnEl = $state<HTMLButtonElement | undefined>(undefined);
-let messageEl = $state<HTMLParagraphElement | undefined>(undefined);
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
 
@@ -40,13 +39,21 @@ afterNavigate(async () => {
 	const added = workoutStore.takeAdded();
 	if (!added) return;
 	await tick();
-	blockRefs[added]?.reveal(messageEl?.offsetHeight);
+	blockRefs[added]?.reveal();
 });
 
 beforeNavigate(({ to }) => {
 	if (to?.url.pathname !== '/') {
 		workoutStore.dismissSavedNotice();
+		workoutStore.dismissChangeNotice();
 	}
+});
+
+// The rows were read again from the phone: what is still being typed was for the old ones.
+$effect(() => {
+	if (workoutStore.actionError !== 'changedElsewhere') return;
+	const field = document.activeElement;
+	if (field instanceof HTMLInputElement) field.blur();
 });
 
 async function handleRemoveSet(exerciseId: string, setId: string): Promise<void> {
@@ -80,13 +87,21 @@ async function focusStart(): Promise<void> {
 
 {#snippet alert(place = '')}
 	{#if problem}
-		<p
-			bind:this={messageEl}
-			role="alert"
-			class="rounded-lg border border-danger bg-bg px-4 py-3 text-base text-danger {place}"
+		<div
+			data-message
+			class="flex items-center gap-2 rounded-lg border border-danger bg-bg py-1 pr-1 pl-4 {place}"
 		>
-			{problem}
-		</p>
+			<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{problem}</p>
+			{#if workoutStore.actionError === 'changedElsewhere'}
+				<button
+					type="button"
+					onclick={() => workoutStore.dismissChangeNotice()}
+					class="dismiss-btn pressable inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg px-3 text-base font-semibold text-text select-none"
+				>
+					{w.dismiss}
+				</button>
+			{/if}
+		</div>
 	{/if}
 {/snippet}
 
@@ -180,6 +195,10 @@ async function focusStart(): Promise<void> {
 	}
 
 	.finish-quiet:hover {
+		background-color: var(--color-surface);
+	}
+
+	.dismiss-btn:hover {
 		background-color: var(--color-surface);
 	}
 
