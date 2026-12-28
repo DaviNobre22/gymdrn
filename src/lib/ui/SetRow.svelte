@@ -103,7 +103,10 @@ function handleBlur(event: FocusEvent): void {
 }
 
 // A field can go without a blur, as when another screen is opened while it has the focus.
-beforeNavigate(() => workoutStore.leaveNumbers(entry));
+// Not when the page itself goes, by reload or closing: the set keeps its old numbers then.
+beforeNavigate(({ type }) => {
+	if (type !== 'leave') workoutStore.leaveNumbers(entry);
+});
 // And a row that comes back, as after Undo, has no field to leave.
 onMount(() => workoutStore.leaveNumbers(entry));
 
