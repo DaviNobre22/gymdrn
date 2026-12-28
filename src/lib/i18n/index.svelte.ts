@@ -15,7 +15,7 @@ function parseChoice(value: string | null): LanguageChoice {
 
 let choice = $state<LanguageChoice>(parseChoice(readSetting(KEY)));
 let language = $state<Language>('en');
-let current = $state<Messages | null>(null);
+let current = $state.raw<Messages | null>(null);
 let version = 0;
 
 async function apply(nextChoice: LanguageChoice): Promise<void> {
