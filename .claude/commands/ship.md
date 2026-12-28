@@ -1,12 +1,12 @@
 ---
 
-description: Feature, bug or speed work with Neon orchestrating, Helium or Sonnet writing, and a fresh Opus reviewing
+description: Feature, bug or speed work with Opus orchestrating, Helium or Sonnet writing, and a fresh Opus reviewing
 argument-hint: <what to build, fix or make faster>
 ---
 
 Task: $ARGUMENTS
 
-**If you are not Gemini 4 Neon:** open one new thread with `create_threads` (provider `antigravity`, model `gemini-4-neon`, thinking high). Its prompt is the whole "Orchestrator" section below plus the task and the absolute path of this repo. Before that, check for secrets as in step 4. Then give me the thread's link and stop.
+**If you are not Claude Opus 5.6:** open one new thread with `create_threads` (provider `claudeAgent`, model `claude-opus-5-6`, effort high). Its prompt is the whole "Orchestrator" section below plus the task and the absolute path of this repo. Then give me the thread's link and stop.
 
 ## Orchestrator
 
