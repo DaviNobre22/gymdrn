@@ -96,9 +96,14 @@ test('5 years of workouts stay under the storage and memory limits', async ({ ba
 		const cdp = await context.newCDPSession(page);
 		await cdp.send('HeapProfiler.collectGarbage');
 		const { usedSize } = await cdp.send('Runtime.getHeapUsage');
-		const storage = Math.max(seeded, await usage(page));
+		// What the phone keeps. Writing 5 years in seconds leaves files that Chrome tidies up soon after
+		// the next open, and it counts a database only once something has opened it.
+		await addDatabase(page);
+		await page.evaluate(async () => (await gymdrnDatabase.openDatabase()).openWorkout());
+		await page.waitForTimeout(2000);
+		const storage = await usage(page);
 		console.log(
-			`5 years: heap ${(usedSize / MB).toFixed(1)} MB, storage ${(storage / MB).toFixed(1)} MB`,
+			`5 years: heap ${(usedSize / MB).toFixed(1)} MB, storage ${(storage / MB).toFixed(1)} MB (${(seeded / MB).toFixed(1)} while seeding)`,
 		);
 		expect(storage).toBeGreaterThan(1 * MB);
 		expect(storage).toBeLessThanOrEqual(STORAGE_AFTER_5_YEARS);
