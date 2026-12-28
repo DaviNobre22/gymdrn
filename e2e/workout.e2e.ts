@@ -533,11 +533,12 @@ test('a failed save is shown, never looks done, and can be tried again', async (
 	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'true');
 	await expect(pullups.getByRole('alert')).toHaveCount(0);
 
-	// What was typed while saving failed is kept, and saved with the next change.
+	// A correction that could not be saved is kept, and saved with the next change.
 	await page.evaluate(() => {
 		window.writes = 'abort';
 	});
 	await field(pullups, 'Reps').fill('13');
+	await field(pullups, 'Reps').blur();
 	await expect(pullups.getByRole('alert')).toBeVisible();
 	await page.evaluate(() => {
 		window.writes = undefined;
