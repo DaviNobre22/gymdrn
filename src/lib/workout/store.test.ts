@@ -360,6 +360,25 @@ test('discarding goes on when the change before it could not be saved', async ()
 	expect((await saved()).workouts).toEqual([]);
 });
 
+test('a set marked done with nothing typed takes the numbers it was offering', async () => {
+	await store.addExercise(exercise('squat'));
+	fill('squat');
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	await store.finish('');
+	await store.start();
+	// Last time it was done with a weight: there is no time to offer.
+	await store.addExercise({ ...exercise('squat'), kind: 'time' });
+	store.updateField(entry('squat'), 'minutes', '1');
+	store.toggleDone(entry('squat'), 0);
+	store.addSet('squat');
+	const offered = store.fallbackRowFor('squat', 1)?.seconds ?? null;
+	store.toggleDone(entry('squat', 1), 1);
+	await settled();
+	expect(entry('squat', 1).seconds).toBe(offered);
+	expect(entry('squat', 1).confirmedDoneAt !== null).toBe(offered !== null);
+});
+
 // Any order of actions, some while a write is held or failing. The seed is in the test's name.
 test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 	'whatever happens, the phone ends with what the screen shows (%i)',

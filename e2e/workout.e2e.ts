@@ -368,6 +368,54 @@ test('emptying a field of a done set key by key never changes its numbers', asyn
 	await expect(field(row, 'Reps')).toHaveValue('12');
 });
 
+test('emptying half of a done time never changes it', async ({ page }) => {
+	await start(page);
+	await add(page, 'Plank');
+	const row = set(page, 'Plank', 1);
+	const [minutes, seconds] = [field(row, 'Minutes'), field(row, 'Seconds')];
+	await minutes.fill('1');
+	await seconds.fill('30');
+	await done(row).tap();
+	await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+	const phone = async () => (await saved(page)).sets.map((only) => [only.seconds, !!only.doneAt]);
+	for (const [input, keys] of [
+		[seconds, 2],
+		[minutes, 1],
+	] as const) {
+		await input.tap();
+		await input.press('End');
+		for (let key = 0; key < keys; key++) await input.press('Backspace');
+		await expect(input).toHaveValue('');
+		await expect.poll(phone).toEqual([[90, true]]);
+		// Nor does the row say another time meanwhile.
+		await expect(input).not.toHaveAttribute('placeholder', /^0+$/);
+		await input.blur();
+		await expect(minutes).toHaveValue('1');
+		await expect(seconds).toHaveValue('30');
+		await expect.poll(phone).toEqual([[90, true]]);
+	}
+	// Emptied and marked not done, with the field still focused: the time is still there.
+	await seconds.tap();
+	await seconds.press('End');
+	await seconds.press('Backspace');
+	await seconds.press('Backspace');
+	await done(row).tap();
+	await expect(done(row)).toHaveAttribute('aria-pressed', 'false');
+	await expect(seconds).toHaveValue('30');
+	await done(row).tap();
+	await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+	// Real corrections are kept, a time under a minute too.
+	await minutes.fill('');
+	await minutes.pressSequentially('0');
+	await seconds.fill('');
+	await seconds.pressSequentially('45');
+	await seconds.blur();
+	await expect.poll(phone).toEqual([[45, true]]);
+	await page.reload();
+	await expect(minutes).toHaveValue('0');
+	await expect(seconds).toHaveValue('45');
+});
+
 test('a set shows as done only after it is on the phone', async ({ page }) => {
 	await controlWrites(page);
 	await start(page);
