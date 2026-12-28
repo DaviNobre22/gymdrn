@@ -81,6 +81,10 @@ function handleToggleDone(): void {
 	if (result.focusField) focusField(result.focusField);
 }
 
+function handleBlur(): void {
+	workoutStore.restoreInvalidDraft(entry);
+}
+
 function positionMenu(): void {
 	if (!triggerEl || !menuEl) return;
 	const rect = triggerEl.getBoundingClientRect();
@@ -115,21 +119,21 @@ export function focusOptions(): void {
 }
 </script>
 
-<div
-	role="group"
-	aria-label={w.set(setNumber)}
-	class="set-row flex flex-col gap-1 rounded-lg px-0 py-1.5 {isDone ? 'is-done' : ''}"
->
+<fieldset class="set-row flex flex-col gap-1 rounded-lg {isDone ? 'is-done' : ''}">
+	<legend class="sr-only">{w.set(setNumber)}</legend>
+
 	{#if lastText}
-		<div class="pl-12 text-xs leading-4 text-muted">
+		<div class="pl-[2.875rem] text-xs leading-4 text-muted">
 			<span class="sr-only">{w.last}: </span>{lastText}
 		</div>
 	{/if}
 
 	<div
-		class="grid items-center gap-2 {entry.kind === 'reps'
-			? 'grid-cols-[2.75rem_1fr_3rem]'
-			: 'grid-cols-[2.75rem_1.35fr_1fr_3rem]'}"
+		class="grid items-center gap-1.5 {entry.kind === 'reps'
+			? 'grid-cols-[2.5rem_1fr_3rem]'
+			: entry.kind === 'weight'
+				? 'grid-cols-[2.5rem_1.45fr_1fr_3rem]'
+				: 'grid-cols-[2.5rem_1fr_1fr_3rem]'}"
 	>
 		<button
 			bind:this={triggerEl}
@@ -142,7 +146,7 @@ export function focusOptions(): void {
 				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
 				else openMenu();
 			}}
-			class="set-num pressable inline-flex h-12 w-11 items-center justify-center rounded-lg border border-line bg-surface text-base font-bold text-text select-none"
+			class="set-num pressable inline-flex h-12 w-10 items-center justify-center rounded-lg border border-line bg-surface text-base font-bold text-text select-none"
 		>
 			{setNumber}
 		</button>
@@ -176,7 +180,8 @@ export function focusOptions(): void {
 					value={entry.weightText}
 					placeholder={weightPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'weight', event.currentTarget.value)}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base font-semibold text-text placeholder:text-muted"
+					onblur={handleBlur}
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-xl font-semibold text-text placeholder:text-muted"
 				>
 			</div>
 			<div class="min-w-0">
@@ -189,7 +194,8 @@ export function focusOptions(): void {
 					value={entry.repsText}
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base font-semibold text-text placeholder:text-muted"
+					onblur={handleBlur}
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-xl font-semibold text-text placeholder:text-muted"
 				>
 			</div>
 		{:else if entry.kind === 'reps'}
@@ -203,7 +209,8 @@ export function focusOptions(): void {
 					value={entry.repsText}
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base font-semibold text-text placeholder:text-muted"
+					onblur={handleBlur}
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-xl font-semibold text-text placeholder:text-muted"
 				>
 			</div>
 		{:else}
@@ -217,7 +224,8 @@ export function focusOptions(): void {
 					value={entry.minutesText}
 					placeholder={timePlaceholder ? timePlaceholder.minutes || '0' : '—'}
 					oninput={(event) => workoutStore.updateField(entry, 'minutes', event.currentTarget.value)}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base font-semibold text-text placeholder:text-muted"
+					onblur={handleBlur}
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-xl font-semibold text-text placeholder:text-muted"
 				>
 			</div>
 			<div class="min-w-0">
@@ -230,15 +238,15 @@ export function focusOptions(): void {
 					value={entry.secondsText}
 					placeholder={timePlaceholder ? timePlaceholder.seconds : '—'}
 					oninput={(event) => workoutStore.updateField(entry, 'seconds', event.currentTarget.value)}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base font-semibold text-text placeholder:text-muted"
+					onblur={handleBlur}
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-xl font-semibold text-text placeholder:text-muted"
 				>
 			</div>
 		{/if}
 
 		<button
 			type="button"
-			role="checkbox"
-			aria-checked={isDone}
+			aria-pressed={isDone}
 			aria-label={w.done}
 			onclick={handleToggleDone}
 			class="done-btn pressable inline-flex size-12 shrink-0 items-center justify-center rounded-lg border select-none {isDone
@@ -250,11 +258,18 @@ export function focusOptions(): void {
 	</div>
 
 	{#if errorText}
-		<p role="alert" class="pl-12 text-sm text-danger">{errorText}</p>
+		<p role="alert" class="pl-[2.875rem] text-sm text-danger">{errorText}</p>
 	{/if}
-</div>
+</fieldset>
 
 <style>
+.set-row {
+	border: 0;
+	margin: 0;
+	padding: 0.375rem 0;
+	min-width: 0;
+}
+
 .set-row.is-done {
 	background-color: color-mix(in srgb, var(--color-done) 10%, transparent);
 }

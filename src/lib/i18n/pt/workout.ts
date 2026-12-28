@@ -12,6 +12,12 @@ export const workout: typeof import('../en/workout').workout = {
 		minutes: 'Minutos',
 		seconds: 'Segundos',
 	},
+	units: {
+		weight: 'kg',
+		reps: 'reps',
+		minutes: 'min',
+		seconds: 's',
+	},
 	done: 'Feita',
 	last: 'Última',
 	setOptions: (number) => `Opções da série ${number}`,

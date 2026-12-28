@@ -3,7 +3,6 @@ import { database } from '#lib/db/index.ts';
 import {
 	type Changes,
 	OPEN,
-	type Removals,
 	type Unstamped,
 	type Workout,
 	type WorkoutSet,
@@ -15,6 +14,7 @@ import { formatWeight, parseReps, parseTime, parseWeight, splitTime } from './va
 export type WorkoutStatus = 'idle' | 'loading' | 'failed' | 'none' | 'open';
 export type SetError = 'fillFirst' | 'saveFailed' | null;
 export type SetField = 'weight' | 'reps' | 'minutes' | 'seconds';
+export type ActionError = 'startFailed' | 'actionFailed' | null;
 
 const UNDO_MS = 8000;
 
@@ -36,13 +36,7 @@ export class SetState {
 	error = $state<SetError>(null);
 	rev = 0;
 
-	constructor(
-		data: Unstamped<WorkoutSet>,
-		weightText = '',
-		repsText = '',
-		minutesText = '',
-		secondsText = '',
-	) {
+	constructor(data: Unstamped<WorkoutSet>, texts?: [string, string, string, string]) {
 		this.id = data.id;
 		this.workoutId = data.workoutId;
 		this.exerciseId = data.exerciseId;
@@ -53,115 +47,68 @@ export class SetState {
 		this.seconds = data.seconds;
 		this.desiredDoneAt = data.doneAt;
 		this.confirmedDoneAt = data.doneAt;
-		this.weightText = weightText;
-		this.repsText = repsText;
-		this.minutesText = minutesText;
-		this.secondsText = secondsText;
+		if (texts) {
+			[this.weightText, this.repsText, this.minutesText, this.secondsText] = texts;
+		} else {
+			this.syncTextsFromSaved();
+		}
+	}
+
+	syncTextsFromSaved(): void {
+		if (this.kind === 'weight') {
+			this.weightText = this.weight !== null ? formatWeight(this.weight, i18n.language) : '';
+			this.repsText = this.reps !== null ? String(this.reps) : '';
+		} else if (this.kind === 'reps') {
+			this.repsText = this.reps !== null ? String(this.reps) : '';
+		} else if (this.seconds !== null) {
+			const parts = splitTime(this.seconds);
+			this.minutesText = parts.minutes;
+			this.secondsText = parts.seconds;
+		} else {
+			this.minutesText = '';
+			this.secondsText = '';
+		}
+	}
+
+	toPlain(order = this.order, doneAt = this.desiredDoneAt): Unstamped<WorkoutSet> {
+		return {
+			id: this.id,
+			workoutId: this.workoutId,
+			exerciseId: this.exerciseId,
+			order,
+			kind: this.kind,
+			weight: this.weight,
+			reps: this.reps,
+			seconds: this.seconds,
+			doneAt,
+		};
+	}
+
+	snapshot(): SetSnapshot {
+		return {
+			data: this.toPlain(),
+			texts: [this.weightText, this.repsText, this.minutesText, this.secondsText],
+		};
 	}
 }
 
 interface SetSnapshot {
 	data: Unstamped<WorkoutSet>;
-	weightText: string;
-	repsText: string;
-	minutesText: string;
-	secondsText: string;
+	texts: [string, string, string, string];
 }
 
 export type UndoItem =
-	| {
-			kind: 'set';
-			exerciseId: string;
-			index: number;
-			set: SetSnapshot;
-	  }
-	| {
-			kind: 'exercise';
-			exerciseId: string;
-			index: number;
-			sets: SetSnapshot[];
-	  };
+	| { kind: 'set'; exerciseId: string; index: number; set: SetSnapshot }
+	| { kind: 'exercise'; exerciseId: string; index: number; sets: SetSnapshot[] };
 
-type QueueOp =
-	| {
-			type: 'flush';
-			revertSetId?: string;
-			revertDoneAt?: number | null;
-	  }
-	| {
-			type: 'addExercise';
-			exerciseId: string;
-			workout: Unstamped<Workout>;
-			sets: SetState[];
-			resolve: () => void;
-			reject: (error: unknown) => void;
-	  }
-	| {
-			type: 'removeSet';
-			setId: string;
-			renumbered: SetState[];
-	  }
-	| {
-			type: 'removeExercise';
-			workout: Unstamped<Workout>;
-			setIds: string[];
-	  }
-	| {
-			type: 'restore';
-			workout: Unstamped<Workout> | null;
-			sets: SetState[];
-			targetSetDone: Map<string, number | null>;
-	  }
-	| {
-			type: 'finish';
-			name: string;
-			resolve: (ok: boolean) => void;
-	  }
-	| {
-			type: 'discard';
-			resolve: (ok: boolean) => void;
-	  };
-
-function toPlainSet(entry: SetState): Unstamped<WorkoutSet> {
-	return {
-		id: entry.id,
-		workoutId: entry.workoutId,
-		exerciseId: entry.exerciseId,
-		order: entry.order,
-		kind: entry.kind,
-		weight: entry.weight,
-		reps: entry.reps,
-		seconds: entry.seconds,
-		doneAt: entry.desiredDoneAt,
-	};
-}
-
-function snapshotSet(entry: SetState): SetSnapshot {
-	return {
-		data: toPlainSet(entry),
-		weightText: entry.weightText,
-		repsText: entry.repsText,
-		minutesText: entry.minutesText,
-		secondsText: entry.secondsText,
-	};
-}
-
-function makeSetState(record: Unstamped<WorkoutSet>): SetState {
-	let weightText = '';
-	let repsText = '';
-	let minutesText = '';
-	let secondsText = '';
-	if (record.kind === 'weight') {
-		if (record.weight !== null) weightText = formatWeight(record.weight, i18n.language);
-		if (record.reps !== null) repsText = String(record.reps);
-	} else if (record.kind === 'reps') {
-		if (record.reps !== null) repsText = String(record.reps);
-	} else if (record.seconds !== null) {
-		const parts = splitTime(record.seconds);
-		minutesText = parts.minutes;
-		secondsText = parts.seconds;
-	}
-	return new SetState(record, weightText, repsText, minutesText, secondsText);
+interface WriteExtras {
+	workout?: Unstamped<Workout>;
+	sets?: Unstamped<WorkoutSet>[];
+	removeSets?: string[];
+	removeWorkoutId?: string;
+	errorSetId?: string;
+	revertDoneAt?: number | null;
+	reportActionError?: boolean;
 }
 
 let status = $state<WorkoutStatus>('idle');
@@ -169,20 +116,28 @@ let workout = $state<Unstamped<Workout> | null>(null);
 let setsByExercise = $state<Record<string, SetState[]>>({});
 let lastSetsByExercise = $state.raw<Record<string, WorkoutSet[]>>({});
 let exercisesById = $state.raw<Record<string, Exercise>>({});
-let exercisesLoaded = false;
 let savedNotice = $state(false);
-let actionError = $state<string | null>(null);
+let actionError = $state<ActionError>(null);
 let undoItem = $state.raw<UndoItem | null>(null);
+
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 let loadPromise: Promise<void> | null = null;
+let starting = false;
 
-// Plain non-reactive queue and dirty tracking (keeps heap flat over long workouts).
 const setIndex = new Map<string, SetState>();
 const dirtySets = new Set<string>();
+const removedSets = new Set<string>();
 let dirtyWorkout = false;
 let workoutRev = 0;
-const queue: QueueOp[] = [];
-let running = false;
+
+let activeWrite: Promise<boolean> | null = null;
+let pendingErrorSetId: string | undefined;
+let pendingRevertDoneAt: number | null | undefined;
+let pendingActionError = false;
+
+function hasDirty(): boolean {
+	return dirtySets.size > 0 || removedSets.size > 0 || dirtyWorkout;
+}
 
 function plainWorkout(): Unstamped<Workout> | null {
 	if (!workout) return null;
@@ -191,7 +146,7 @@ function plainWorkout(): Unstamped<Workout> | null {
 		name: workout.name,
 		startedAt: workout.startedAt,
 		finishedAt: workout.finishedAt,
-		exerciseIds: [...workout.exerciseIds],
+		exerciseIds: [...$state.snapshot(workout.exerciseIds)],
 	};
 }
 
@@ -219,347 +174,14 @@ function resetState(nextStatus: WorkoutStatus, showSaved: boolean): void {
 	lastSetsByExercise = {};
 	setIndex.clear();
 	dirtySets.clear();
+	removedSets.clear();
 	dirtyWorkout = false;
+	pendingErrorSetId = undefined;
+	pendingRevertDoneAt = undefined;
+	pendingActionError = false;
 	actionError = null;
 	savedNotice = showSaved;
 	status = nextStatus;
-}
-
-function enqueue(op: QueueOp): void {
-	if (op.type === 'flush' && op.revertSetId === undefined) {
-		const last = queue[queue.length - 1];
-		if (last && last.type === 'flush' && last.revertSetId === undefined) return;
-	}
-	queue.push(op);
-	if (!running) {
-		running = true;
-		void drainQueue();
-	}
-}
-
-async function flushDirty(revertSetId?: string, revertDoneAt?: number | null): Promise<boolean> {
-	const capturedCount = dirtySets.size;
-	if (capturedCount === 0 && !dirtyWorkout) return true;
-
-	const put: Changes = {};
-	const capturedEntries: SetState[] = [];
-	const capturedRevs: number[] = [];
-	const capturedDoneAt: (number | null)[] = [];
-	const capturedWorkoutRev = dirtyWorkout ? workoutRev : -1;
-
-	if (capturedCount > 0) {
-		const list: Unstamped<WorkoutSet>[] = [];
-		for (const id of dirtySets) {
-			const entry = setIndex.get(id);
-			if (!entry) {
-				dirtySets.delete(id);
-				continue;
-			}
-			const plain = toPlainSet(entry);
-			capturedEntries.push(entry);
-			capturedRevs.push(entry.rev);
-			capturedDoneAt.push(plain.doneAt);
-			list.push(plain);
-		}
-		if (list.length > 0) put.sets = list;
-	}
-
-	if (dirtyWorkout) {
-		const snap = plainWorkout();
-		if (snap) put.workouts = [snap];
-		else dirtyWorkout = false;
-	}
-
-	if (!put.sets && !put.workouts) return true;
-
-	try {
-		const db = await database();
-		await db.save(put);
-		for (let i = 0; i < capturedEntries.length; i++) {
-			const entry = capturedEntries[i];
-			if (!entry) continue;
-			entry.confirmedDoneAt = capturedDoneAt[i] ?? null;
-			if (entry.rev === capturedRevs[i]) {
-				dirtySets.delete(entry.id);
-				if (entry.error === 'saveFailed') entry.error = null;
-			}
-		}
-		if (capturedWorkoutRev >= 0 && workoutRev === capturedWorkoutRev) {
-			dirtyWorkout = false;
-		}
-		actionError = null;
-		return true;
-	} catch {
-		for (let i = 0; i < capturedEntries.length; i++) {
-			const entry = capturedEntries[i];
-			if (!entry) continue;
-			entry.error = 'saveFailed';
-			if (revertSetId === entry.id && entry.rev === capturedRevs[i]) {
-				entry.desiredDoneAt = revertDoneAt ?? null;
-			}
-		}
-		return false;
-	}
-}
-
-async function runOp(op: QueueOp): Promise<void> {
-	switch (op.type) {
-		case 'flush': {
-			await flushDirty(op.revertSetId, op.revertDoneAt);
-			break;
-		}
-		case 'addExercise': {
-			try {
-				const db = await database();
-				const put: Changes = {
-					workouts: [op.workout],
-					sets: op.sets.map(toPlainSet),
-				};
-				if (dirtySets.size > 0) {
-					for (const id of dirtySets) {
-						const entry = setIndex.get(id);
-						if (!entry) continue;
-						if (op.sets.some((s) => s.id === id)) continue;
-						put.sets?.push(toPlainSet(entry));
-					}
-				}
-				const extraCaptured = [...dirtySets]
-					.map((id) => {
-						const entry = setIndex.get(id);
-						return entry ? { entry, rev: entry.rev, doneAt: entry.desiredDoneAt } : null;
-					})
-					.filter((item): item is NonNullable<typeof item> => item !== null);
-				const capturedWorkoutRev = workoutRev;
-
-				await db.save(put);
-				for (const item of extraCaptured) {
-					item.entry.confirmedDoneAt = item.doneAt;
-					if (item.entry.rev === item.rev) {
-						dirtySets.delete(item.entry.id);
-						if (item.entry.error === 'saveFailed') item.entry.error = null;
-					}
-				}
-				if (workoutRev === capturedWorkoutRev) dirtyWorkout = false;
-				actionError = null;
-				op.resolve();
-			} catch (error) {
-				op.reject(error);
-			}
-			break;
-		}
-		case 'removeSet': {
-			try {
-				const db = await database();
-				const put: Changes = {};
-				const extra: { entry: SetState; rev: number; doneAt: number | null }[] = [];
-				const setList: Unstamped<WorkoutSet>[] = [];
-				const seen = new Set<string>();
-				for (const entry of op.renumbered) {
-					seen.add(entry.id);
-					extra.push({ entry, rev: entry.rev, doneAt: entry.desiredDoneAt });
-					setList.push(toPlainSet(entry));
-				}
-				for (const id of dirtySets) {
-					if (seen.has(id) || id === op.setId) continue;
-					const entry = setIndex.get(id);
-					if (!entry) continue;
-					extra.push({ entry, rev: entry.rev, doneAt: entry.desiredDoneAt });
-					setList.push(toPlainSet(entry));
-				}
-				if (setList.length > 0) put.sets = setList;
-				const remove: Removals = { sets: [op.setId] };
-				await db.save(put, remove);
-				dirtySets.delete(op.setId);
-				for (const item of extra) {
-					item.entry.confirmedDoneAt = item.doneAt;
-					if (item.entry.rev === item.rev) {
-						dirtySets.delete(item.entry.id);
-						if (item.entry.error === 'saveFailed') item.entry.error = null;
-					}
-				}
-				actionError = null;
-			} catch {
-				actionError = 'actionFailed';
-			}
-			break;
-		}
-		case 'removeExercise': {
-			try {
-				const db = await database();
-				const removeSetIds = new Set(op.setIds);
-				const extra: { entry: SetState; rev: number; doneAt: number | null }[] = [];
-				const put: Changes = { workouts: [op.workout] };
-				const setList: Unstamped<WorkoutSet>[] = [];
-				for (const id of dirtySets) {
-					if (removeSetIds.has(id)) continue;
-					const entry = setIndex.get(id);
-					if (!entry) continue;
-					extra.push({ entry, rev: entry.rev, doneAt: entry.desiredDoneAt });
-					setList.push(toPlainSet(entry));
-				}
-				if (setList.length > 0) put.sets = setList;
-				const capturedWorkoutRev = workoutRev;
-				await db.save(put, op.setIds.length > 0 ? { sets: op.setIds } : undefined);
-				for (const id of op.setIds) dirtySets.delete(id);
-				for (const item of extra) {
-					item.entry.confirmedDoneAt = item.doneAt;
-					if (item.entry.rev === item.rev) {
-						dirtySets.delete(item.entry.id);
-						if (item.entry.error === 'saveFailed') item.entry.error = null;
-					}
-				}
-				if (workoutRev === capturedWorkoutRev) dirtyWorkout = false;
-				actionError = null;
-			} catch {
-				actionError = 'actionFailed';
-			}
-			break;
-		}
-		case 'restore': {
-			try {
-				const db = await database();
-				const put: Changes = {};
-				const capturedSets: { entry: SetState; rev: number; doneAt: number | null }[] = [];
-				const setList: Unstamped<WorkoutSet>[] = [];
-				const seen = new Set<string>();
-				if (op.workout) put.workouts = [op.workout];
-				for (const entry of op.sets) {
-					seen.add(entry.id);
-					const doneAt = op.targetSetDone.get(entry.id) ?? entry.desiredDoneAt;
-					capturedSets.push({ entry, rev: entry.rev, doneAt });
-					setList.push(toPlainSet(entry));
-				}
-				for (const id of dirtySets) {
-					if (seen.has(id)) continue;
-					const entry = setIndex.get(id);
-					if (!entry) continue;
-					capturedSets.push({ entry, rev: entry.rev, doneAt: entry.desiredDoneAt });
-					setList.push(toPlainSet(entry));
-				}
-				if (setList.length > 0) put.sets = setList;
-				const capturedWorkoutRev = op.workout ? workoutRev : -1;
-				await db.save(put);
-				for (const item of capturedSets) {
-					item.entry.confirmedDoneAt = item.doneAt;
-					if (item.entry.rev === item.rev) {
-						dirtySets.delete(item.entry.id);
-						if (item.entry.error === 'saveFailed') item.entry.error = null;
-					}
-				}
-				if (capturedWorkoutRev >= 0 && workoutRev === capturedWorkoutRev) {
-					dirtyWorkout = false;
-				}
-				actionError = null;
-			} catch {
-				actionError = 'actionFailed';
-			}
-			break;
-		}
-		case 'finish': {
-			if (!workout) {
-				op.resolve(false);
-				break;
-			}
-			try {
-				await flushDirty();
-				const db = await database();
-				const keptSets: Unstamped<WorkoutSet>[] = [];
-				const removedSetIds: string[] = [];
-				const keptExerciseIds: string[] = [];
-
-				for (const exerciseId of workout.exerciseIds) {
-					const list = setsByExercise[exerciseId] ?? [];
-					let order = 0;
-					for (const entry of list) {
-						if (entry.confirmedDoneAt !== null) {
-							keptSets.push({
-								...toPlainSet(entry),
-								order: order++,
-								doneAt: entry.confirmedDoneAt,
-							});
-						} else {
-							removedSetIds.push(entry.id);
-						}
-					}
-					if (order > 0) keptExerciseIds.push(exerciseId);
-				}
-
-				const finished: Unstamped<Workout> = {
-					id: workout.id,
-					name: op.name.trim(),
-					startedAt: workout.startedAt,
-					finishedAt: Date.now(),
-					exerciseIds: keptExerciseIds,
-				};
-
-				await db.save(
-					{ workouts: [finished], ...(keptSets.length > 0 ? { sets: keptSets } : {}) },
-					removedSetIds.length > 0 ? { sets: removedSetIds } : undefined,
-				);
-				resetState('none', true);
-				op.resolve(true);
-			} catch {
-				op.resolve(false);
-			}
-			break;
-		}
-		case 'discard': {
-			if (!workout) {
-				op.resolve(false);
-				break;
-			}
-			try {
-				const db = await database();
-				await db.save({}, { workouts: [workout.id] });
-				resetState('none', false);
-				op.resolve(true);
-			} catch {
-				op.resolve(false);
-			}
-			break;
-		}
-	}
-}
-
-async function drainQueue(): Promise<void> {
-	while (queue.length > 0) {
-		const op = queue.shift();
-		if (op) await runOp(op);
-	}
-	running = false;
-}
-
-function getFallbackValues(
-	exerciseId: string,
-	index: number,
-): { weight: number | null; reps: number | null; seconds: number | null } {
-	const lastList = lastSetsByExercise[exerciseId];
-	const last =
-		lastList && lastList.length > 0
-			? (lastList[index] ?? lastList[lastList.length - 1])
-			: undefined;
-	const currentList = setsByExercise[exerciseId];
-	const prev = index > 0 && currentList ? currentList[index - 1] : undefined;
-
-	return {
-		weight: last?.weight ?? prev?.weight ?? null,
-		reps: last?.reps ?? prev?.reps ?? null,
-		seconds: last?.seconds ?? prev?.seconds ?? null,
-	};
-}
-
-function hasValidFieldsForEntry(entry: SetState): boolean {
-	if (entry.kind === 'weight') {
-		const w = parseWeight(entry.weightText);
-		const r = parseReps(entry.repsText);
-		return typeof w === 'number' && typeof r === 'number';
-	}
-	if (entry.kind === 'reps') {
-		const r = parseReps(entry.repsText);
-		return typeof r === 'number';
-	}
-	const s = parseTime(entry.minutesText, entry.secondsText);
-	return typeof s === 'number';
 }
 
 function markSetDirty(entry: SetState): void {
@@ -572,16 +194,178 @@ function markWorkoutDirty(): void {
 	dirtyWorkout = true;
 }
 
-async function ensureExercisesLoaded(): Promise<void> {
-	if (exercisesLoaded) return;
+async function saveOnce(extras?: WriteExtras): Promise<boolean> {
+	const put: Changes = {};
+	const capturedEntries: SetState[] = [];
+	const capturedRevs: number[] = [];
+	const capturedDoneAt: (number | null)[] = [];
+	const capturedWorkoutRev = dirtyWorkout && !extras?.workout ? workoutRev : -1;
+	const capturedRemoved = [...removedSets];
+	const errorSetId = extras?.errorSetId ?? pendingErrorSetId;
+	const revertDoneAt = extras?.errorSetId ? extras.revertDoneAt : pendingRevertDoneAt;
+	const reportActionError = extras?.reportActionError ?? pendingActionError;
+
+	if (!extras?.errorSetId) {
+		pendingErrorSetId = undefined;
+		pendingRevertDoneAt = undefined;
+		pendingActionError = false;
+	}
+
+	if (extras?.removeWorkoutId) {
+		try {
+			const db = await database();
+			await db.save({}, { workouts: [extras.removeWorkoutId] });
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	const putSets: Unstamped<WorkoutSet>[] = [];
+	const overrideSetIds = new Set(extras?.sets?.map((s) => s.id));
+	const removeSetIds = new Set(extras?.removeSets);
+	for (const id of capturedRemoved) removeSetIds.add(id);
+
+	if (extras?.sets) {
+		for (const row of extras.sets) {
+			if (!removeSetIds.has(row.id)) putSets.push(row);
+		}
+	}
+	for (const id of dirtySets) {
+		if (overrideSetIds.has(id) || removeSetIds.has(id)) continue;
+		const entry = setIndex.get(id);
+		if (!entry) {
+			dirtySets.delete(id);
+			continue;
+		}
+		const plain = $state.snapshot(entry.toPlain());
+		capturedEntries.push(entry);
+		capturedRevs.push(entry.rev);
+		capturedDoneAt.push(plain.doneAt);
+		putSets.push(plain);
+	}
+	if (putSets.length > 0) put.sets = putSets;
+
+	if (extras?.workout) {
+		put.workouts = [extras.workout];
+	} else if (dirtyWorkout) {
+		const snap = plainWorkout();
+		if (snap) put.workouts = [snap];
+		else dirtyWorkout = false;
+	}
+
+	const allRemoved = [...removeSetIds];
+	if (!put.sets && !put.workouts && allRemoved.length === 0) return true;
+
+	try {
+		const db = await database();
+		await db.save(put, allRemoved.length > 0 ? { sets: allRemoved } : undefined);
+
+		for (let i = 0; i < capturedEntries.length; i++) {
+			const entry = capturedEntries[i];
+			if (!entry) continue;
+			entry.confirmedDoneAt = capturedDoneAt[i] ?? null;
+			if (entry.rev === capturedRevs[i]) {
+				dirtySets.delete(entry.id);
+				if (entry.error === 'saveFailed') entry.error = null;
+			}
+		}
+		for (const id of capturedRemoved) removedSets.delete(id);
+		if (capturedWorkoutRev >= 0 && workoutRev === capturedWorkoutRev) {
+			dirtyWorkout = false;
+		}
+		actionError = null;
+		return true;
+	} catch {
+		if (errorSetId) {
+			const target = setIndex.get(errorSetId);
+			if (target) {
+				target.error = 'saveFailed';
+				if (revertDoneAt !== undefined) {
+					const idx = capturedEntries.indexOf(target);
+					if (idx === -1 || target.rev === capturedRevs[idx]) {
+						target.desiredDoneAt = revertDoneAt;
+					}
+				}
+			}
+		} else if (reportActionError) {
+			actionError = 'actionFailed';
+		}
+		return false;
+	}
+}
+
+function write(extras?: WriteExtras): Promise<boolean> {
+	if (extras?.errorSetId) {
+		pendingErrorSetId = extras.errorSetId;
+		pendingRevertDoneAt = extras.revertDoneAt;
+	} else if (extras?.reportActionError) {
+		pendingActionError = true;
+	}
+
+	if (activeWrite) return activeWrite;
+
+	const run = (async () => {
+		try {
+			if (extras?.workout || extras?.sets || extras?.removeSets || extras?.removeWorkoutId) {
+				const ok = await saveOnce(extras);
+				if (!ok) return false;
+				while (hasDirty()) {
+					if (!(await saveOnce())) return false;
+				}
+				return true;
+			}
+			while (hasDirty()) {
+				if (!(await saveOnce())) return false;
+			}
+			return true;
+		} finally {
+			activeWrite = null;
+		}
+	})();
+
+	activeWrite = run;
+	return run;
+}
+
+async function waitForWrite(): Promise<void> {
+	while (activeWrite) await activeWrite;
+}
+
+async function refreshExercises(preserveExisting = true): Promise<void> {
 	const { loadExercises } = await import('#lib/exercises/library.ts');
 	const list = await loadExercises();
-	const map: Record<string, Exercise> = { ...exercisesById };
-	for (const item of list) {
-		if (!Object.hasOwn(map, item.id)) map[item.id] = item;
-	}
+	const map: Record<string, Exercise> = preserveExisting ? { ...exercisesById } : {};
+	for (const item of list) map[item.id] = item;
 	exercisesById = map;
-	exercisesLoaded = true;
+}
+
+function getFallbackValues(
+	exerciseId: string,
+	index: number,
+): { weight: number | null; reps: number | null; seconds: number | null } {
+	const lastList = lastSetsByExercise[exerciseId];
+	const last =
+		lastList && lastList.length > 0
+			? (lastList[index] ?? lastList[lastList.length - 1])
+			: undefined;
+	const prev = index > 0 ? setsByExercise[exerciseId]?.[index - 1] : undefined;
+	return {
+		weight: last?.weight ?? prev?.weight ?? null,
+		reps: last?.reps ?? prev?.reps ?? null,
+		seconds: last?.seconds ?? prev?.seconds ?? null,
+	};
+}
+
+function hasValidFields(entry: SetState): boolean {
+	if (entry.kind === 'weight') {
+		return (
+			typeof parseWeight(entry.weightText) === 'number' &&
+			typeof parseReps(entry.repsText) === 'number'
+		);
+	}
+	if (entry.kind === 'reps') return typeof parseReps(entry.repsText) === 'number';
+	return typeof parseTime(entry.minutesText, entry.secondsText) === 'number';
 }
 
 export const workoutStore = {
@@ -593,9 +377,6 @@ export const workoutStore = {
 	},
 	get setsByExercise() {
 		return setsByExercise;
-	},
-	get lastSetsByExercise() {
-		return lastSetsByExercise;
 	},
 	get exercisesById() {
 		return exercisesById;
@@ -632,12 +413,11 @@ export const workoutStore = {
 		savedNotice = false;
 	},
 
-	clearActionError(): void {
-		actionError = null;
-	},
-
 	load(): Promise<void> {
-		if (status === 'open') return Promise.resolve();
+		if (status === 'open') {
+			void refreshExercises(false).catch(() => {});
+			return Promise.resolve();
+		}
 		if (loadPromise) return loadPromise;
 
 		status = 'loading';
@@ -664,7 +444,6 @@ export const workoutStore = {
 				const exMap: Record<string, Exercise> = {};
 				for (const item of allExercises) exMap[item.id] = item;
 				exercisesById = exMap;
-				exercisesLoaded = true;
 
 				const lastMap: Record<string, WorkoutSet[]> = {};
 				for (const [id, list] of lastEntries) lastMap[id] = list;
@@ -674,7 +453,7 @@ export const workoutStore = {
 				for (const id of open.exerciseIds) grouped[id] = [];
 				setIndex.clear();
 				for (const row of sets) {
-					const entry = makeSetState(row);
+					const entry = new SetState(row);
 					setIndex.set(entry.id, entry);
 					let list = grouped[row.exerciseId];
 					if (!list) {
@@ -685,6 +464,7 @@ export const workoutStore = {
 				}
 
 				dirtySets.clear();
+				removedSets.clear();
 				dirtyWorkout = false;
 				actionError = null;
 				savedNotice = false;
@@ -708,6 +488,8 @@ export const workoutStore = {
 	},
 
 	async start(): Promise<boolean> {
+		if (starting || status === 'open') return false;
+		starting = true;
 		savedNotice = false;
 		actionError = null;
 		const fresh: Unstamped<Workout> = {
@@ -725,62 +507,74 @@ export const workoutStore = {
 			lastSetsByExercise = {};
 			setIndex.clear();
 			dirtySets.clear();
+			removedSets.clear();
 			dirtyWorkout = false;
 			status = 'open';
 			return true;
 		} catch {
 			actionError = 'startFailed';
 			return false;
+		} finally {
+			starting = false;
 		}
 	},
 
 	async addExercise(exercise: Exercise): Promise<boolean> {
-		if (status === 'idle' || status === 'loading') {
-			await this.load();
-		}
+		if (status === 'idle' || status === 'loading') await this.load();
 		if (!workout) return false;
-
-		exercisesById = { ...exercisesById, [exercise.id]: exercise };
-		if (workout.exerciseIds.includes(exercise.id)) return true;
+		if (workout.exerciseIds.includes(exercise.id)) {
+			exercisesById = { ...exercisesById, [exercise.id]: exercise };
+			return true;
+		}
 
 		try {
 			const db = await database();
-			const [last] = await Promise.all([db.lastSets(exercise.id), ensureExercisesLoaded()]);
+			const [last] = await Promise.all([db.lastSets(exercise.id), refreshExercises(true)]);
+			await waitForWrite();
+			if (!workout) return false;
+			if (workout.exerciseIds.includes(exercise.id)) {
+				exercisesById = { ...exercisesById, [exercise.id]: exercise };
+				return true;
+			}
+
 			const count = Math.max(1, last.length);
 			const newSets: SetState[] = [];
 			for (let order = 0; order < count; order++) {
-				const entry = new SetState({
-					id: newId(),
-					workoutId: workout.id,
-					exerciseId: exercise.id,
-					order,
-					kind: exercise.kind,
-					weight: null,
-					reps: null,
-					seconds: null,
-					doneAt: null,
-				});
-				setIndex.set(entry.id, entry);
-				newSets.push(entry);
+				newSets.push(
+					new SetState({
+						id: newId(),
+						workoutId: workout.id,
+						exerciseId: exercise.id,
+						order,
+						kind: exercise.kind,
+						weight: null,
+						reps: null,
+						seconds: null,
+						doneAt: null,
+					}),
+				);
 			}
 
-			workout.exerciseIds = [...workout.exerciseIds, exercise.id];
+			const base = plainWorkout();
+			if (!base) return false;
+			const baseWorkoutRev = workoutRev;
+			const nextWorkout: Unstamped<Workout> = {
+				...base,
+				exerciseIds: [...base.exerciseIds, exercise.id],
+			};
+
+			const ok = await write({
+				workout: nextWorkout,
+				sets: newSets.map((s) => s.toPlain()),
+			});
+			if (!ok || !workout) return false;
+
+			exercisesById = { ...exercisesById, [exercise.id]: exercise };
+			for (const entry of newSets) setIndex.set(entry.id, entry);
 			setsByExercise[exercise.id] = newSets;
 			lastSetsByExercise = { ...lastSetsByExercise, [exercise.id]: last };
-
-			const snap = plainWorkout();
-			if (!snap) return false;
-
-			await new Promise<void>((resolve, reject) => {
-				enqueue({
-					type: 'addExercise',
-					exerciseId: exercise.id,
-					workout: snap,
-					sets: newSets,
-					resolve,
-					reject,
-				});
-			});
+			workout.exerciseIds = [...workout.exerciseIds, exercise.id];
+			if (workoutRev === baseWorkoutRev) dirtyWorkout = false;
 			return true;
 		} catch {
 			return false;
@@ -791,13 +585,13 @@ export const workoutStore = {
 		if (!workout) return;
 		const list = setsByExercise[exerciseId];
 		if (!list) return;
-		const fallbackKind = exercisesById[exerciseId]?.kind ?? list[0]?.kind ?? 'weight';
+		const kind = exercisesById[exerciseId]?.kind ?? list[0]?.kind ?? 'weight';
 		const entry = new SetState({
 			id: newId(),
 			workoutId: workout.id,
 			exerciseId,
 			order: list.length,
-			kind: fallbackKind,
+			kind,
 			weight: null,
 			reps: null,
 			seconds: null,
@@ -806,7 +600,7 @@ export const workoutStore = {
 		setIndex.set(entry.id, entry);
 		list.push(entry);
 		markSetDirty(entry);
-		enqueue({ type: 'flush' });
+		void write({ reportActionError: true });
 	},
 
 	lastSetFor(exerciseId: string, index: number): WorkoutSet | undefined {
@@ -828,9 +622,7 @@ export const workoutStore = {
 		else entry.secondsText = rawValue;
 
 		const isDone = entry.confirmedDoneAt !== null || entry.desiredDoneAt !== null;
-
 		if (isDone) {
-			// A done set must always keep valid numbers on the phone.
 			if (entry.kind === 'weight') {
 				const w = parseWeight(entry.weightText);
 				const r = parseReps(entry.repsText);
@@ -848,115 +640,104 @@ export const workoutStore = {
 			}
 			if (entry.error === 'fillFirst') entry.error = null;
 			markSetDirty(entry);
-			enqueue({ type: 'flush' });
+			void write({ errorSetId: entry.id });
 			return;
 		}
 
-		let shouldSave = false;
+		let changed = false;
 		if (entry.kind === 'weight') {
 			const w = parseWeight(entry.weightText);
 			const r = parseReps(entry.repsText);
 			if (w !== undefined && w !== entry.weight) {
 				entry.weight = w;
-				shouldSave = true;
+				changed = true;
 			}
 			if (r !== undefined && r !== entry.reps) {
 				entry.reps = r;
-				shouldSave = true;
+				changed = true;
 			}
 		} else if (entry.kind === 'reps') {
 			const r = parseReps(entry.repsText);
 			if (r !== undefined && r !== entry.reps) {
 				entry.reps = r;
-				shouldSave = true;
+				changed = true;
 			}
 		} else {
 			const s = parseTime(entry.minutesText, entry.secondsText);
 			if (s !== undefined && s !== entry.seconds) {
 				entry.seconds = s;
-				shouldSave = true;
+				changed = true;
 			}
 		}
 
-		if (entry.error === 'fillFirst' && hasValidFieldsForEntry(entry)) {
-			entry.error = null;
-		}
-
-		if (shouldSave) {
+		if (entry.error === 'fillFirst' && hasValidFields(entry)) entry.error = null;
+		if (changed) {
 			markSetDirty(entry);
-			enqueue({ type: 'flush' });
+			void write({ errorSetId: entry.id });
+		}
+	},
+
+	restoreInvalidDraft(entry: SetState): void {
+		if (entry.confirmedDoneAt === null && entry.desiredDoneAt === null) return;
+		if (entry.kind === 'weight') {
+			if (typeof parseWeight(entry.weightText) !== 'number') {
+				entry.weightText = entry.weight !== null ? formatWeight(entry.weight, i18n.language) : '';
+			}
+			if (typeof parseReps(entry.repsText) !== 'number') {
+				entry.repsText = entry.reps !== null ? String(entry.reps) : '';
+			}
+		} else if (entry.kind === 'reps') {
+			if (typeof parseReps(entry.repsText) !== 'number') {
+				entry.repsText = entry.reps !== null ? String(entry.reps) : '';
+			}
+		} else if (typeof parseTime(entry.minutesText, entry.secondsText) !== 'number') {
+			entry.syncTextsFromSaved();
 		}
 	},
 
 	toggleDone(entry: SetState, index: number): { focusField?: SetField } {
-		if (entry.confirmedDoneAt !== null) {
-			const previousDoneAt = entry.confirmedDoneAt;
+		const previousDoneAt = entry.confirmedDoneAt;
+		if (previousDoneAt !== null) {
 			entry.desiredDoneAt = null;
 			entry.error = null;
 			markSetDirty(entry);
-			enqueue({
-				type: 'flush',
-				revertSetId: entry.id,
-				revertDoneAt: previousDoneAt,
-			});
+			void write({ errorSetId: entry.id, revertDoneAt: previousDoneAt });
 			return {};
 		}
 
+		const fail = (focusField: SetField) => {
+			entry.error = 'fillFirst';
+			return { focusField };
+		};
 		const fallback = getFallbackValues(entry.exerciseId, index);
-		const previousDoneAt = entry.confirmedDoneAt;
-
 		if (entry.kind === 'weight') {
 			const rawW = parseWeight(entry.weightText);
 			const rawR = parseReps(entry.repsText);
-			if (rawW === undefined) {
-				entry.error = 'fillFirst';
-				return { focusField: 'weight' };
-			}
-			if (rawR === undefined) {
-				entry.error = 'fillFirst';
-				return { focusField: 'reps' };
-			}
+			if (rawW === undefined) return fail('weight');
+			if (rawR === undefined) return fail('reps');
 			const w = rawW ?? fallback.weight;
 			const r = rawR ?? fallback.reps;
-			if (w === null) {
-				entry.error = 'fillFirst';
-				return { focusField: 'weight' };
-			}
-			if (r === null) {
-				entry.error = 'fillFirst';
-				return { focusField: 'reps' };
-			}
+			if (w === null) return fail('weight');
+			if (r === null) return fail('reps');
 			entry.weight = w;
 			entry.reps = r;
 			if (rawW === null) entry.weightText = formatWeight(w, i18n.language);
 			if (rawR === null) entry.repsText = String(r);
 		} else if (entry.kind === 'reps') {
 			const rawR = parseReps(entry.repsText);
-			if (rawR === undefined) {
-				entry.error = 'fillFirst';
-				return { focusField: 'reps' };
-			}
+			if (rawR === undefined) return fail('reps');
 			const r = rawR ?? fallback.reps;
-			if (r === null) {
-				entry.error = 'fillFirst';
-				return { focusField: 'reps' };
-			}
+			if (r === null) return fail('reps');
 			entry.reps = r;
 			if (rawR === null) entry.repsText = String(r);
 		} else {
 			const rawS = parseTime(entry.minutesText, entry.secondsText);
 			if (rawS === undefined) {
-				entry.error = 'fillFirst';
-				const minParsed = entry.minutesText.trim();
-				return {
-					focusField: minParsed !== '' && !/^\d+$/.test(minParsed) ? 'minutes' : 'seconds',
-				};
+				const minText = entry.minutesText.trim();
+				return fail(minText !== '' && !/^\d+$/.test(minText) ? 'minutes' : 'seconds');
 			}
 			const s = rawS ?? fallback.seconds;
-			if (s === null) {
-				entry.error = 'fillFirst';
-				return { focusField: 'minutes' };
-			}
+			if (s === null) return fail('minutes');
 			entry.seconds = s;
 			if (rawS === null) {
 				const parts = splitTime(s);
@@ -968,11 +749,7 @@ export const workoutStore = {
 		entry.error = null;
 		entry.desiredDoneAt = Date.now();
 		markSetDirty(entry);
-		enqueue({
-			type: 'flush',
-			revertSetId: entry.id,
-			revertDoneAt: previousDoneAt,
-		});
+		void write({ errorSetId: entry.id, revertDoneAt: previousDoneAt });
 		return {};
 	},
 
@@ -980,28 +757,21 @@ export const workoutStore = {
 		const list = setsByExercise[exerciseId];
 		if (!list) return;
 		const index = list.findIndex((item) => item.id === setId);
-		if (index < 0) return;
 		const removed = list[index];
 		if (!removed) return;
 
-		showUndo({
-			kind: 'set',
-			exerciseId,
-			index,
-			set: snapshotSet(removed),
-		});
-
+		showUndo({ kind: 'set', exerciseId, index, set: removed.snapshot() });
 		list.splice(index, 1);
 		setIndex.delete(setId);
-		const renumbered: SetState[] = [];
+		dirtySets.delete(setId);
+		removedSets.add(setId);
 		for (let i = index; i < list.length; i++) {
 			const item = list[i];
 			if (!item) continue;
 			item.order = i;
 			markSetDirty(item);
-			renumbered.push(item);
 		}
-		enqueue({ type: 'removeSet', setId, renumbered });
+		void write({ reportActionError: true });
 	},
 
 	removeExercise(exerciseId: string): void {
@@ -1009,25 +779,19 @@ export const workoutStore = {
 		const index = workout.exerciseIds.indexOf(exerciseId);
 		if (index < 0) return;
 		const list = setsByExercise[exerciseId] ?? [];
-		const setIds = list.map((item) => item.id);
 
-		showUndo({
-			kind: 'exercise',
-			exerciseId,
-			index,
-			sets: list.map(snapshotSet),
-		});
-
-		for (const id of setIds) setIndex.delete(id);
+		showUndo({ kind: 'exercise', exerciseId, index, sets: list.map((s) => s.snapshot()) });
+		for (const entry of list) {
+			setIndex.delete(entry.id);
+			dirtySets.delete(entry.id);
+			removedSets.add(entry.id);
+		}
 		const nextIds = [...workout.exerciseIds];
 		nextIds.splice(index, 1);
 		workout.exerciseIds = nextIds;
 		delete setsByExercise[exerciseId];
 		markWorkoutDirty();
-
-		const snap = plainWorkout();
-		if (!snap) return;
-		enqueue({ type: 'removeExercise', workout: snap, setIds });
+		void write({ reportActionError: true });
 	},
 
 	moveExercise(exerciseId: string, direction: -1 | 1): void {
@@ -1043,7 +807,7 @@ export const workoutStore = {
 		next[target] = a;
 		workout.exerciseIds = next;
 		markWorkoutDirty();
-		enqueue({ type: 'flush' });
+		void write({ reportActionError: true });
 	},
 
 	undo(): { focusExerciseId: string; focusSetId?: string } | null {
@@ -1054,87 +818,86 @@ export const workoutStore = {
 		if (item.kind === 'set') {
 			const list = setsByExercise[item.exerciseId];
 			if (!list) return null;
-			const restored = new SetState(
-				item.set.data,
-				item.set.weightText,
-				item.set.repsText,
-				item.set.minutesText,
-				item.set.secondsText,
-			);
-			// Only show as done once saved back onto the phone.
+			const restored = new SetState(item.set.data, item.set.texts);
 			restored.confirmedDoneAt = null;
+			removedSets.delete(restored.id);
 			const at = Math.min(item.index, list.length);
 			list.splice(at, 0, restored);
 			setIndex.set(restored.id, restored);
-
-			const targetSetDone = new Map<string, number | null>();
-			const touched: SetState[] = [];
 			for (let i = at; i < list.length; i++) {
 				const entry = list[i];
 				if (!entry) continue;
 				entry.order = i;
 				markSetDirty(entry);
-				touched.push(entry);
-				targetSetDone.set(entry.id, entry.desiredDoneAt);
 			}
-			enqueue({
-				type: 'restore',
-				workout: null,
-				sets: touched,
-				targetSetDone,
-			});
+			void write({ reportActionError: true });
 			return { focusExerciseId: item.exerciseId, focusSetId: restored.id };
 		}
 
 		const nextIds = [...workout.exerciseIds];
-		const at = Math.min(item.index, nextIds.length);
 		if (!nextIds.includes(item.exerciseId)) {
-			nextIds.splice(at, 0, item.exerciseId);
+			nextIds.splice(Math.min(item.index, nextIds.length), 0, item.exerciseId);
 			workout.exerciseIds = nextIds;
 			markWorkoutDirty();
 		}
-
 		const restoredSets: SetState[] = [];
-		const targetSetDone = new Map<string, number | null>();
 		for (let i = 0; i < item.sets.length; i++) {
 			const snap = item.sets[i];
 			if (!snap) continue;
-			const entry = new SetState(
-				{ ...snap.data, order: i },
-				snap.weightText,
-				snap.repsText,
-				snap.minutesText,
-				snap.secondsText,
-			);
+			const entry = new SetState({ ...snap.data, order: i }, snap.texts);
 			entry.confirmedDoneAt = null;
+			removedSets.delete(entry.id);
 			setIndex.set(entry.id, entry);
 			markSetDirty(entry);
 			restoredSets.push(entry);
-			targetSetDone.set(entry.id, entry.desiredDoneAt);
 		}
 		setsByExercise[item.exerciseId] = restoredSets;
-
-		const snap = plainWorkout();
-		enqueue({
-			type: 'restore',
-			workout: snap,
-			sets: restoredSets,
-			targetSetDone,
-		});
+		void write({ reportActionError: true });
 		return { focusExerciseId: item.exerciseId };
 	},
 
-	finish(name: string): Promise<boolean> {
+	async finish(name: string): Promise<boolean> {
 		clearUndo();
-		return new Promise<boolean>((resolve) => {
-			enqueue({ type: 'finish', name, resolve });
-		});
+		await waitForWrite();
+		if (!workout) return false;
+
+		const keptSets: Unstamped<WorkoutSet>[] = [];
+		const removeSets: string[] = [...removedSets];
+		const keptExerciseIds: string[] = [];
+
+		for (const exerciseId of workout.exerciseIds) {
+			let order = 0;
+			for (const entry of setsByExercise[exerciseId] ?? []) {
+				if (entry.confirmedDoneAt !== null) {
+					keptSets.push($state.snapshot(entry.toPlain(order++, entry.confirmedDoneAt)));
+				} else {
+					removeSets.push(entry.id);
+				}
+			}
+			if (order > 0) keptExerciseIds.push(exerciseId);
+		}
+
+		const finished: Unstamped<Workout> = {
+			id: workout.id,
+			name: name.trim(),
+			startedAt: workout.startedAt,
+			finishedAt: Date.now(),
+			exerciseIds: keptExerciseIds,
+		};
+
+		const ok = await write({ workout: finished, sets: keptSets, removeSets });
+		if (!ok) return false;
+		resetState('none', true);
+		return true;
 	},
 
-	discard(): Promise<boolean> {
+	async discard(): Promise<boolean> {
 		clearUndo();
-		return new Promise<boolean>((resolve) => {
-			enqueue({ type: 'discard', resolve });
-		});
+		await waitForWrite();
+		if (!workout) return false;
+		const ok = await write({ removeWorkoutId: workout.id });
+		if (!ok) return false;
+		resetState('none', false);
+		return true;
 	},
 };

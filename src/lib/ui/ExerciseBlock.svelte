@@ -28,6 +28,7 @@ let {
 } = $props();
 
 const w = $derived(i18n.messages.workout);
+const kind = $derived(sets[0]?.kind ?? workoutStore.exercisesById[exerciseId]?.kind ?? 'weight');
 const uid = $props.id();
 const headingId = `${uid}-heading`;
 const menuId = `${uid}-menu`;
@@ -134,6 +135,27 @@ export function focusSetOptions(setId: string): void {
 				{w.removeExercise}
 			</button>
 		</div>
+	</div>
+
+	<div
+		aria-hidden="true"
+		class="grid items-center gap-1.5 text-xs font-medium text-muted {kind === 'reps'
+			? 'grid-cols-[2.5rem_1fr_3rem]'
+			: kind === 'weight'
+				? 'grid-cols-[2.5rem_1.45fr_1fr_3rem]'
+				: 'grid-cols-[2.5rem_1fr_1fr_3rem]'}"
+	>
+		<span class="truncate">{w.last}</span>
+		{#if kind === 'weight'}
+			<span class="text-center">{w.units.weight}</span>
+			<span class="text-center">{w.units.reps}</span>
+		{:else if kind === 'reps'}
+			<span class="text-center">{w.units.reps}</span>
+		{:else}
+			<span class="text-center">{w.units.minutes}</span>
+			<span class="text-center">{w.units.seconds}</span>
+		{/if}
+		<span></span>
 	</div>
 
 	<div class="flex flex-col gap-1">

@@ -22,6 +22,7 @@ const nameId = `${uid}-name`;
 
 let finishDialog = $state<HTMLDialogElement | undefined>(undefined);
 let discardDialog = $state<HTMLDialogElement | undefined>(undefined);
+let finishTitleEl = $state<HTMLHeadingElement | undefined>(undefined);
 let name = $state('');
 let busy = $state(false);
 let finishError = $state(false);
@@ -35,6 +36,7 @@ export function open(trigger?: HTMLElement | null): void {
 	discardError = false;
 	busy = false;
 	finishDialog?.showModal();
+	finishTitleEl?.focus();
 }
 
 function closeFinish(): void {
@@ -93,7 +95,14 @@ async function confirmDiscard(): Promise<void> {
 	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-xl border border-line bg-bg p-5 text-text"
 >
 	<form class="flex flex-col gap-4" onsubmit={confirmFinish}>
-		<h2 id={finishTitleId} class="text-xl font-bold tracking-tight text-text">{w.finishTitle}</h2>
+		<h2
+			bind:this={finishTitleEl}
+			id={finishTitleId}
+			tabindex="-1"
+			class="text-xl font-bold tracking-tight text-text focus:outline-none"
+		>
+			{w.finishTitle}
+		</h2>
 
 		<div class="flex flex-col gap-1 text-base text-muted">
 			{#if doneCount === 0}

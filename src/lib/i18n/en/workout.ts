@@ -12,6 +12,12 @@ export const workout = {
 		minutes: 'Minutes',
 		seconds: 'Seconds',
 	},
+	units: {
+		weight: 'kg',
+		reps: 'reps',
+		minutes: 'min',
+		seconds: 's',
+	},
 	done: 'Done',
 	last: 'Last',
 	setOptions: (number: number) => `Options for set ${number}`,

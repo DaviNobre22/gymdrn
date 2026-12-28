@@ -6,6 +6,7 @@ import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
 import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
+import { beforeNavigate } from '$app/navigation';
 
 const w = $derived(i18n.messages.workout);
 const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
@@ -30,6 +31,12 @@ const undoText = $derived.by(() => {
 
 onMount(() => {
 	void workoutStore.load();
+});
+
+beforeNavigate(({ to }) => {
+	if (to?.url.pathname !== '/') {
+		workoutStore.dismissSavedNotice();
+	}
 });
 
 async function handleRemoveSet(exerciseId: string, setId: string): Promise<void> {
