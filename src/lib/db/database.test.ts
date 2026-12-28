@@ -511,3 +511,28 @@ test('after close, calls are refused', async () => {
 	await expect(db.save({ workouts: [workout()] })).rejects.toThrow();
 	await expect(db.openWorkout()).rejects.toThrow();
 });
+
+test('a write based on an open workout as it was seen says its new time', async () => {
+	const open = workout({ finishedAt: OPEN });
+	await db.save({ workouts: [open] });
+	const seen = await db.openWorkout();
+	if (!seen) throw new Error('No open workout');
+	// Also when only its sets change, so that another copy of the app can tell.
+	const next = await db.save({ sets: [set(open.id)] }, {}, seen);
+	expect(next).toBeGreaterThan(seen.updatedAt);
+	expect(await db.openWorkout()).toEqual({ ...seen, updatedAt: next });
+});
+
+test('a write based on a workout that changed since is refused whole', async () => {
+	const open = workout({ finishedAt: OPEN });
+	await db.save({ workouts: [open] });
+	const seen = await db.openWorkout();
+	if (!seen) throw new Error('No open workout');
+	await db.save({ workouts: [{ ...open, finishedAt: 5000 }] }, {}, seen);
+	const stale = { name: 'StaleError' };
+	await expect(db.save({ workouts: [open] }, {}, seen)).rejects.toMatchObject(stale);
+	await expect(db.save({ sets: [set(open.id)] }, {}, seen)).rejects.toMatchObject(stale);
+	await expect(db.save({}, { workouts: [open.id] }, seen)).rejects.toMatchObject(stale);
+	expect(await db.get('workouts', open.id)).toMatchObject({ finishedAt: 5000, deletedAt: null });
+	expect(await db.setsOf(open.id)).toEqual([]);
+});

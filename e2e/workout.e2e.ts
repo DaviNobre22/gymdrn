@@ -299,6 +299,32 @@ test('a set with nothing to take, or a wrong number, is not marked done', async 
 	await expect(field(squat, 'Reps')).toHaveValue('8');
 });
 
+test('a time is saved as the row shows it, also with one half typed', async ({ page }) => {
+	await addHistory(page);
+	await start(page);
+	await add(page, 'Plank');
+	await exercise(page, 'Plank').getByRole('button', { name: 'Add set' }).tap();
+	const shown = async (row: Locator) => {
+		const read = (name: string) =>
+			field(row, name).evaluate((e: HTMLInputElement) => Number(e.value || e.placeholder));
+		return (await read('Minutes')) * 60 + (await read('Seconds'));
+	};
+	for (const [number, name, text, seconds] of [
+		[1, 'Minutes', '2', 120],
+		[2, 'Seconds', '45', 45],
+	] as const) {
+		const row = set(page, 'Plank', number);
+		expect(await shown(row)).toBe(90);
+		await field(row, name).fill(text);
+		expect(await shown(row)).toBe(seconds);
+		await done(row).tap();
+		await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+		expect(await shown(row)).toBe(seconds);
+	}
+	const plank = (await saved(page)).sets.filter(({ exerciseId }) => exerciseId === 'Plank');
+	expect(plank.map(({ seconds }) => seconds).sort()).toEqual([120, 45, 90]);
+});
+
 test('a set shows as done only after it is on the phone', async ({ page }) => {
 	await controlWrites(page);
 	await start(page);
@@ -667,6 +693,69 @@ test('an exercise that does not exist yet can be created and goes into the worko
 	await expect(exercise(page, 'Zercher sled')).toBeVisible();
 });
 
+test('a new exercise that could not be added says so, and Save tries again', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await page.getByRole('link', { name: 'Add exercise' }).tap();
+	await page.getByRole('searchbox', { name: 'Search exercises' }).fill('Zercher sled');
+	await page.getByRole('link', { name: 'Create “Zercher sled”' }).tap();
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByRole('alert')).toHaveText('Couldn’t add this exercise. Try again.');
+	await expect(page.getByRole('alert')).toBeInViewport();
+	expect(new URL(page.url()).pathname).toBe('/exercises/new');
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(exercise(page, 'Zercher sled')).toBeVisible();
+	await page.reload();
+	await expect(exercise(page, 'Zercher sled')).toBeVisible();
+	await page.goto('/exercises');
+	await page.getByRole('searchbox', { name: 'Search exercises' }).fill('Zercher sled');
+	await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
+});
+
+test('an added exercise is on screen and has the focus', async ({ page }) => {
+	await start(page);
+	for (const name of ['Barbell Squat', 'Pullups', 'Plank', 'Barbell Curl', 'Leg Extensions']) {
+		await add(page, name);
+		await expect(names(page).filter({ hasText: name })).toBeInViewport();
+		await expect(set(page, name, 1)).toBeInViewport();
+		await expect(exercise(page, name).locator(':focus')).toHaveCount(1);
+		// The keyboard must not open by itself.
+		await expect(page.locator('input:focus')).toHaveCount(0);
+	}
+});
+
+test('a workout finished in another window says so and stays finished', async ({
+	page,
+	context,
+}) => {
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('12');
+	await done(set(page, 'Pullups', 1)).tap();
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
+	const other = await context.newPage();
+	await other.goto('/');
+	await expect(exercise(other, 'Pullups')).toBeVisible();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).tap();
+	await expect(page.getByRole('status')).toHaveText('Workout saved.');
+
+	await exercise(other, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
+	await expect(other.getByRole('alert')).toHaveText(
+		'This workout was changed in another window. Check your last change.',
+	);
+	await expect(other.getByRole('button', { name: 'Start workout' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+	expect((await saved(page)).sets).toHaveLength(1);
+});
+
 test.describe('in Portuguese', () => {
 	test.use({ locale: 'pt-BR' });
 
@@ -730,6 +819,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await expect(field(squat, 'Reps')).toHaveAttribute('inputmode', 'numeric');
 		const size = await weight.evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize));
 		expect(size).toBeGreaterThanOrEqual(24);
+		// Phones have different fonts: this is one of the widest.
+		await weight.evaluate((e) => {
+			e.style.fontFamily = 'Verdana, "DejaVu Sans"';
+		});
 		await weight.fill('1000.25');
 		const cut = await weight.evaluate((e) => e.scrollWidth > e.clientWidth);
 		expect(cut).toBe(false);

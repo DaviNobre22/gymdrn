@@ -29,7 +29,7 @@ beforeEach(async () => {
 				const fail = failing();
 				await held;
 				if (fail) throw new Error('The phone is full');
-				await real.save(...args);
+				return await real.save(...args);
 			} finally {
 				saving--;
 			}
@@ -244,6 +244,68 @@ test('an edit waiting behind a write that fails is saved or says it was not', as
 		const row = rows.find((item) => item.id === set.id);
 		expect(row?.reps === set.reps || set.error === 'saveFailed').toBe(true);
 	}
+});
+
+/** The app open a second time, on the same phone. */
+async function secondCopy(): Promise<Store> {
+	vi.resetModules();
+	const other = (await import('./store.svelte.ts')).workoutStore;
+	await other.load();
+	return other;
+}
+
+test('a copy of the app left open can not reopen or remove a finished workout', async () => {
+	await store.addExercise(exercise('squat'));
+	fill('squat');
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	const adding = await secondCopy();
+	const discarding = await secondCopy();
+	const editing = await secondCopy();
+	expect(await store.finish('Legs')).toBe(true);
+	await settled();
+	const before = await saved();
+
+	expect(await adding.addExercise(exercise('bench'))).toBe(false);
+	expect(await discarding.discard()).toBe(false);
+	editing.addSet('squat');
+	await settled();
+	expect(await saved()).toEqual(before);
+	expect(await real.openWorkout()).toBeUndefined();
+	for (const copy of [adding, discarding, editing]) {
+		expect(copy).toMatchObject({ status: 'none', actionError: 'changedElsewhere' });
+	}
+});
+
+test('a copy of the app left open can not finish without the sets done in the other', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	fill('squat', 0);
+	store.toggleDone(entry('squat', 0), 0);
+	await settled();
+	const other = await secondCopy();
+	fill('squat', 1);
+	store.toggleDone(entry('squat', 1), 1);
+	await settled();
+
+	expect(await other.finish('')).toBe(false);
+	await settled();
+	expect(other).toMatchObject({ status: 'open', actionError: 'changedElsewhere', doneCount: 2 });
+	expect((await saved()).workout?.finishedAt).toBe(OPEN);
+	expect(await other.finish('')).toBe(true);
+	expect((await saved()).sets).toHaveLength(2);
+});
+
+test('starting where a workout is already open opens that one', async () => {
+	const other = await secondCopy();
+	await store.discard();
+	await other.discard();
+	expect(other.status).toBe('none');
+	await store.start();
+	await store.addExercise(exercise('squat'));
+	await other.start();
+	expect(other.workout?.exerciseIds).toEqual(['squat']);
+	expect((await saved()).workouts).toHaveLength(1);
 });
 
 // Any order of actions, some while a write is held or failing. The seed is in the test's name.
