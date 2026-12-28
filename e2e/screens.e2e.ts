@@ -1,8 +1,10 @@
 import { readdirSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
-// Checks that every screen has to pass. Screens are found by themselves: a new one is covered as
-// soon as its folder exists. One with a parameter needs an example here.
+// Checks that every screen has to pass. Screens are found by themselves, but only in the state a
+// new phone shows. One with a parameter needs an example here, one that sends people elsewhere
+// without saved data fails until open() saves it, and one that only looks different with saved
+// data has to be added by hand, as the open workout is.
 const EXAMPLES: Record<string, string> = {
 	'exercises/[id]': 'exercises/custom',
 	'exercises/[id]/edit': 'exercises/custom/edit',
@@ -11,7 +13,8 @@ const LONG = 'Desenvolvimento'.repeat(6);
 const HEIGHT = 740;
 const MOST_TABS = 60;
 // A list this long never ends, so only its first rows are checked.
-const ENDLESS = ['exercises'];
+const ENDLESS = ['exercises', 'workout/add'];
+const NEEDS_WORKOUT = ['workout/add'];
 
 const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
 	.map((file) => file.replaceAll('\\', '/'))
@@ -19,9 +22,16 @@ const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
 	// A folder in brackets, such as (app), isn't part of the address.
 	.map((file) => file.replace(/\/?\+page[^/]*$/, '').replace(/\([^/]+\)\/?/g, ''))
 	.sort();
+const cases = [
+	...screens.map((screen) => ({ screen, workout: NEEDS_WORKOUT.includes(screen) })),
+	{ screen: '', workout: true },
+];
 
-/** Opens a screen, with a custom exercise whose name and notes are one long word. */
-async function open(page: Page, screen: string) {
+/**
+ * Opens a screen, with a custom exercise whose name and notes are one long word, and with that
+ * exercise in an open workout if asked.
+ */
+async function open(page: Page, screen: string, workout: boolean) {
 	const path = EXAMPLES[screen] ?? screen;
 	expect(path, 'add an example of this screen to EXAMPLES').not.toContain('[');
 	await page.goto('/exercises/new');
@@ -30,10 +40,24 @@ async function open(page: Page, screen: string) {
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG);
 	const custom = new URL(page.url()).pathname.split('/').pop() ?? '';
-	await page.goto(`/${path.replace('custom', custom)}`);
+	if (workout) {
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Start workout' }).tap();
+		await page.getByRole('link', { name: 'Add exercise' }).tap();
+		await page.getByRole('searchbox').fill(LONG);
+		await page.getByRole('main').getByRole('listitem').getByText(LONG).tap();
+		await expect(page.getByRole('region', { name: LONG })).toBeVisible();
+	}
+	const address = `/${path.replace('custom', custom)}`;
+	await page.goto(address);
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
+	if (ENDLESS.includes(screen)) await expect(page.getByRole('status')).toBeVisible();
+	if (workout && screen === '') {
+		await expect(page.getByRole('region', { name: LONG })).toBeVisible();
+	}
 	await page.waitForLoadState('networkidle');
+	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
 }
 
 /** What sticks out of the page sideways, or '' when it all fits. */
@@ -65,12 +89,12 @@ const hiddenFocus = (page: Page) =>
 		return clear ? '' : seen.outerHTML.slice(0, 120);
 	});
 
-for (const screen of screens) {
-	test.describe(`/${screen}`, () => {
+for (const { screen, workout } of cases) {
+	test.describe(`/${screen}${workout ? ' with an open workout' : ''}`, () => {
 		for (const width of [360, 390]) {
 			test(`long text never widens the page at ${width} px`, async ({ page }) => {
 				await page.setViewportSize({ width, height: HEIGHT });
-				await open(page, screen);
+				await open(page, screen, workout);
 				expect(await tooWide(page)).toBe('');
 				const fields = page.locator(
 					'main :is(textarea, input:not([type="checkbox"], [type="radio"], [type="number"]))',
@@ -88,7 +112,7 @@ for (const screen of screens) {
 
 		test('the keyboard focus is never hidden', async ({ page }) => {
 			await page.setViewportSize({ width: 360, height: HEIGHT });
-			await open(page, screen);
+			await open(page, screen, workout);
 			for (const key of ['Tab', 'Shift+Tab']) {
 				let end = false;
 				for (let press = 1; press <= MOST_TABS && !end; press++) {
