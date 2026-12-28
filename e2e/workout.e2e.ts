@@ -730,6 +730,39 @@ test('an added exercise is on screen and has the focus', async ({ page }) => {
 	}
 });
 
+test('a change that could not be saved says so wherever the page is scrolled', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	for (const name of ['Barbell Squat', 'Pullups', 'Plank', 'Barbell Curl', 'Leg Extensions']) {
+		await add(page, name);
+	}
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	const last = exercise(page, 'Leg Extensions');
+	const alert = page.getByRole('main').getByRole('alert');
+	const inTheClear = () =>
+		alert.evaluate((e) => {
+			const { left, top, width, height } = e.getBoundingClientRect();
+			return e.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+		});
+	await last.getByRole('button', { name: 'Add set' }).tap();
+	await expect(alert).toHaveText('Couldn’t save that change. Try again.');
+	await expect(alert).toBeInViewport({ ratio: 1 });
+	expect(await inTheClear()).toBe(true);
+	await last.getByRole('button', { name: 'Options for set 1' }).tap();
+	await page.getByRole('button', { name: 'Remove set' }).tap();
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+	await expect(alert).toBeInViewport({ ratio: 1 });
+	expect(await inTheClear()).toBe(true);
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await page.getByRole('button', { name: 'Undo' }).tap();
+	await expect(alert).toHaveCount(0);
+	expect((await saved(page)).sets).toHaveLength(6);
+});
+
 test('a workout finished in another window says so and stays finished', async ({
 	page,
 	context,
