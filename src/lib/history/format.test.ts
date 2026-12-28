@@ -8,7 +8,7 @@ const plain = (text: string) => text.replaceAll('\u202f', ' ').replaceAll('\u00a
 test('dates have the year and follow the language', () => {
 	const noon = new Date(2026, 11, 12, 12).getTime();
 	expect(plain(formatDate(noon, 'en'))).toBe('Dec 12, 2026');
-	expect(plain(formatDate(noon, 'pt'))).toBe('12 de dez. de 2026');
+	expect(plain(formatDate(noon, 'pt'))).toBe('12 dez. 2026');
 });
 
 test('durations are hours and minutes, never nothing', () => {

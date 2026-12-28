@@ -74,7 +74,7 @@ $effect(() => {
 		{/if}
 	{/snippet}
 
-	<div class="-mt-5 flex flex-col items-start gap-4">
+	<div class={['flex flex-col items-start gap-4', metaLine && '-mt-5']}>
 		{#if metaLine}
 			<p class="text-base text-ink-2">{metaLine}</p>
 		{/if}

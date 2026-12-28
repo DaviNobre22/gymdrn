@@ -136,7 +136,7 @@ function recordMeta(record: PersonalRecord): string {
 								</span>
 								<span class="text-[13px] leading-4 text-ink-2">{recordMeta(record)}</span>
 							</span>
-							<Icon name="back" class="size-5 shrink-0 rotate-180 text-ink-2" />
+							<Icon name="back" class="size-6 shrink-0 rotate-180 text-ink-2" />
 						</a>
 					</li>
 				{/each}

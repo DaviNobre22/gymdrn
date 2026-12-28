@@ -157,7 +157,7 @@ test('past workouts are listed, the newest first, and open', async ({ page }) =>
 		'Plank',
 	]);
 	await expect(edit(page, 2, '100 kg × 6')).toBeVisible();
-	await expect(region(page, 'Pullups').getByRole('button')).toHaveText(/12 reps/);
+	await expect(region(page, 'Pullups').getByRole('button')).toContainText('12 reps');
 	await expect(region(page, 'Plank').getByRole('button')).toHaveText(/1:30/);
 	await main(page).getByRole('link', { name: 'History' }).tap();
 	await title(page, 'History');
@@ -214,12 +214,13 @@ test('a wrong number can be corrected, and the record follows', async ({ page })
 	await expect(records.nth(0)).toContainText('90 kg × 5');
 	await expect(records.nth(0)).toContainText('Heaviest weight · Nov 2, 2026');
 	await expect(records.nth(1)).toContainText('105 kg');
-	await expect(records.nth(1)).toContainText('Estimated one-rep max');
+	await expect(records.nth(1)).toContainText('Estimated 1RM');
 	await records.nth(0).tap();
 	await expect(edit(page, 1, '90 kg × 5')).toBeVisible();
 	await page.goBack();
 	await title(page, 'Barbell Squat');
 	await main(page).getByRole('link', { name: 'Legs', exact: true }).tap();
+	await title(page, 'Legs');
 	expect(path(page)).toBe('/history/legs');
 });
 
@@ -350,6 +351,7 @@ test('a change that could not be saved says so, keeps what was typed, and works 
 	await edit(page, 2, '100 kg × 6').tap();
 	await press(page, 'Remove set');
 	const undo = page.getByRole('button', { name: 'Undo' });
+	await expect(undo).toBeFocused();
 	await setFull(page, true);
 	await undo.tap();
 	await expect(main(page).getByRole('alert')).toHaveText(text);
@@ -470,7 +472,7 @@ test.describe('when there is nothing, or it can not be read', () => {
 			await release();
 			await expect(
 				main(page)
-					.getByText(/100 kg × 6|Legs/)
+					.getByText(/100\skg\s×\s6|Legs/)
 					.first(),
 			).toBeVisible();
 			await expect(page.locator('[data-skeleton]')).toHaveCount(0);
@@ -519,13 +521,13 @@ test.describe('in Portuguese', () => {
 	test('names, dates and numbers follow the language', async ({ page }) => {
 		await addPast(page, HISTORY);
 		await page.goto('/history');
-		await expect(rows(page).first()).toContainText('9 de nov. de 2026 · 1 h 5 min · 3 exercícios');
+		await expect(rows(page).first()).toContainText('9 nov. 2026 · 1 h 5 min · 3 exercícios');
 		await page.goto('/history/legs');
 		await expect(
 			page.getByRole('button', { name: 'Editar série 1: 82,5 kg × 8', exact: true }),
 		).toBeVisible();
 		await page.goto('/exercises/Barbell_Squat/progress');
-		await expect(region(page, 'Recordes')).toContainText('Maior carga · 9 de nov. de 2026');
+		await expect(region(page, 'Recordes')).toContainText('Maior carga · 9 nov. 2026');
 		await expect(region(page, 'Recordes')).toContainText('1RM estimada');
 		await expect(region(page, 'Progresso').getByRole('slider')).toHaveAccessibleName(
 			'Maior carga por treino',
@@ -651,5 +653,37 @@ test('every history screen opens in under 1 second on a slow CPU with 5 years of
 		}
 		console.log(`${address}: ${times.map((ms) => ms.toFixed(0)).join(', ')} ms`);
 		expect(Math.min(...times), address).toBeLessThan(OPEN_MS);
+	}
+});
+
+test('no fact line of a row is cut or wraps on a small phone, in either language', async ({
+	browser,
+	baseURL,
+}) => {
+	for (const locale of ['en-US', 'pt-BR']) {
+		const context = await browser.newContext({
+			...{ baseURL, locale, viewport: { width: 360, height: 740 } },
+		});
+		const page = await context.newPage();
+		// The longest that is usual: a two-digit day, over an hour and several exercises.
+		const past = HISTORY.map((item) => ({ ...item, day: item.day + 10 }));
+		await addPast(page, past);
+		for (const address of [
+			'/history',
+			'/exercises/Barbell_Squat/progress',
+			'/exercises/Pullups/progress',
+		]) {
+			await page.goto(address);
+			await expect(rows(page).first()).toBeVisible();
+			await page.evaluate(() => document.fonts.ready);
+			const bad = await rows(page).evaluateAll((links) =>
+				links
+					.flatMap((link) => [...link.querySelectorAll<HTMLElement>('span.text-ink-2')])
+					.filter((line) => line.scrollWidth > line.clientWidth || line.offsetHeight > 20)
+					.map((line) => line.textContent),
+			);
+			expect(bad, `${locale} ${address}`).toEqual([]);
+		}
+		await context.close();
 	}
 });

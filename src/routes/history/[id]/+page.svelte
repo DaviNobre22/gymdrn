@@ -1,5 +1,5 @@
 <script lang="ts">
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import type { WorkoutSet } from '#lib/db/types.ts';
 import { loadExercises } from '#lib/exercises/library.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
@@ -23,12 +23,13 @@ const w = $derived(i18n.messages.workout);
 const workoutId = $derived(page.params.id ?? '');
 
 let past = $state.raw<PastWorkout | null>(null);
-let exercisesById = $state.raw<Record<string, Exercise>>({});
+// Until the names are there the workout waits: "Unknown exercise" must not flash by.
+let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
 let pageError = $state<'changed' | 'failed' | null>(null);
 let undoVisible = $state(false);
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 let undoSetId: string | null = null;
-let undoBusy = $state(false);
+let undoBusy = false;
 let generation = 0;
 
 let optionsBtnEl = $state<HTMLElement | undefined>(undefined);
@@ -67,8 +68,10 @@ $effect(() => {
 	undoVisible = false;
 	undoSetId = null;
 	pageError = null;
-	setSheet?.close();
-	optionsSheet?.close();
+	untrack(() => {
+		setSheet?.close();
+		optionsSheet?.close();
+	});
 
 	const instance = new PastWorkout(id);
 	past = instance;
@@ -82,7 +85,8 @@ $effect(() => {
 			exercisesById = map;
 		})
 		.catch(() => {
-			// Exercise names fall back to "Unknown exercise" if the list fails.
+			// The sets can still be seen and corrected without their names.
+			if (run === generation) exercisesById ??= {};
 		});
 
 	return () => {
@@ -105,7 +109,7 @@ const title = $derived(
 
 const exerciseGroups = $derived(
 	(past?.exercises ?? []).map((group) => {
-		const found = exercisesById[group.exerciseId];
+		const found = exercisesById?.[group.exerciseId];
 		const name = found ? found[i18n.language] : w.unknownExercise;
 		return {
 			exerciseId: group.exerciseId,
@@ -180,6 +184,8 @@ async function handleUndo(): Promise<void> {
 	const run = generation;
 	if (!current || undoBusy) return;
 	undoBusy = true;
+	// It must not go away while it is being used.
+	clearUndoTimer();
 	const result = await current.undo();
 	undoBusy = false;
 	if (run !== generation) return;
@@ -195,6 +201,7 @@ async function handleUndo(): Promise<void> {
 		pageError = 'changed';
 	} else {
 		pageError = 'failed';
+		if (undoSetId) showUndo(undoSetId);
 	}
 }
 
@@ -239,7 +246,7 @@ async function handleDelete(): Promise<Result> {
 
 <Screen {title} back={{ href: '/history', label: h.back }}>
 	{#snippet action()}
-		{#if past?.status === 'ready'}
+		{#if past?.status === 'ready' && exercisesById}
 			<Button
 				variant="quiet"
 				icon
@@ -252,7 +259,7 @@ async function handleDelete(): Promise<Result> {
 		{/if}
 	{/snippet}
 
-	{#if !past || past.status === 'loading'}
+	{#if !past || past.status === 'loading' || (past.status === 'ready' && !exercisesById)}
 		<Skeleton>
 			<div class="-mt-4 mb-6 h-4 w-1/2 rounded-chip bg-fill"></div>
 			<div class="mb-3 h-6 w-2/5 rounded-chip bg-fill"></div>
@@ -271,18 +278,18 @@ async function handleDelete(): Promise<Result> {
 				{i18n.messages.shell.failed.retry}
 			</Button>
 		</div>
-	{:else if past.status === 'missing' || past.status === 'deleted'}
+	{:else if past.status === 'missing'}
 		<div class="flex flex-col items-start gap-4">
 			<p class="text-base text-ink-2">{h.missing}</p>
 			<Button variant="quiet" href="/history">{h.missingBack}</Button>
 		</div>
-	{:else}
+	{:else if past.status === 'ready'}
 		<div class="flex flex-col gap-6 {undoVisible && past.canUndo ? 'pb-16' : ''}">
 			<p class="-mt-5 text-base text-ink-2">{metaLine()}</p>
 
 			{#if pageError}
 				<div
-					class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
+					class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
 				>
 					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
 						{pageError === 'changed' ? h.changed : h.failed}
@@ -334,7 +341,7 @@ async function handleDelete(): Promise<Result> {
 										<span class="min-w-0 flex-1 font-[560] text-ink wrap-anywhere"
 											>{item.text}</span
 										>
-										<Icon name="back" class="size-5 shrink-0 rotate-180 text-ink-2" />
+										<Icon name="edit" class="size-5 shrink-0 text-ink-2" />
 									</button>
 								{/each}
 							</div>
@@ -353,7 +360,6 @@ async function handleDelete(): Promise<Result> {
 					<Button
 						variant="plain"
 						bind:element={undoBtnEl}
-						disabled={undoBusy}
 						onclick={handleUndo}
 						class="shrink-0 rounded-[20px]!"
 					>

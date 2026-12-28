@@ -16,7 +16,8 @@ const weightFormatters: Record<Language, Intl.NumberFormat> = {
 };
 
 export function formatDate(at: number, language: Language): string {
-	return dateFormatters[language].format(at);
+	// "12 de dez. de 2026" doesn't fit in one line with the rest of a row.
+	return dateFormatters[language].format(at).replaceAll(' de ', ' ');
 }
 
 export function formatDuration(ms: number): string {

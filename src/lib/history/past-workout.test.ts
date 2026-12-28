@@ -42,7 +42,7 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-type Numbers = [weight: number | null, reps: number | null, seconds?: number];
+type Numbers = [weight: number | null, reps: number | null, seconds?: number | null];
 
 async function add(
 	exercises: Record<string, Numbers[]>,

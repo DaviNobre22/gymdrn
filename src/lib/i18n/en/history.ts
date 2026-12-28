@@ -27,7 +27,7 @@ export const history = {
 	workouts: 'Workouts',
 	names: {
 		weight: 'Heaviest weight',
-		oneRepMax: 'Estimated one-rep max',
+		oneRepMax: 'Estimated 1RM',
 		reps: 'Most reps',
 		time: 'Longest time',
 	},
