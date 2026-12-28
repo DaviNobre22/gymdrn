@@ -3,7 +3,7 @@ export const shell = {
 	tabs: { workout: 'Workout', exercises: 'Exercises', history: 'History', settings: 'Settings' },
 	notFound: {
 		title: 'Page not found',
-		text: 'This address doesn’t open anything.',
+		text: 'There’s nothing at this address.',
 		home: 'Go to workout',
 	},
 };

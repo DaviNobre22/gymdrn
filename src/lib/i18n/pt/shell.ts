@@ -3,7 +3,7 @@ export const shell: typeof import('../en/shell').shell = {
 	tabs: { workout: 'Treino', exercises: 'Exercícios', history: 'Histórico', settings: 'Ajustes' },
 	notFound: {
 		title: 'Página não encontrada',
-		text: 'Este endereço não abre nada.',
+		text: 'Não há nada neste endereço.',
 		home: 'Ir para o treino',
 	},
 };

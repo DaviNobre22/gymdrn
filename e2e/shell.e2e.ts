@@ -88,7 +88,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('the theme follows the phone, can be changed, and is remembered', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.goto('/settings');
-	await expect(page.getByRole('radio', { name: 'Same as phone' }).first()).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'System' }).first()).toBeChecked();
 	expect(await background(page)).toBe('light');
 	await expect.poll(() => barColour(page)).toMatch(LIGHT_BAR);
 	await page.emulateMedia({ colorScheme: 'dark' });
@@ -103,7 +103,7 @@ test('the theme follows the phone, can be changed, and is remembered', async ({ 
 	expect(await background(page)).toBe('light');
 	await expect.poll(() => barColour(page)).toMatch(LIGHT_BAR);
 
-	await choose(page, 'Theme', 'Same as phone');
+	await choose(page, 'Theme', 'System');
 	expect(await background(page)).toBe('dark');
 	await page.emulateMedia({ colorScheme: 'light' });
 	expect(await background(page)).toBe('light');
@@ -204,7 +204,7 @@ test.describe('on a phone in Portuguese', () => {
 		await title(page, 'Settings');
 		await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();
 
-		await choose(page, 'Language', 'Same as phone');
+		await choose(page, 'Language', 'System');
 		await title(page, 'Ajustes');
 		expect(await page.evaluate(() => localStorage.getItem('language'))).toBeNull();
 	});
