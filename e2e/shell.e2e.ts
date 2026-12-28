@@ -42,6 +42,8 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 	await context.setOffline(true);
 
 	const nav = page.getByRole('navigation', { name: 'Main' });
+	// The focus goes back to the page when a navigation ends, which can be after its title shows.
+	const navigated = () => expect(page.locator('body')).toBeFocused();
 	for (const { path, en } of [...TABS].reverse()) {
 		await nav.getByRole('link', { name: en, exact: true }).tap();
 		await title(page, en);
@@ -49,6 +51,7 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 		await expect(page).toHaveTitle(`${en} · gymdrn`);
 		await expect(nav.locator('[aria-current="page"]')).toHaveText(en);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		await navigated();
 	}
 
 	for (const { en } of TABS) {
@@ -62,6 +65,7 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 		expect(outline).not.toBe('none');
 		await page.keyboard.press('Enter');
 		await title(page, en);
+		await navigated();
 	}
 
 	await page.goto('/any/deep/address');
@@ -78,7 +82,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			const { violations } = await new AxeBuilder({ page }).analyze();
 			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
-			for (const target of await page.locator('a, button, label').all()) {
+			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
 				expect((await target.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);
 			}
 		}
@@ -113,7 +117,7 @@ test('the theme follows the phone, can be changed, and is remembered', async ({ 
 test('every colour works in both themes, chosen or from the phone', async ({ page }) => {
 	const colours = () =>
 		page.evaluate(() => {
-			const names = 'bg surface line text muted action on-action done record danger'.split(' ');
+			const names = 'bg surface line text muted tab action on-action done record danger'.split(' ');
 			const probe = document.body.appendChild(document.createElement('i'));
 			return names.map((name) => {
 				// An invalid or missing colour falls back to the one inherited.
@@ -228,6 +232,36 @@ test('opens and still changes theme when settings can not be saved', async ({ pa
 	await choose(page, 'Language', 'Português');
 	await title(page, 'Ajustes');
 	expect(errors).toEqual([]);
+});
+
+test.describe('when the app code can not be loaded', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test.beforeEach(async ({ page }) => {
+		await page.goto('/settings', { waitUntil: 'networkidle' });
+		await page.route('**/_app/**', (route) => route.abort());
+	});
+
+	test('a screen says so and offers to try again, instead of "not found"', async ({ page }) => {
+		await page.getByRole('link', { name: 'Exercises', exact: true }).tap();
+		await title(page, 'Couldn’t open this screen');
+		await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+		await page.unroute('**/_app/**');
+		await page.getByRole('button', { name: 'Try again' }).tap();
+		await title(page, 'Exercises');
+	});
+
+	test('a language goes back to the one in use', async ({ page }) => {
+		const errors: Error[] = [];
+		page.on('pageerror', (error) => errors.push(error));
+		await choose(page, 'Language', 'Português');
+		await expect(
+			page.getByRole('group', { name: 'Language' }).getByRole('radio', { name: 'System' }),
+		).toBeChecked();
+		await title(page, 'Settings');
+		expect(await page.evaluate(() => localStorage.getItem('language'))).toBeNull();
+		expect(errors).toEqual([]);
+	});
 });
 
 test.describe('iPhone-sized screen', () => {

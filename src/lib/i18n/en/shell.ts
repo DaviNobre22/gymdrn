@@ -6,4 +6,9 @@ export const shell = {
 		text: 'There’s nothing at this address.',
 		home: 'Go to workout',
 	},
+	failed: {
+		title: 'Couldn’t open this screen',
+		text: 'Check your connection and try again.',
+		retry: 'Try again',
+	},
 };

@@ -18,15 +18,16 @@ let language = $state<Language>('en');
 let current = $state.raw<Messages | null>(null);
 let version = 0;
 
-async function apply(nextChoice: LanguageChoice): Promise<void> {
+async function apply(nextChoice: LanguageChoice): Promise<boolean> {
 	const nextLanguage = pickLanguage(nextChoice, navigator.languages);
 	const request = ++version;
 	const loaded = await LOADERS[nextLanguage]();
 	// Ignore an older load if the user switched again before it finished.
-	if (request !== version) return;
+	if (request !== version) return false;
 	language = nextLanguage;
 	current = loaded;
 	document.documentElement.lang = nextLanguage;
+	return true;
 }
 
 export const i18n = {
@@ -44,11 +45,20 @@ export const i18n = {
 		await apply(choice);
 	},
 	async set(next: LanguageChoice) {
+		const previous = choice;
 		choice = next;
-		writeSetting(KEY, next);
-		await apply(next);
+		try {
+			if (await apply(next)) writeSetting(KEY, next);
+		} catch {
+			if (choice === next) choice = previous;
+		}
 	},
 	async sync() {
-		if (choice === 'system') await apply(choice);
+		if (choice !== 'system') return;
+		try {
+			await apply(choice);
+		} catch {
+			// Keep the currently loaded messages when the system language can't be loaded.
+		}
 	},
 };
