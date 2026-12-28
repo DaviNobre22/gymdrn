@@ -15,6 +15,7 @@ const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] 
 let finishBtnEl = $state<HTMLButtonElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
 let undoBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+let messageEl = $state<HTMLParagraphElement | undefined>(undefined);
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
 
@@ -39,7 +40,7 @@ afterNavigate(async () => {
 	const added = workoutStore.takeAdded();
 	if (!added) return;
 	await tick();
-	blockRefs[added]?.reveal();
+	blockRefs[added]?.reveal(messageEl?.offsetHeight);
 });
 
 beforeNavigate(({ to }) => {
@@ -77,9 +78,13 @@ async function focusStart(): Promise<void> {
 }
 </script>
 
-{#snippet alert()}
+{#snippet alert(place = '')}
 	{#if problem}
-		<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
+		<p
+			bind:this={messageEl}
+			role="alert"
+			class="rounded-lg border border-danger bg-bg px-4 py-3 text-base text-danger {place}"
+		>
 			{problem}
 		</p>
 	{/if}
@@ -120,7 +125,7 @@ async function focusStart(): Promise<void> {
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
 		<div class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}">
-			{@render alert()}
+			{@render alert('sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10')}
 
 			{#each exerciseIds as exerciseId, index (exerciseId)}
 				<ExerciseBlock

@@ -71,9 +71,14 @@ function runAndClose(action: () => void, refocusTrigger: boolean): void {
 }
 
 /** Brings the exercise on screen, its top first. The heading takes the focus: no keyboard. */
-export function reveal(): void {
+export function reveal(covered = 0): void {
 	headingEl?.focus({ preventScroll: true });
-	sectionEl?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	if (!sectionEl) return;
+	// A message that stays at the top of the screen needs its own room there.
+	sectionEl.style.scrollMarginTop = covered
+		? `calc(env(safe-area-inset-top) + ${covered}px + 1rem)`
+		: '';
+	sectionEl.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
 export function focusHeading(): void {
