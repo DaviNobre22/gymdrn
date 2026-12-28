@@ -221,6 +221,56 @@ test('a write the phone aborts, such as when it is full, rejects with the reason
 	expect(await raw('workouts')).toEqual([]);
 });
 
+test('a write that fails after its last record was accepted is not reported as saved', async () => {
+	const w = workout();
+	const put = IDBObjectStore.prototype.put;
+	vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+		this: IDBObjectStore,
+		...args
+	) {
+		const request = put.apply(this, args);
+		request.addEventListener('success', () => this.transaction.abort());
+		return request;
+	});
+	await expect(db.save({ workouts: [w] })).rejects.toThrow();
+	vi.restoreAllMocks();
+	expect(await raw('workouts')).toEqual([]);
+});
+
+test('says the phone is full even when it stops the write halfway', async () => {
+	const get = IDBObjectStore.prototype.get;
+	vi.spyOn(IDBTransaction.prototype, 'error', 'get').mockReturnValue(
+		new DOMException('full', 'QuotaExceededError'),
+	);
+	vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
+		this: IDBObjectStore,
+		...args
+	) {
+		const request = get.apply(this, args);
+		queueMicrotask(() => this.transaction.abort());
+		return request;
+	});
+	await expect(db.save({ workouts: [workout()] })).rejects.toMatchObject({
+		name: 'QuotaExceededError',
+	});
+});
+
+test('saves what it was given, even if the caller changes it right after', async () => {
+	const w = workout();
+	const [kept, gone] = [routine(), routine()];
+	await db.save({ routines: [gone] });
+	const put = { workouts: [w], routines: [kept] };
+	const remove = { routines: [gone.id] };
+	const saving = db.save(put, remove);
+	w.name = 'changed';
+	w.exerciseIds.push('changed');
+	put.routines.length = 0;
+	remove.routines.length = 0;
+	await saving;
+	expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push A', exerciseIds: ['bench'] });
+	expect((await db.list('routines')).map((r) => r.id)).toEqual([kept.id]);
+});
+
 test('writes ask the phone to flush to disk', async () => {
 	const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
 	await db.save({ workouts: [workout()] });
@@ -348,6 +398,36 @@ test('opens a new connection when the phone dropped the old one', async () => {
 	});
 	await db.save({ workouts: [{ ...w, name: 'Push B' }] });
 	expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push B' });
+});
+
+test('reads and writes work again after the connection really closed', async () => {
+	const w = workout();
+	const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+	await db.save({ workouts: [w] });
+	(spy.mock.contexts[0] as IDBDatabase).close();
+	expect(await db.get('workouts', w.id)).toMatchObject(w);
+	(spy.mock.contexts.at(-1) as IDBDatabase).close();
+	await db.save({ workouts: [{ ...w, name: 'Push B' }] });
+	expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push B' });
+});
+
+// iOS can report a lost connection only through requests that fail.
+test('a request that fails with a lost connection makes the next call reconnect', async () => {
+	const w = workout();
+	const opened = vi.spyOn(indexedDB, 'open');
+	const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+		throw new DOMException('Connection to Indexed Database server lost', 'UnknownError');
+	});
+	await expect(db.save({ workouts: [w] })).rejects.toMatchObject({ name: 'UnknownError' });
+	put.mockRestore();
+	const get = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(() => {
+		throw new DOMException('Connection to Indexed Database server lost', 'UnknownError');
+	});
+	await expect(db.get('workouts', w.id)).rejects.toMatchObject({ name: 'UnknownError' });
+	get.mockRestore();
+	await db.save({ workouts: [w] });
+	expect(await db.get('workouts', w.id)).toMatchObject(w);
+	expect(opened).toHaveBeenCalledTimes(2);
 });
 
 test('after close, calls are refused', async () => {
