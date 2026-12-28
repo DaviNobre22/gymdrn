@@ -145,7 +145,7 @@ export function focusSetOptions(setId: string): void {
 				? 'grid-cols-[2.5rem_1.45fr_1fr_3rem]'
 				: 'grid-cols-[2.5rem_1fr_1fr_3rem]'}"
 	>
-		<span class="truncate">{w.last}</span>
+		<span></span>
 		{#if kind === 'weight'}
 			<span class="text-center">{w.units.weight}</span>
 			<span class="text-center">{w.units.reps}</span>

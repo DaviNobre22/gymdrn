@@ -124,7 +124,7 @@ export function focusOptions(): void {
 
 	{#if lastText}
 		<div class="pl-[2.875rem] text-xs leading-4 text-muted">
-			<span class="sr-only">{w.last}: </span>{lastText}
+			{w.last} {lastText}
 		</div>
 	{/if}
 
