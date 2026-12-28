@@ -12,6 +12,7 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
+import Toast from '#lib/ui/Toast.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -19,12 +20,13 @@ import { navigating } from '$app/state';
 import type { Snapshot } from './$types';
 
 const ROW_HEIGHT = 64;
+const NOTICE_MS = 8000;
 
 const h = $derived(i18n.messages.history);
 
 let workouts = $state.raw<Workout[]>([]);
 let status = $state<'loading' | 'failed' | 'ready'>('loading');
-const deletedNotice = takeWorkoutDeleted();
+let deletedNotice = $state(takeWorkoutDeleted());
 let pendingScrollY: number | null = navigating.from?.url.pathname.startsWith('/history/')
 	? peekHistoryScroll()
 	: null;
@@ -78,6 +80,14 @@ $effect(() => {
 	};
 });
 
+$effect(() => {
+	if (!deletedNotice) return;
+	const timer = setTimeout(() => {
+		deletedNotice = false;
+	}, NOTICE_MS);
+	return () => clearTimeout(timer);
+});
+
 function rowMeta(workout: Workout): string {
 	const lang = i18n.language;
 	return [
@@ -89,10 +99,6 @@ function rowMeta(workout: Workout): string {
 </script>
 
 <Screen title={i18n.messages.shell.tabs.history}>
-	{#if deletedNotice}
-		<p role="status" class="-mt-2 text-base font-medium text-ink">{h.deleted}</p>
-	{/if}
-
 	{#if status === 'failed'}
 		<div class="flex flex-col items-start gap-4">
 			<p role="alert" class="text-base text-ink-2">{h.listFailed}</p>
@@ -128,5 +134,10 @@ function rowMeta(workout: Workout): string {
 				</div>
 			{/each}
 		</Skeleton>
+	{/if}
+
+	<!-- Floats, because the list goes back to where it was scrolled. -->
+	{#if deletedNotice}
+		<Toast text={h.deleted} />
 	{/if}
 </Screen>

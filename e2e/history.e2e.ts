@@ -202,6 +202,7 @@ test('a wrong number can be corrected, and the record follows', async ({ page })
 	);
 	await expect(field(page, 'Reps')).toBeFocused();
 	await field(page, 'Reps').fill('5');
+	await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
 	await field(page, 'Weight (kg)').fill('80,5');
 	await press(page, 'Save');
 	await closed(page);
@@ -319,6 +320,7 @@ test('while saving the sheet stays and can not be pressed twice', async ({ page,
 	await page.bringToFront();
 	await press(page, 'Save');
 	await expect(page.getByRole('dialog').getByRole('button', { name: 'Save' })).toBeDisabled();
+	await expect(field(page, 'Reps')).toHaveAttribute('readonly');
 	await page.keyboard.press('Escape');
 	await page.waitForTimeout(400);
 	await expect(page.getByRole('dialog')).toBeVisible();
@@ -354,7 +356,11 @@ test('a change that could not be saved says so, keeps what was typed, and works 
 	await expect(undo).toBeFocused();
 	await setFull(page, true);
 	await undo.tap();
-	await expect(main(page).getByRole('alert')).toHaveText(text);
+	await expect(main(page).getByRole('alert')).toContainText(text);
+	// Longer than Undo is normally offered: what the message says must stay true.
+	await page.waitForTimeout(8500);
+	await expect(undo).toBeVisible();
+	await expect(main(page).getByRole('alert')).toContainText(text);
 	await setFull(page, false);
 	await undo.tap();
 	await expect(edit(page, 2, '100 kg × 6')).toBeVisible();
@@ -407,6 +413,15 @@ test('the chart can be read with a screen reader, the keyboard and a finger', as
 	await page.touchscreen.tap(box.x + box.width - 4, box.y + box.height / 2);
 	expect(await value()).toBe('95 kg × 5, Nov 23, 2026');
 	await page.touchscreen.tap(box.x + 4, box.y + box.height / 2);
+	expect(await value()).toBe('90 kg × 5, Nov 2, 2026');
+	const [left, right, middle] = [box.x + 46, box.x + box.width - 12, box.y + box.height / 2];
+	await page.mouse.move(right, middle);
+	expect(await value()).toBe('95 kg × 5, Nov 23, 2026');
+	await page.mouse.down();
+	await page.mouse.move(left + (right - left) / 3, middle, { steps: 5 });
+	expect(await value()).toBe('100 kg × 6, Nov 9, 2026');
+	await page.mouse.up();
+	await page.mouse.move(left, middle);
 	expect(await value()).toBe('90 kg × 5, Nov 2, 2026');
 	// A finger that scrolls the page is not caught by the chart.
 	expect(await chart.locator('[data-chart]').evaluate((e) => getComputedStyle(e).touchAction)).toBe(
@@ -573,9 +588,27 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await expect(page.getByRole('dialog')).toBeVisible();
 				await page.waitForTimeout(400);
 				await check('set');
+				await page.goto('/history/legs');
+				await main(page)
+					.getByRole('button', { name: /^(Workout options|Opções do treino)$/ })
+					.tap();
+				await page.waitForTimeout(400);
+				await check('options');
+				await page.getByRole('dialog').getByRole('button').last().tap();
+				await check('delete');
+				await page.goto('/history/nothing');
+				await expect(main(page).getByRole('link')).toHaveCount(2);
+				await check('missing');
+				await page.goto('/exercises/Crunches/progress');
+				await expect(main(page).getByText(/Finish a set|Conclua uma série/)).toBeVisible();
+				await check('empty');
 				await page.goto('/exercises/Barbell_Squat/progress');
 				await expect(page.getByRole('slider')).toBeAttached();
 				await check('progress');
+				await breakDatabase(page);
+				await page.goto('/history');
+				await expect(main(page).getByRole('button')).toBeVisible();
+				await check('failed');
 			});
 		});
 	}
@@ -686,4 +719,21 @@ test('no fact line of a row is cut or wraps on a small phone, in either language
 		}
 		await context.close();
 	}
+});
+
+test('the message after deleting is on screen also when the list is scrolled', async ({ page }) => {
+	await page.goto('/settings');
+	await seedFiveYears(page);
+	await page.goto('/history');
+	await expect(rows(page).first()).toBeVisible();
+	await page.evaluate(() => scrollTo(0, 1500));
+	await page.waitForTimeout(200);
+	await rows(page).nth(15).tap();
+	await page.getByRole('button', { name: 'Workout options' }).tap();
+	await press(page, 'Delete workout');
+	await press(page, 'Yes, delete it');
+	await title(page, 'History');
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(1500);
+	await expect(page.getByRole('status')).toHaveText('Workout deleted.');
+	await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
 });

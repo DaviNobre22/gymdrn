@@ -13,6 +13,7 @@ import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
+import Toast from '#lib/ui/Toast.svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -93,14 +94,6 @@ $effect(() => {
 		generation++;
 		clearUndoTimer();
 	};
-});
-
-// Keep focused controls above the glass undo message.
-$effect(() => {
-	if (!(undoVisible && past?.canUndo)) return;
-	const root = document.documentElement;
-	root.style.setProperty('--toast-space', '4rem');
-	return () => root.style.removeProperty('--toast-space');
 });
 
 const title = $derived(
@@ -200,9 +193,18 @@ async function handleUndo(): Promise<void> {
 		hideUndo();
 		pageError = 'changed';
 	} else {
+		// No timer from here: "nothing was lost" must stay true for as long as it is on screen.
 		pageError = 'failed';
-		if (undoSetId) showUndo(undoSetId);
 	}
+}
+
+/** Putting away a failed Undo is giving up on it. */
+function dismissProblem(): void {
+	if (pageError === 'failed') {
+		hideUndo();
+		past?.dismissUndo();
+	}
+	pageError = null;
 }
 
 async function handleRename(name: string): Promise<Result> {
@@ -294,11 +296,7 @@ async function handleDelete(): Promise<Result> {
 					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
 						{pageError === 'changed' ? h.changed : h.failed}
 					</p>
-					{#if pageError === 'changed'}
-						<Button variant="plain" onclick={() => (pageError = null)} class="shrink-0">
-							{w.dismiss}
-						</Button>
-					{/if}
+					<Button variant="plain" onclick={dismissProblem} class="shrink-0">{w.dismiss}</Button>
 				</div>
 			{/if}
 
@@ -352,11 +350,8 @@ async function handleDelete(): Promise<Result> {
 		</div>
 
 		{#if undoVisible && past.canUndo}
-			<div class="undo-wrap pointer-events-none fixed inset-x-0 z-10 px-3">
-				<div
-					class="glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4"
-				>
-					<p role="status" class="min-w-0 truncate text-sm font-medium text-ink">{w.removedSet}</p>
+			<Toast text={w.removedSet}>
+				{#snippet action()}
 					<Button
 						variant="plain"
 						bind:element={undoBtnEl}
@@ -365,8 +360,8 @@ async function handleDelete(): Promise<Result> {
 					>
 						{w.undo}
 					</Button>
-				</div>
-			</div>
+				{/snippet}
+			</Toast>
 		{/if}
 	{/if}
 
@@ -409,9 +404,5 @@ async function handleDelete(): Promise<Result> {
 	.set-row:hover {
 		background-color: var(--color-fill);
 	}
-}
-
-.undo-wrap {
-	bottom: calc(var(--tab-bar-space) + 0.5rem);
 }
 </style>

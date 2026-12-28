@@ -82,6 +82,12 @@ function focusInvalid(field: 'weight' | 'reps' | 'minutes' | 'seconds'): void {
 	else secondsEl?.focus();
 }
 
+/** What it said is no longer about what is in the fields. */
+function clearProblem(): void {
+	error = null;
+	invalidField = null;
+}
+
 async function handleSubmit(event: SubmitEvent): Promise<void> {
 	event.preventDefault();
 	if (busy || !target) return;
@@ -170,6 +176,8 @@ async function handleRemove(): Promise<void> {
 							inputmode="decimal"
 							autocomplete="off"
 							bind:value={weightText}
+							readonly={busy}
+							oninput={clearProblem}
 							aria-invalid={invalidField === 'weight' ? 'true' : undefined}
 							class="field"
 						>
@@ -183,6 +191,8 @@ async function handleRemove(): Promise<void> {
 							inputmode="numeric"
 							autocomplete="off"
 							bind:value={repsText}
+							readonly={busy}
+							oninput={clearProblem}
 							aria-invalid={invalidField === 'reps' ? 'true' : undefined}
 							class="field"
 						>
@@ -198,6 +208,8 @@ async function handleRemove(): Promise<void> {
 						inputmode="numeric"
 						autocomplete="off"
 						bind:value={repsText}
+						readonly={busy}
+						oninput={clearProblem}
 						aria-invalid={invalidField === 'reps' ? 'true' : undefined}
 						class="field"
 					>
@@ -213,6 +225,8 @@ async function handleRemove(): Promise<void> {
 							inputmode="numeric"
 							autocomplete="off"
 							bind:value={minutesText}
+							readonly={busy}
+							oninput={clearProblem}
 							aria-invalid={invalidField === 'minutes' ? 'true' : undefined}
 							class="field"
 						>
@@ -226,6 +240,8 @@ async function handleRemove(): Promise<void> {
 							inputmode="numeric"
 							autocomplete="off"
 							bind:value={secondsText}
+							readonly={busy}
+							oninput={clearProblem}
 							aria-invalid={invalidField === 'seconds' ? 'true' : undefined}
 							class="field"
 						>
