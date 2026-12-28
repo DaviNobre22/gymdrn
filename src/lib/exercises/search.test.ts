@@ -52,6 +52,20 @@ test('finds the same exercises however a joined word is written', () => {
 	}
 });
 
+test('does not match across words from the middle of one', () => {
+	const names = ['Agachamento Entre Nós', 'Empurrar Trenó', 'Pull-Up'];
+	const search = createSearch(
+		names.map((name) => exercise(name, name)),
+		'pt',
+	);
+	const found = (query: string) =>
+		search({ query, muscle: null, equipment: null }).map((e) => e.pt);
+	expect(found('treno')).toEqual(['Empurrar Trenó']);
+	expect(found('llup')).toEqual([]);
+	expect(found('pullup')).toEqual(['Pull-Up']);
+	expect(found('gacha')).toEqual(['Agachamento Entre Nós']);
+});
+
 test('every word must match, in any order', () => {
 	expect(find('press dumb')).toEqual(['Dumbbell Bench Press']);
 	expect(find('press curl')).toEqual([]);

@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
+declare global {
+	interface Window {
+		painted: Promise<{ ms: number; text: string }>;
+	}
+}
+
 const SEARCH_MS = 50;
 const MID_RANGE_PHONE = 4; // CPU slowdown compared with this computer
 
@@ -25,29 +31,29 @@ async function goOffline(page: Page) {
 
 /** Types one letter and returns the time until its results were painted, and what they said. */
 async function typeLetter(page: Page, letter: string) {
-	const painted = page.evaluate(
-		() =>
-			new Promise<{ ms: number; text: string }>((done) => {
-				addEventListener(
-					'input',
-					(event) => {
-						requestAnimationFrame(() => {
-							// Runs right after this frame's layout and paint.
-							const { port1, port2 } = new MessageChannel();
-							port1.onmessage = () =>
-								done({
-									ms: performance.now() - event.timeStamp,
-									text: document.querySelector('[role="status"]')?.textContent ?? '',
-								});
-							port2.postMessage(null);
-						});
-					},
-					{ capture: true, once: true },
-				);
-			}),
-	);
+	// Armed in its own call, so the letter can't arrive before the listener.
+	await page.evaluate(() => {
+		window.painted = new Promise((done) => {
+			addEventListener(
+				'input',
+				(event) => {
+					requestAnimationFrame(() => {
+						// Runs right after this frame's layout and paint.
+						const { port1, port2 } = new MessageChannel();
+						port1.onmessage = () =>
+							done({
+								ms: performance.now() - event.timeStamp,
+								text: document.querySelector('[role="status"]')?.textContent ?? '',
+							});
+						port2.postMessage(null);
+					});
+				},
+				{ capture: true, once: true },
+			);
+		});
+	});
 	await page.keyboard.type(letter);
-	return painted;
+	return page.evaluate(() => window.painted);
 }
 
 test('search shows results in under 50 ms per letter on a slow CPU', async ({ page, context }) => {
@@ -126,6 +132,25 @@ test('only the rows near the screen are in the page', async ({ page }) => {
 	expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(nav?.y ?? 0);
 	// The search stays reachable.
 	await expect(search(page)).toBeInViewport();
+});
+
+test('the list, not its controls, gets most of the screen', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openLibrary(page);
+	const nav = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+	const wholeRows = async () => {
+		const boxes = await rows(page).evaluateAll((all) =>
+			all.map((element) => {
+				const { top, bottom } = element.getBoundingClientRect();
+				const under = document.elementFromPoint(innerWidth / 2, top + 2);
+				return { bottom, seen: top >= 0 && !!under && element.contains(under) };
+			}),
+		);
+		return boxes.filter(({ bottom, seen }) => seen && bottom <= (nav?.y ?? 0)).length;
+	};
+	expect(await wholeRows()).toBeGreaterThanOrEqual(6);
+	await page.evaluate(() => scrollTo(0, 3000));
+	await expect.poll(wholeRows).toBeGreaterThanOrEqual(7);
 });
 
 test('coming back from an exercise keeps the search, filter and place in the list', async ({

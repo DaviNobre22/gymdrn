@@ -78,7 +78,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			const { violations } = await new AxeBuilder({ page }).analyze();
 			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
-			for (const target of await page.locator('a, button, label').all()) {
+			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
 				expect((await target.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);
 			}
 		}

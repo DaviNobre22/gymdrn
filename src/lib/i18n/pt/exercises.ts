@@ -65,7 +65,7 @@ export const exercises: typeof import('../en/exercises').exercises = {
 		'foam-roll': 'Rolo de espuma',
 		kettlebells: 'Kettlebell',
 		machine: 'Máquina',
-		'medicine-ball': 'Medicine ball',
+		'medicine-ball': 'Bola medicinal',
 		other: 'Outro',
 	},
 };
