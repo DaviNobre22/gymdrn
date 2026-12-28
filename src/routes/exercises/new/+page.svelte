@@ -10,14 +10,13 @@ import { page } from '$app/state';
 const initialName = $derived(page.url.searchParams.get('name') ?? '');
 const addToWorkout = $derived(page.url.searchParams.get('add') === '1');
 
-async function handleSaved(record: Unstamped<CustomExercise>): Promise<void> {
+async function handleSaved(record: Unstamped<CustomExercise>): Promise<boolean> {
 	const exercise = fromCustom({ ...record, updatedAt: 0, deletedAt: null });
 	const ok = await workoutStore.addExercise(exercise);
-	if (ok) {
-		await goto('/', { replaceState: true });
-	} else {
-		await goto(`/exercises/${encodeURIComponent(record.id)}`, { replaceState: true });
-	}
+	// With no workout left there is nothing to try again: that screen says what happened.
+	const leave = ok || workoutStore.status === 'none';
+	if (leave) await goto('/', { replaceState: true });
+	return leave;
 }
 </script>
 

@@ -251,16 +251,31 @@ export async function openDatabase(
 	connection = await openConnection();
 
 	return {
-		async save(put: Changes, remove: Removals = {}): Promise<void> {
+		async save(
+			put: Changes,
+			remove: Removals = {},
+			seen?: Pick<Workout, 'id' | 'updatedAt'>,
+		): Promise<number | undefined> {
 			if (closed) throw new Error('Database is closed');
 			const putCopy = structuredClone(put);
 			const removeCopy = structuredClone(remove);
 			assertValidNumbers(putCopy);
 			assertNoConflict(putCopy, removeCopy);
 			const stores = storesForWrite(putCopy, removeCopy);
+			if (seen && !stores.includes('workouts')) stores.push('workouts');
 			if (stores.length === 0) return;
 
-			await withTransaction(stores, 'readwrite', { durability: 'strict' }, async (tx, done) => {
+			return withTransaction(stores, 'readwrite', { durability: 'strict' }, async (tx, done) => {
+				let base: Workout | undefined;
+				if (seen) {
+					base = (await tx.objectStore('workouts').get(seen.id)) as Workout | undefined;
+					if (!base || base.deletedAt !== null || base.updatedAt !== seen.updatedAt) {
+						const error = new Error(`Workout ${seen.id} changed since it was read`);
+						error.name = 'StaleError';
+						throw error;
+					}
+				}
+
 				if (putCopy.sets?.length) {
 					const restoredWorkouts = new Set(putCopy.workouts?.map((w) => w.id));
 					const checkIds = new Set<string>();
@@ -345,8 +360,18 @@ export async function openDatabase(
 					}
 				}
 
+				// The same time that writing or removing the workout above gives it.
+				const updatedAt = base && nextUpdatedAt(now, base.updatedAt);
+				const written =
+					putCopy.workouts?.some(({ id }) => id === base?.id) ||
+					removeCopy.workouts?.includes(base?.id ?? '');
+				if (base && updatedAt !== undefined && !written) {
+					writes.push(track(tx.objectStore('workouts').put({ ...base, updatedAt })));
+				}
+
 				await Promise.all(writes);
 				await done;
+				return updatedAt;
 			});
 		},
 

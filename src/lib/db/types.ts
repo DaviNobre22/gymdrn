@@ -72,8 +72,16 @@ export interface Database {
 	 * Writes everything or nothing. Resolves once it is safely on the phone.
 	 * Replaces whole records, which must be plain data (pass Svelte state through
 	 * `$state.snapshot`). Bringing back a removed workout means saving its sets too.
+	 *
+	 * `seen` is a workout as the caller last read or wrote it. If it has since changed
+	 * or gone, nothing is written and this rejects with a `StaleError`. Otherwise its
+	 * `updatedAt` moves on, whatever was written, and this resolves with the new one.
 	 */
-	save(put: Changes, remove?: Removals): Promise<void>;
+	save(
+		put: Changes,
+		remove?: Removals,
+		seen?: Pick<Workout, 'id' | 'updatedAt'>,
+	): Promise<number | undefined>;
 	get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined>;
 	/** Every live record, by `order` for routines and by `name` for custom exercises. */
 	list<K extends 'routines' | 'customExercises'>(table: K): Promise<Tables[K][]>;

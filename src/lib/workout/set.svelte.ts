@@ -89,7 +89,7 @@ export class SetState {
 			const seconds = typed.seconds ?? fallback.seconds;
 			if (seconds === null) return 'minutes';
 			this.seconds = seconds;
-			if (typed.seconds === null) this.showTime(seconds);
+			this.showTime(seconds);
 			return;
 		}
 
@@ -150,7 +150,7 @@ export class SetState {
 
 	private showTime(seconds: number): void {
 		const parts = splitTime(seconds);
-		this.minutesText = parts.minutes;
+		this.minutesText = parts.minutes || '0';
 		this.secondsText = parts.seconds;
 	}
 }

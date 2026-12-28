@@ -37,6 +37,16 @@ const timePlaceholder = $derived(
 		: null,
 );
 
+// Once one half is typed, an empty other half counts as zero, so that is what it shows.
+const minutesPlaceholder = $derived.by(() => {
+	if (entry.secondsText.trim()) return '0';
+	return timePlaceholder ? timePlaceholder.minutes || '0' : '—';
+});
+const secondsPlaceholder = $derived.by(() => {
+	if (entry.minutesText.trim()) return '00';
+	return timePlaceholder ? timePlaceholder.seconds : '—';
+});
+
 const lastText = $derived.by(() => {
 	if (!lastSet) return '';
 	if (entry.kind === 'weight' && lastSet.weight !== null && lastSet.reps !== null) {
@@ -132,7 +142,7 @@ export function focusOptions(): void {
 		class="grid items-center gap-1.5 {entry.kind === 'reps'
 			? 'grid-cols-[3rem_1fr_3rem]'
 			: entry.kind === 'weight'
-				? 'grid-cols-[3rem_1.45fr_1fr_3rem]'
+				? 'grid-cols-[3rem_1.6fr_1fr_3rem]'
 				: 'grid-cols-[3rem_1fr_1fr_3rem]'}"
 	>
 		<button
@@ -181,7 +191,7 @@ export function focusOptions(): void {
 					placeholder={weightPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'weight', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
 			</div>
 			<div class="min-w-0">
@@ -195,7 +205,7 @@ export function focusOptions(): void {
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
 			</div>
 		{:else if entry.kind === 'reps'}
@@ -210,7 +220,7 @@ export function focusOptions(): void {
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
 			</div>
 		{:else}
@@ -222,10 +232,10 @@ export function focusOptions(): void {
 					type="text"
 					inputmode="numeric"
 					value={entry.minutesText}
-					placeholder={timePlaceholder ? timePlaceholder.minutes || '0' : '—'}
+					placeholder={minutesPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'minutes', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
 			</div>
 			<div class="min-w-0">
@@ -236,10 +246,10 @@ export function focusOptions(): void {
 					type="text"
 					inputmode="numeric"
 					value={entry.secondsText}
-					placeholder={timePlaceholder ? timePlaceholder.seconds : '—'}
+					placeholder={secondsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'seconds', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1.5 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
 			</div>
 		{/if}

@@ -33,6 +33,8 @@ const uid = $props.id();
 const headingId = `${uid}-heading`;
 const menuId = `${uid}-menu`;
 
+let sectionEl = $state<HTMLElement | undefined>(undefined);
+let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
 let triggerEl = $state<HTMLButtonElement | undefined>(undefined);
 let menuEl = $state<HTMLDivElement | undefined>(undefined);
 const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
@@ -68,6 +70,12 @@ function runAndClose(action: () => void, refocusTrigger: boolean): void {
 	if (refocusTrigger) triggerEl?.focus();
 }
 
+/** Brings the exercise on screen, its top first. The heading takes the focus: no keyboard. */
+export function reveal(): void {
+	headingEl?.focus({ preventScroll: true });
+	sectionEl?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+}
+
 export function focusHeading(): void {
 	triggerEl?.focus();
 }
@@ -77,11 +85,17 @@ export function focusSetOptions(setId: string): void {
 }
 </script>
 
-<section aria-labelledby={headingId} class="flex flex-col gap-2">
+<section
+	bind:this={sectionEl}
+	aria-labelledby={headingId}
+	class="flex scroll-mt-[calc(env(safe-area-inset-top)+0.5rem)] flex-col gap-2"
+>
 	<div class="flex min-h-12 items-start justify-between gap-2">
 		<h2
+			bind:this={headingEl}
 			id={headingId}
-			class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-text wrap-anywhere"
+			tabindex="-1"
+			class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-text wrap-anywhere focus:outline-none"
 		>
 			{name}
 		</h2>
@@ -142,7 +156,7 @@ export function focusSetOptions(setId: string): void {
 		class="grid items-center gap-1.5 text-xs font-medium text-muted {kind === 'reps'
 			? 'grid-cols-[3rem_1fr_3rem]'
 			: kind === 'weight'
-				? 'grid-cols-[3rem_1.45fr_1fr_3rem]'
+				? 'grid-cols-[3rem_1.6fr_1fr_3rem]'
 				: 'grid-cols-[3rem_1fr_1fr_3rem]'}"
 	>
 		<span></span>

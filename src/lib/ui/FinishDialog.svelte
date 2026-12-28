@@ -29,6 +29,14 @@ let finishError = $state(false);
 let discardError = $state(false);
 let returnFocusEl: HTMLElement | null = null;
 
+// The message is behind the dialog, and what it asked about has changed.
+$effect(() => {
+	if (workoutStore.actionError === 'changedElsewhere') {
+		finishDialog?.close();
+		discardDialog?.close();
+	}
+});
+
 export function open(trigger?: HTMLElement | null): void {
 	returnFocusEl = trigger ?? null;
 	name = workoutStore.workout?.name ?? '';

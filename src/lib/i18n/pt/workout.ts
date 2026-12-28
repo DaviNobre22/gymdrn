@@ -53,4 +53,5 @@ export const workout: typeof import('../en/workout').workout = {
 	startFailed: 'Não foi possível começar um treino. Tente de novo.',
 	addFailed: 'Não foi possível adicionar este exercício. Tente de novo.',
 	actionFailed: 'Não foi possível salvar essa alteração. Tente de novo.',
+	changedElsewhere: 'Este treino foi alterado em outra janela. Confira sua última alteração.',
 };

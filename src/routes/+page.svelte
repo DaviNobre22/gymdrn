@@ -6,10 +6,11 @@ import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
 import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
-import { beforeNavigate } from '$app/navigation';
+import { afterNavigate, beforeNavigate } from '$app/navigation';
 
 const w = $derived(i18n.messages.workout);
 const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
+const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] : '');
 
 let finishBtnEl = $state<HTMLButtonElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
@@ -31,6 +32,14 @@ const undoText = $derived.by(() => {
 
 onMount(() => {
 	void workoutStore.load();
+});
+
+// After the navigation, which would otherwise undo the scroll and the focus.
+afterNavigate(async () => {
+	const added = workoutStore.takeAdded();
+	if (!added) return;
+	await tick();
+	blockRefs[added]?.reveal();
 });
 
 beforeNavigate(({ to }) => {
@@ -68,6 +77,14 @@ async function focusStart(): Promise<void> {
 }
 </script>
 
+{#snippet alert()}
+	{#if problem}
+		<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
+			{problem}
+		</p>
+	{/if}
+{/snippet}
+
 <Screen title={i18n.messages.shell.tabs.workout}>
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
@@ -96,20 +113,14 @@ async function focusStart(): Promise<void> {
 			{#if workoutStore.savedNotice}
 				<p role="status" class="text-base font-medium text-text">{w.saved}</p>
 			{/if}
-			{#if workoutStore.actionError === 'startFailed'}
-				<p role="alert" class="text-base text-danger">{w.startFailed}</p>
-			{/if}
+			{@render alert()}
 			<Button onclick={() => workoutStore.start()} class="min-h-14 w-full text-lg">
 				{w.start}
 			</Button>
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
 		<div class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}">
-			{#if workoutStore.actionError === 'actionFailed'}
-				<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
-					{w.actionFailed}
-				</p>
-			{/if}
+			{@render alert()}
 
 			{#each exerciseIds as exerciseId, index (exerciseId)}
 				<ExerciseBlock

@@ -14,7 +14,7 @@ import { type SetField, type SetNumbers, SetState } from './set.svelte';
 export type { SetError, SetField } from './set.svelte';
 export type { SetState };
 export type WorkoutStatus = 'idle' | 'loading' | 'failed' | 'none' | 'open';
-export type ActionError = 'startFailed' | 'actionFailed' | null;
+export type ActionError = 'startFailed' | 'actionFailed' | 'changedElsewhere' | null;
 
 const UNDO_MS = 8000;
 
@@ -41,6 +41,9 @@ let undoItem = $state.raw<UndoItem | null>(null);
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 let loadPromise: Promise<void> | null = null;
 let starting = false;
+let addedId: string | null = null;
+/** The open workout as last read from the phone or written to it. */
+let seen: Pick<Workout, 'id' | 'updatedAt'> | undefined;
 
 /** Sets the phone does not have as they are here, removed ones included. */
 const dirty = new Set<SetState>();
@@ -76,7 +79,6 @@ function reset(next: WorkoutStatus): void {
 	dirty.clear();
 	savedWorkoutRev = workoutRev;
 	reported = false;
-	actionError = null;
 	status = next;
 }
 
@@ -127,7 +129,6 @@ function pending(): Batch | null {
 			}
 			savedWorkoutRev = rev;
 			if (dirty.size === 0 && workoutRev === rev) reported = false;
-			actionError = null;
 		},
 	};
 }
@@ -171,18 +172,78 @@ function discarded(): Batch | null {
 	};
 }
 
+/** The open workout as the phone has it. */
+async function read() {
+	const db = await database();
+	const open = await db.openWorkout();
+	if (!open) return null;
+	const [sets, last] = await Promise.all([
+		db.setsOf(open.id),
+		Promise.all(open.exerciseIds.map(async (id) => [id, await db.lastSets(id)] as const)),
+		// Starting a workout must not depend on the exercise list loading.
+		open.exerciseIds.length > 0 && refreshExercises(false),
+	]);
+	return { open, sets, last };
+}
+
+/** Puts what was read on screen, in place of everything in memory. */
+function show(data: Awaited<ReturnType<typeof read>>): void {
+	if (!data) {
+		reset('none');
+		return;
+	}
+	const { open, sets, last } = data;
+	const grouped: Record<string, SetState[]> = {};
+	for (const id of open.exerciseIds) grouped[id] = [];
+	for (const row of sets) {
+		grouped[row.exerciseId] ??= [];
+		grouped[row.exerciseId]?.push(new SetState(row));
+	}
+
+	reset('open');
+	savedNotice = false;
+	seen = { id: open.id, updatedAt: open.updatedAt };
+	workout = {
+		id: open.id,
+		name: open.name,
+		startedAt: open.startedAt,
+		finishedAt: open.finishedAt,
+		exerciseIds: [...open.exerciseIds],
+	};
+	setsByExercise = grouped;
+	lastSetsByExercise = Object.fromEntries(last);
+}
+
+/** Another copy of the app changed the workout: what the phone has wins over what was pending. */
+async function takeOver(): Promise<void> {
+	// Cleared first, so that a second time is seen as news too.
+	actionError = null;
+	try {
+		show(await read());
+	} catch {
+		reset('failed');
+	}
+	actionError = 'changedElsewhere';
+}
+
 /** The only write. It stops at the first failure, leaving everything for the next one. */
 async function save(next: () => Batch | null): Promise<boolean> {
 	try {
 		const db = await database();
 		for (let batch = next(); batch; batch = next()) {
-			await db.save(batch.put, batch.remove);
+			const updatedAt = await db.save(batch.put, batch.remove, seen);
+			if (seen && updatedAt !== undefined) seen = { id: seen.id, updatedAt };
 			batch.saved();
+			actionError = null;
 		}
 		return true;
-	} catch {
-		for (const entry of dirty) entry.notSaved();
-		if (reported) actionError = 'actionFailed';
+	} catch (error) {
+		if (error instanceof Error && error.name === 'StaleError') {
+			await takeOver();
+		} else {
+			for (const entry of dirty) entry.notSaved();
+			if (reported) actionError = 'actionFailed';
+		}
 		return false;
 	} finally {
 		writing = null;
@@ -198,8 +259,10 @@ function write(): Promise<boolean> {
 /** Finishes or discards, with no other write before it ends. */
 async function close(batch: () => Batch | null): Promise<boolean> {
 	clearUndo();
+	const shown = workout;
 	while (writing) await writing;
-	if (!workout) return false;
+	// Not one that had to be read again, which the person has not seen.
+	if (!shown || workout !== shown) return false;
 	writing = save(batch);
 	return writing;
 }
@@ -275,6 +338,13 @@ export const workoutStore = {
 		return allSets().filter((entry) => entry.confirmedDoneAt === null).length;
 	},
 
+	/** The exercise just added, told once: the screen brings it into view. */
+	takeAdded(): string | null {
+		const id = addedId;
+		addedId = null;
+		return id;
+	},
+
 	dismissSavedNotice(): void {
 		savedNotice = false;
 	},
@@ -289,36 +359,7 @@ export const workoutStore = {
 		status = 'loading';
 		loadPromise = (async () => {
 			try {
-				const db = await database();
-				const open = await db.openWorkout();
-				if (!open) {
-					reset('none');
-					return;
-				}
-
-				const [sets, lastEntries] = await Promise.all([
-					db.setsOf(open.id),
-					Promise.all(open.exerciseIds.map(async (id) => [id, await db.lastSets(id)] as const)),
-					refreshExercises(false),
-				]);
-				const grouped: Record<string, SetState[]> = {};
-				for (const id of open.exerciseIds) grouped[id] = [];
-				for (const row of sets) {
-					grouped[row.exerciseId] ??= [];
-					grouped[row.exerciseId]?.push(new SetState(row));
-				}
-
-				reset('open');
-				savedNotice = false;
-				workout = {
-					id: open.id,
-					name: open.name,
-					startedAt: open.startedAt,
-					finishedAt: open.finishedAt,
-					exerciseIds: [...open.exerciseIds],
-				};
-				setsByExercise = grouped;
-				lastSetsByExercise = Object.fromEntries(lastEntries);
+				show(await read());
 			} catch {
 				status = 'failed';
 			} finally {
@@ -333,19 +374,22 @@ export const workoutStore = {
 		if (starting || status === 'open') return false;
 		starting = true;
 		savedNotice = false;
-		actionError = null;
-		const fresh: Unstamped<Workout> = {
-			id: newId(),
-			name: '',
-			startedAt: Date.now(),
-			finishedAt: OPEN,
-			exerciseIds: [],
-		};
+		if (actionError === 'startFailed') actionError = null;
 		try {
 			const db = await database();
-			await db.save({ workouts: [fresh] });
-			reset('open');
-			workout = fresh;
+			// Another copy of the app may have started one.
+			if (!(await db.openWorkout())) {
+				const fresh: Unstamped<Workout> = {
+					id: newId(),
+					name: '',
+					startedAt: Date.now(),
+					finishedAt: OPEN,
+					exerciseIds: [],
+				};
+				await db.save({ workouts: [fresh] });
+			}
+			show(await read());
+			actionError = null;
 			return true;
 		} catch {
 			actionError = 'startFailed';
@@ -356,9 +400,10 @@ export const workoutStore = {
 	},
 
 	async addExercise(exercise: Exercise): Promise<boolean> {
-		if (status === 'idle' || status === 'loading') await this.load();
-		if (!workout) return false;
-		const workoutId = workout.id;
+		if (status !== 'open' && status !== 'none') await this.load();
+		// Replaced, not changed, if the workout has to be read again from the phone.
+		const shown = workout;
+		if (!shown) return false;
 
 		let last: WorkoutSet[] = [];
 		if (!hasExercise(exercise.id)) {
@@ -369,12 +414,14 @@ export const workoutStore = {
 				return false;
 			}
 		}
-		if (workout?.id !== workoutId) return false;
+		if (workout !== shown) return false;
 		exercisesById = { ...exercisesById, [exercise.id]: exercise };
 		if (hasExercise(exercise.id)) {
 			// Its own add may still be under way, and fail.
 			await write();
-			return hasExercise(exercise.id);
+			if (workout !== shown || !hasExercise(exercise.id)) return false;
+			addedId = exercise.id;
+			return true;
 		}
 
 		const added = Array.from(
@@ -382,7 +429,7 @@ export const workoutStore = {
 			(_, order) =>
 				new SetState({
 					id: newId(),
-					workoutId,
+					workoutId: shown.id,
 					exerciseId: exercise.id,
 					order,
 					kind: exercise.kind,
@@ -400,8 +447,11 @@ export const workoutStore = {
 
 		await write();
 		// Asked of the sets themselves: a later change may have failed after this one was saved.
-		if (added.some((entry) => entry.savedRev > 0)) return true;
-		if (workout?.id === workoutId) takeOut(exercise.id, added);
+		if (added.some((entry) => entry.savedRev > 0)) {
+			addedId = exercise.id;
+			return true;
+		}
+		if (workout === shown) takeOut(exercise.id, added);
 		return false;
 	},
 

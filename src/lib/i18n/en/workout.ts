@@ -51,4 +51,5 @@ export const workout = {
 	startFailed: 'Couldn’t start a workout. Try again.',
 	addFailed: 'Couldn’t add this exercise. Try again.',
 	actionFailed: 'Couldn’t save that change. Try again.',
+	changedElsewhere: 'This workout was changed in another window. Check your last change.',
 };
