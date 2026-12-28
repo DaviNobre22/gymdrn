@@ -6,6 +6,7 @@
 	--color-line: light-dark(#d4d4d4, #2e2e2e);
 	--color-text: light-dark(#0a0a0a, #fafafa);
 	--color-muted: light-dark(#525252, #a3a3a3);
+	--color-tab: light-dark(#404040, #d0d0d0);
 	--color-action: light-dark(#1d4ed8, #60a5fa);
 	--color-on-action: light-dark(#fafafa, #0a0a0a);
 	--color-done: light-dark(#166534, #4ade80);

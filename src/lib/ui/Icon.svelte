@@ -17,7 +17,7 @@ let { name, class: className = 'size-6' }: { name: IconName; class?: string } = 
 	aria-hidden="true"
 >
 	{#if name === 'workout'}
-		<path d="M6.5 12h11M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5" />
+		<path d="M2 12h20M6.5 3v18M17.5 3v18M3.5 7v10M20.5 7v10" />
 	{:else if name === 'exercises'}
 		<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
 	{:else if name === 'history'}

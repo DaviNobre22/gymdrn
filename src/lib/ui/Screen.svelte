@@ -8,7 +8,7 @@ let { title, children }: { title: string; children?: Snippet } = $props();
 	<title>{title} · gymdrn</title>
 </svelte:head>
 
-<main class="screen mx-auto w-full max-w-2xl">
+<main class="screen mx-auto flex w-full max-w-2xl flex-col gap-6">
 	<h1 class="text-3xl font-bold tracking-tight text-text">{title}</h1>
 	{@render children?.()}
 </main>

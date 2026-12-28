@@ -30,15 +30,15 @@ const tabs = $derived(
 				<a
 					href={tab.href}
 					aria-current={tab.active ? 'page' : undefined}
-					class="tab-link pressable relative flex min-h-16 flex-col items-center justify-center gap-1 px-2 text-xs select-none {tab.active
-						? 'font-semibold text-action'
-						: 'font-medium text-muted'}"
+					class="tab-link pressable relative flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[13px] font-semibold select-none {tab.active
+						? 'text-action'
+						: 'text-tab'}"
 				>
 					{#if tab.active}
 						<span aria-hidden="true" class="absolute inset-x-4 top-0 h-0.5 bg-action"></span>
 					{/if}
-					<Icon name={tab.icon} class="size-6" />
-					<span>{tab.label}</span>
+					<Icon name={tab.icon} class="size-[26px]" />
+					<span class="whitespace-nowrap">{tab.label}</span>
 				</a>
 			</li>
 		{/each}

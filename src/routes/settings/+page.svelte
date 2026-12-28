@@ -19,7 +19,7 @@ const languageOptions = $derived<readonly ChoiceOption<LanguageChoice>[]>([
 </script>
 
 <Screen title={i18n.messages.shell.tabs.settings}>
-	<div class="mt-8 flex flex-col gap-8">
+	<div class="flex flex-col gap-8">
 		<Choice
 			label={i18n.messages.settings.theme.label}
 			options={themeOptions}

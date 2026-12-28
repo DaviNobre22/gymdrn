@@ -24,10 +24,10 @@ const name = $props.id();
 
 <fieldset class="flex flex-col gap-2">
 	<legend class="mb-2 text-sm font-semibold text-text">{label}</legend>
-	<div class="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-line bg-surface p-1">
+	<div class="flex gap-1 rounded-xl border border-line bg-surface p-1">
 		{#each options as option (option.value)}
 			<label
-				class="option pressable flex min-h-12 cursor-pointer items-center justify-center rounded-lg px-2 py-2 text-center text-sm leading-tight font-medium text-text select-none"
+				class="option pressable flex min-h-12 flex-auto cursor-pointer items-center justify-center rounded-lg px-1.5 text-center text-base leading-none font-medium whitespace-nowrap text-text select-none"
 			>
 				<input
 					class="sr-only"
