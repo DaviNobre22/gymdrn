@@ -719,8 +719,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		for (const target of await targets.all()) {
 			const box = await target.boundingBox();
 			if (!box) continue; // In a closed menu.
-			expect(box.height, await target.evaluate((e) => e.outerHTML)).toBeGreaterThanOrEqual(44);
-			expect(box.width).toBeGreaterThanOrEqual(40);
+			expect(box.height, await target.evaluate((e) => e.outerHTML)).toBeGreaterThanOrEqual(48);
+			expect(box.width).toBeGreaterThanOrEqual(48);
 		}
 		const check1 = await done(squat).boundingBox();
 		expect(Math.min(check1?.width ?? 0, check1?.height ?? 0)).toBeGreaterThanOrEqual(48);
@@ -729,7 +729,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await expect(weight).toHaveAttribute('inputmode', 'decimal');
 		await expect(field(squat, 'Reps')).toHaveAttribute('inputmode', 'numeric');
 		const size = await weight.evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize));
-		expect(size).toBeGreaterThanOrEqual(20);
+		expect(size).toBeGreaterThanOrEqual(24);
 		await weight.fill('1000.25');
 		const cut = await weight.evaluate((e) => e.scrollWidth > e.clientWidth);
 		expect(cut).toBe(false);
