@@ -12,12 +12,14 @@ let {
 	index,
 	lastSet,
 	fallback,
+	current = false,
 	onOptions,
 }: {
 	entry: SetState;
 	index: number;
 	lastSet: WorkoutSet | undefined;
 	fallback: { weight: number | null; reps: number | null; seconds: number | null } | undefined;
+	current?: boolean;
 	onOptions: (opener: HTMLElement | undefined) => void;
 } = $props();
 
@@ -73,17 +75,22 @@ const repsId = `${uid}-r`;
 const minId = `${uid}-m`;
 const secId = `${uid}-s`;
 
+let rowEl = $state<HTMLFieldSetElement | undefined>(undefined);
 let weightEl = $state<HTMLInputElement | undefined>(undefined);
 let repsEl = $state<HTMLInputElement | undefined>(undefined);
 let minEl = $state<HTMLInputElement | undefined>(undefined);
 let secEl = $state<HTMLInputElement | undefined>(undefined);
 let triggerEl = $state<HTMLButtonElement | undefined>(undefined);
 
-function focusField(field: SetField | undefined): void {
+export function focusField(field: SetField | undefined): void {
 	if (field === 'weight') weightEl?.focus();
 	else if (field === 'reps') repsEl?.focus();
 	else if (field === 'minutes') minEl?.focus();
 	else if (field === 'seconds') secEl?.focus();
+}
+
+export function reveal(): void {
+	rowEl?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
 function handleToggleDone(): void {
@@ -113,7 +120,13 @@ export function focusOptions(): void {
 }
 </script>
 
-<fieldset class="set-row flex flex-col gap-1 rounded-control {isDone ? 'is-done' : ''}">
+<fieldset
+	bind:this={rowEl}
+	aria-current={current ? 'step' : undefined}
+	class="set-row flex flex-col gap-1 rounded-control {isDone ? 'is-done' : ''} {current
+		? 'is-current'
+		: ''}"
+>
 	<legend class="sr-only">{w.set(setNumber)}</legend>
 
 	{#if lastText}
@@ -243,6 +256,15 @@ export function focusOptions(): void {
 
 .set-row.is-done {
 	background-color: var(--color-accent-soft);
+}
+
+.set-row.is-current {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.set-row.is-current .done-btn:not(.done-checked) {
+	border-color: var(--color-accent);
 }
 
 .done-checked {

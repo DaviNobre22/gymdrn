@@ -1,0 +1,274 @@
+<script lang="ts">
+import { tick } from 'svelte';
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import Button from '#lib/ui/Button.svelte';
+import Icon from '#lib/ui/Icon.svelte';
+import { rest } from '#lib/workout/rest.svelte.ts';
+import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
+import {
+	formatTime,
+	formatWeight,
+	parseReps,
+	parseTime,
+	parseWeight,
+} from '#lib/workout/values.ts';
+
+const TAP_GUARD_MS = 400;
+const SAVING_DELAY_MS = 150;
+
+let {
+	onFinish,
+	onRevealCurrent,
+	onFocusField,
+}: {
+	onFinish: (opener?: HTMLElement | null) => void;
+	onRevealCurrent: (exerciseId: string, setId: string) => void;
+	onFocusField: (exerciseId: string, setId: string, field: SetField) => void;
+} = $props();
+
+const w = $derived(i18n.messages.workout);
+const thisRestActive = $derived(
+	rest.active && rest.workoutId !== null && rest.workoutId === workoutStore.workout?.id,
+);
+const thisCanRestart = $derived(
+	rest.canRestart && rest.workoutId !== null && rest.workoutId === workoutStore.workout?.id,
+);
+const current = $derived(workoutStore.current);
+const noSets = $derived(workoutStore.doneCount === 0 && workoutStore.notDoneCount === 0);
+
+type DockMode = 'resting' | 'current' | 'finish' | 'empty';
+const mode = $derived<DockMode>(
+	thisRestActive ? 'resting' : current ? 'current' : noSets ? 'empty' : 'finish',
+);
+
+const isPending = $derived(
+	!!current && current.entry.desiredDoneAt !== null && current.entry.confirmedDoneAt === null,
+);
+const isFailed = $derived(!!current && current.entry.error === 'saveFailed');
+let showSaving = $state(false);
+
+$effect(() => {
+	if (!isPending) {
+		showSaving = false;
+		return;
+	}
+	const timer = setTimeout(() => {
+		showSaving = true;
+	}, SAVING_DELAY_MS);
+	return () => clearTimeout(timer);
+});
+
+const summary = $derived.by(() => {
+	if (!current) return '';
+	const { entry, exerciseId, index } = current;
+	const fallback = workoutStore.fallbackRowFor(exerciseId, index);
+	if (entry.kind === 'time') {
+		const typed = parseTime(entry.minutesText, entry.secondsText);
+		const seconds = typed === undefined ? null : (typed ?? fallback.seconds);
+		return seconds !== null ? formatTime(seconds) : '—';
+	}
+	const typedReps = parseReps(entry.repsText);
+	const reps = typedReps === undefined ? null : (typedReps ?? fallback.reps);
+	const repsText = reps !== null ? String(reps) : '—';
+	if (entry.kind === 'reps') return `${repsText}\u00a0${w.units.reps}`;
+	const typedWeight = parseWeight(entry.weightText);
+	const weight = typedWeight === undefined ? null : (typedWeight ?? fallback.weight);
+	const weightText = weight !== null ? formatWeight(weight, i18n.language) : '—';
+	return `${weightText}\u00a0${w.units.weight}\u00a0×\u00a0${repsText}`;
+});
+
+let dockEl = $state<HTMLElement | undefined>(undefined);
+let mainBtnEl = $state<HTMLElement | undefined>(undefined);
+let lastMode: DockMode | null = null;
+let swappedAt = -Infinity;
+let waitingRevealFrom: string | null = null;
+
+// Scroll the next current row into view once the set logged from the Dock is confirmed.
+$effect(() => {
+	if (!waitingRevealFrom || !current) return;
+	if (current.entry.id === waitingRevealFrom) return;
+	const { exerciseId, entry } = current;
+	waitingRevealFrom = null;
+	void tick().then(() => onRevealCurrent(exerciseId, entry.id));
+});
+
+// Keep the page clear of the taller Dock bar.
+$effect(() => {
+	const root = document.documentElement;
+	root.style.setProperty('--tab-bar-space', 'calc(4.5rem + var(--tab-bar-gap))');
+	return () => root.style.removeProperty('--tab-bar-space');
+});
+
+// Runs before the DOM swap so we can tell if keyboard focus was inside the Dock.
+$effect.pre(() => {
+	const next = mode;
+	if (lastMode === null) {
+		lastMode = next;
+		return;
+	}
+	if (next === lastMode) return;
+	const hadFocus = !!dockEl && dockEl.contains(document.activeElement);
+	lastMode = next;
+	swappedAt = performance.now();
+	if (hadFocus) {
+		void tick().then(() => mainBtnEl?.focus({ preventScroll: true }));
+	}
+});
+
+// A double tap across a swap must never skip a rest or log the next set.
+function blocked(event: MouseEvent): boolean {
+	return event.detail > 0 && event.timeStamp - swappedAt < TAP_GUARD_MS;
+}
+
+function handleSetDone(event: MouseEvent): void {
+	if (blocked(event) || !current || showSaving) return;
+	const { exerciseId, entry, index } = current;
+	const result = workoutStore.toggleDone(entry, index);
+	if (result.focusField) {
+		onFocusField(exerciseId, entry.id, result.focusField);
+		return;
+	}
+	waitingRevealFrom = entry.id;
+}
+
+function handleSkip(event: MouseEvent): void {
+	if (!blocked(event)) rest.skip();
+}
+
+function handleFinish(event: MouseEvent): void {
+	if (!blocked(event)) onFinish(mainBtnEl);
+}
+</script>
+
+<section
+	bind:this={dockEl}
+	aria-label={w.dock.label}
+	class="dock glass fixed z-10 mx-auto flex max-w-md items-center gap-2"
+>
+	{#if mode === 'resting'}
+		<time
+			role="timer"
+			aria-label={w.dock.timer}
+			class="min-w-0 flex-1 text-[2rem] leading-none font-semibold text-ink tabular-nums"
+		>
+			{formatTime(rest.left)}
+		</time>
+		<Button
+			variant="quiet"
+			aria-label={w.dock.less}
+			onclick={() => rest.add(-15)}
+			class="w-12 shrink-0 px-0!"
+		>
+			−15
+		</Button>
+		<Button
+			variant="quiet"
+			aria-label={w.dock.more}
+			onclick={() => rest.add(15)}
+			class="w-12 shrink-0 px-0!"
+		>
+			+15
+		</Button>
+		<Button variant="primary" bind:element={mainBtnEl} onclick={handleSkip} class="shrink-0 px-3!">
+			{w.dock.skip}
+		</Button>
+		<div aria-hidden="true" class="progress">
+			<div class="progress-bar" style:transform="scaleX({rest.fraction})"></div>
+		</div>
+	{:else if mode === 'current' && current}
+		<div class="flex min-w-0 flex-1 flex-col justify-center leading-tight">
+			<span class="truncate text-sm font-medium text-ink">
+				{isFailed ? w.dock.notSaved : w.dock.setOf(current.index + 1, current.count)}
+			</span>
+			<span class="truncate text-base font-semibold text-ink tabular-nums">{summary}</span>
+		</div>
+		{#if thisCanRestart}
+			<Button variant="quiet" icon aria-label={w.dock.restart} onclick={() => rest.restart()}>
+				<Icon name="timer" />
+			</Button>
+		{/if}
+		<Button
+			variant="primary"
+			bind:element={mainBtnEl}
+			disabled={showSaving}
+			onclick={handleSetDone}
+			class="shrink-0 px-3!"
+		>
+			{#if showSaving}
+				{w.dock.saving}
+			{:else if isFailed}
+				{w.dock.retry}
+			{:else}
+				{#if !thisCanRestart}
+					<Icon name="check" class="size-5 shrink-0" />
+				{/if}
+				{w.dock.done}
+			{/if}
+		</Button>
+	{:else if mode === 'finish'}
+		{#if thisCanRestart}
+			<Button variant="quiet" icon aria-label={w.dock.restart} onclick={() => rest.restart()}>
+				<Icon name="timer" />
+			</Button>
+		{/if}
+		<Button
+			variant="primary"
+			bind:element={mainBtnEl}
+			onclick={handleFinish}
+			class="min-w-0 flex-1"
+		>
+			{w.finishConfirm}
+		</Button>
+	{:else}
+		<Button
+			variant="primary"
+			href="/workout/add"
+			bind:element={mainBtnEl}
+			onclick={(event) => {
+				if (blocked(event)) event.preventDefault();
+			}}
+			class="w-full"
+		>
+			<Icon name="plus" />
+			{w.addExercise}
+		</Button>
+	{/if}
+</section>
+
+<style>
+.dock {
+	/* Buttons on glass use glass-fill so there is never glass inside glass. */
+	--color-fill: var(--color-glass-fill);
+	--color-fill-press: var(--color-glass-fill);
+	right: max(0.75rem, env(safe-area-inset-right));
+	bottom: var(--tab-bar-gap);
+	left: max(0.75rem, env(safe-area-inset-left));
+	min-height: 72px;
+	padding: 12px;
+}
+
+.progress {
+	position: absolute;
+	right: var(--radius-float);
+	bottom: 4px;
+	left: var(--radius-float);
+	height: 3px;
+	overflow: hidden;
+	border-radius: 999px;
+	pointer-events: none;
+}
+
+.progress-bar {
+	height: 100%;
+	width: 100%;
+	transform-origin: left center;
+	background-color: var(--color-accent);
+	transition: transform 1s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.progress-bar {
+		transition: none;
+	}
+}
+</style>
