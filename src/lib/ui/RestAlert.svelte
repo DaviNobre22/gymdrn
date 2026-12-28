@@ -11,74 +11,79 @@ let { showDock }: { showDock: boolean } = $props();
 const w = $derived(i18n.messages.workout);
 const showToast = $derived(rest.over && !showDock);
 
-let audioCtx: AudioContext | null = null;
-let needsPrepare = true;
+/** After the tap has been answered, and soon enough for the phone to still count it as a tap. */
+const PREPARE_MS = 100;
+/** A sound the phone held back for longer than this would come at the wrong time. */
+const LATE_MS = 1000;
 
-function prepareAudio(): void {
-	if (!needsPrepare || workoutStore.status !== 'open') return;
-	needsPrepare = false;
+let audio: AudioContext | null = null;
+let isReady = false;
+
+/** Phones only play sound once a tap has allowed it. Then it sleeps until the rest ends. */
+async function prepare(): Promise<void> {
 	try {
-		const session = (navigator as { audioSession?: { type: string } }).audioSession;
-		if (session) session.type = 'ambient';
-		if (typeof AudioContext === 'undefined') return;
-		audioCtx ??= new AudioContext();
-		if (audioCtx.state === 'suspended') void audioCtx.resume().catch(() => {});
+		// Plays over the person's music instead of stopping it.
+		const { audioSession } = navigator as { audioSession?: { type: string } };
+		if (audioSession) audioSession.type = 'ambient';
+		audio ??= new AudioContext();
+		await audio.resume();
+		isReady = true;
+		await audio.suspend();
 	} catch {
-		// No sound must never break the timer.
+		// The next tap tries again. The rest ends the same without sound.
+	}
+}
+
+async function beep(): Promise<void> {
+	if (!audio) return;
+	const asked = Date.now();
+	try {
+		await audio.resume();
+		if (Date.now() - asked > LATE_MS) return;
+		for (const delay of [0, 0.22]) {
+			const at = audio.currentTime + delay;
+			const tone = audio.createOscillator();
+			const volume = audio.createGain();
+			tone.frequency.value = 880;
+			volume.gain.setValueAtTime(0.15, at);
+			volume.gain.exponentialRampToValueAtTime(0.001, at + 0.14);
+			tone.connect(volume).connect(audio.destination);
+			tone.start(at);
+			tone.stop(at + 0.15);
+			if (delay) tone.onended = () => void audio?.suspend().catch(() => {});
+		}
+	} catch {
+		// The Dock and the message still say it.
 	}
 }
 
 function alertEnd(): void {
-	try {
-		if (!audioCtx && typeof AudioContext !== 'undefined') audioCtx = new AudioContext();
-		if (audioCtx) {
-			if (audioCtx.state === 'suspended') void audioCtx.resume().catch(() => {});
-			const now = audioCtx.currentTime;
-			for (const offset of [0, 0.22]) {
-				const osc = audioCtx.createOscillator();
-				const gain = audioCtx.createGain();
-				osc.frequency.value = 880;
-				gain.gain.setValueAtTime(0.15, now + offset);
-				gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
-				osc.connect(gain);
-				gain.connect(audioCtx.destination);
-				osc.start(now + offset);
-				osc.stop(now + offset + 0.15);
-			}
-		}
-	} catch {
-		// No sound must never break the timer.
-	}
-	try {
-		navigator.vibrate?.([150, 80, 150]);
-	} catch {
-		// Ignore when vibration is not available or blocked.
-	}
+	void beep();
+	navigator.vibrate?.([150, 80, 150]);
 }
 
 onMount(() => {
 	const stop = rest.watch(alertEnd);
-	// Run audio setup after the tap's frame so creating AudioContext never delays the tap.
-	const onTap = () => {
-		if (!needsPrepare || workoutStore.status !== 'open') return;
-		requestAnimationFrame(() => {
-			if (document.visibilityState === 'visible') setTimeout(prepareAudio, 0);
-		});
+	// A click, not a pointerdown: a finger going down is not a tap yet, and allows no sound.
+	const onClick = () => {
+		if (isReady || (workoutStore.status !== 'open' && !rest.active)) return;
+		setTimeout(prepare, PREPARE_MS);
 	};
+	// A locked phone may have taken the sound away.
 	const onVisibility = () => {
-		if (document.visibilityState === 'visible') needsPrepare = true;
+		isReady = false;
 	};
-	document.addEventListener('pointerdown', onTap, { capture: true, passive: true });
+	document.addEventListener('click', onClick, { capture: true });
 	document.addEventListener('visibilitychange', onVisibility);
 	return () => {
 		stop();
-		document.removeEventListener('pointerdown', onTap, { capture: true });
+		document.removeEventListener('click', onClick, { capture: true });
 		document.removeEventListener('visibilitychange', onVisibility);
 	};
 });
 
 beforeNavigate(() => {
-	if (rest.over) rest.dismiss();
+	rest.dismiss();
 });
 
 // Keep focused elements clear of the toast message.

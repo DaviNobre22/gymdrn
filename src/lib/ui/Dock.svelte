@@ -255,6 +255,7 @@ function handleFinish(event: MouseEvent): void {
 	height: 3px;
 	overflow: hidden;
 	border-radius: 999px;
+	background-color: var(--color-glass-fill);
 	pointer-events: none;
 }
 

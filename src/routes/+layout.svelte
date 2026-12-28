@@ -24,11 +24,7 @@ $effect(() => {
 });
 
 const showTabBar = $derived(
-	!onWorkoutScreen ||
-		workoutStore.status === 'none' ||
-		workoutStore.status === 'failed' ||
-		(workoutStore.loaded && workoutStore.status !== 'open') ||
-		(!workoutStore.loaded && waitDone),
+	!onWorkoutScreen || (workoutStore.status !== 'open' && (workoutStore.loaded || waitDone)),
 );
 
 $effect(() => {

@@ -5,6 +5,7 @@ import { openPhone } from './support/database';
 declare global {
 	interface Window {
 		alerts: { beeps: number; buzzes: number; contexts: number };
+		sound?: AudioContext;
 		/** Timers and frames that ran while the page was hidden. */
 		ranHidden: number;
 		held?: boolean;
@@ -94,6 +95,7 @@ async function listen(page: Page) {
 			constructor(options?: AudioContextOptions) {
 				super(options);
 				window.alerts.contexts++;
+				window.sound = this;
 			}
 		};
 		navigator.vibrate = () => {
@@ -217,6 +219,7 @@ test('the end of the rest is heard, felt and said once', async ({ page }) => {
 	await page.clock.install();
 	await resting(page);
 	await expect(page.getByText('Rest over')).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => window.sound?.state)).toBe('suspended');
 	await page.clock.fastForward(115_000);
 	await expect(timer(page)).toBeVisible();
 	expect((await alerts(page)).beeps).toBe(0);
@@ -224,6 +227,8 @@ test('the end of the rest is heard, felt and said once', async ({ page }) => {
 	await expect(timer(page)).toHaveCount(0);
 	await expect(page.locator('[aria-live="polite"]')).toHaveText('Rest over');
 	await expect.poll(() => alerts(page)).toMatchObject({ beeps: 2, buzzes: 1, contexts: 1 });
+	// It sleeps between the sounds, so it costs no battery.
+	await expect.poll(() => page.evaluate(() => window.sound?.state)).toBe('suspended');
 	await expect(button(page, 'Set done')).toBeVisible();
 	await page.clock.fastForward(60_000);
 	expect(await alerts(page)).toMatchObject({ beeps: 2, buzzes: 1 });
