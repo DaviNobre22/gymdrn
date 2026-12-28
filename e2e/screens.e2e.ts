@@ -9,12 +9,15 @@ const EXAMPLES: Record<string, string> = {
 };
 const LONG = 'Desenvolvimento'.repeat(6);
 const HEIGHT = 740;
-const MOST_TABS = 40;
+const MOST_TABS = 60;
+// A list this long never ends, so only its first rows are checked.
+const ENDLESS = ['exercises'];
 
 const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
 	.map((file) => file.replaceAll('\\', '/'))
-	.filter((file) => file.endsWith('+page.svelte'))
-	.map((file) => file.slice(0, -'/+page.svelte'.length))
+	.filter((file) => /(^|\/)\+page(@.*)?\.svelte$/.test(file))
+	// A folder in brackets, such as (app), isn't part of the address.
+	.map((file) => file.replace(/\/?\+page[^/]*$/, '').replace(/\([^/]+\)\/?/g, ''))
 	.sort();
 
 /** Opens a screen, with a custom exercise whose name and notes are one long word. */
@@ -73,10 +76,12 @@ for (const screen of screens) {
 					'main :is(textarea, input:not([type="checkbox"], [type="radio"], [type="number"]))',
 				);
 				for (const field of await fields.all()) {
-					// Not the saved name, so a search finds nothing and offers to create it.
-					await field.fill(`${LONG}x`);
-					await page.waitForTimeout(100);
-					expect(await tooWide(page)).toBe('');
+					// A search finds the saved name, and then nothing, which offers to create it.
+					for (const text of [LONG, `${LONG}x`]) {
+						await field.fill(text);
+						await page.waitForTimeout(100);
+						expect(await tooWide(page)).toBe('');
+					}
 				}
 			});
 		}
@@ -85,11 +90,14 @@ for (const screen of screens) {
 			await page.setViewportSize({ width: 360, height: HEIGHT });
 			await open(page, screen);
 			for (const key of ['Tab', 'Shift+Tab']) {
-				for (let press = 1; press <= MOST_TABS; press++) {
+				let end = false;
+				for (let press = 1; press <= MOST_TABS && !end; press++) {
 					await page.keyboard.press(key);
 					await expect.poll(() => hiddenFocus(page), `${key} ${press}`).toBe('');
-					if (await page.evaluate(() => document.activeElement === document.body)) break;
+					end = await page.evaluate(() => document.activeElement === document.body);
+					expect(end && press === 1, 'nothing on the screen gets the focus').toBe(false);
 				}
+				expect(end || ENDLESS.includes(screen), 'the end of the screen was not reached').toBe(true);
 			}
 		});
 	});

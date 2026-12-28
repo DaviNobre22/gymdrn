@@ -17,8 +17,8 @@
 			"PowerShell(*wrangler*rollback*)",
 			"Bash(*wrangler*--remote*)",
 			"PowerShell(*wrangler*--remote*)",
-			"Bash(gh api *statuses*)",
-			"PowerShell(gh api *statuses*)"
+			"Bash(*gh*api*statuses*)",
+			"PowerShell(*gh*api*statuses*)"
 		]
 	}
 }
