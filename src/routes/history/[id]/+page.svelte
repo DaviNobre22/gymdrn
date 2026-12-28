@@ -137,7 +137,7 @@ async function handleSaveSet(
 	if (!current) return 'failed';
 	const result = await current.correct(setId, numbers);
 	if (run !== generation) return result;
-	if (result === 'saved') pageError = null;
+	if (result === 'saved') clearProblem();
 	else if (result === 'changed') {
 		hideUndo();
 		pageError = 'changed';
@@ -198,8 +198,16 @@ async function handleUndo(): Promise<void> {
 	}
 }
 
+/** Another change was saved. An Undo that had failed goes back to its usual time. */
+function clearProblem(): void {
+	pageError = null;
+	if (undoVisible && undoSetId && !undoTimer && !undoBusy) showUndo(undoSetId);
+}
+
 /** Putting away a failed Undo is giving up on it. */
 function dismissProblem(): void {
+	// It is being tried again: if that fails too, there must be something left to try.
+	if (undoBusy) return;
 	if (pageError === 'failed') {
 		hideUndo();
 		past?.dismissUndo();
@@ -213,7 +221,7 @@ async function handleRename(name: string): Promise<Result> {
 	if (!current) return 'failed';
 	const result = await current.rename(name);
 	if (run !== generation) return result;
-	if (result === 'saved') pageError = null;
+	if (result === 'saved') clearProblem();
 	else if (result === 'changed') {
 		hideUndo();
 		pageError = 'changed';

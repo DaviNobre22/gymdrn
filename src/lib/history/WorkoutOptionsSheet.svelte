@@ -105,7 +105,14 @@ async function handleDelete(): Promise<void> {
 		<form class="flex flex-col gap-4" onsubmit={handleSave}>
 			<div class="flex flex-col gap-2">
 				<label for={nameId} class="text-sm font-semibold text-ink">{h.name}</label>
-				<input id={nameId} type="text" bind:value={name} readonly={busy} class="field">
+				<input
+					id={nameId}
+					type="text"
+					bind:value={name}
+					oninput={() => (saveError = false)}
+					readonly={busy}
+					class="field"
+				>
 			</div>
 
 			{#if saveError}

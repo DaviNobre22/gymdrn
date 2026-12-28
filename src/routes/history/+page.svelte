@@ -111,7 +111,7 @@ function rowMeta(workout: Workout): string {
 			items={workouts}
 			itemHeight={ROW_HEIGHT}
 			label={i18n.messages.shell.tabs.history}
-			class="rounded-card bg-surface"
+			class={['rounded-card bg-surface', deletedNotice && 'mb-16'].filter(Boolean).join(' ')}
 		>
 			{#snippet row(workout, index)}
 				<a
