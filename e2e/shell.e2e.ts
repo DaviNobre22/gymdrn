@@ -90,18 +90,18 @@ test('the theme follows the phone, can be changed, and is remembered', async ({ 
 	await page.goto('/settings');
 	await expect(page.getByRole('radio', { name: 'Same as phone' }).first()).toBeChecked();
 	expect(await background(page)).toBe('light');
-	expect(await barColour(page)).toMatch(LIGHT_BAR);
+	await expect.poll(() => barColour(page)).toMatch(LIGHT_BAR);
 	await page.emulateMedia({ colorScheme: 'dark' });
 	expect(await background(page)).toBe('dark');
-	expect(await barColour(page)).toMatch(DARK_BAR);
+	await expect.poll(() => barColour(page)).toMatch(DARK_BAR);
 
 	await choose(page, 'Theme', 'Light');
 	expect(await background(page)).toBe('light');
-	expect(await barColour(page)).toMatch(LIGHT_BAR);
+	await expect.poll(() => barColour(page)).toMatch(LIGHT_BAR);
 	await page.reload();
 	await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked();
 	expect(await background(page)).toBe('light');
-	expect(await barColour(page)).toMatch(LIGHT_BAR);
+	await expect.poll(() => barColour(page)).toMatch(LIGHT_BAR);
 
 	await choose(page, 'Theme', 'Same as phone');
 	expect(await background(page)).toBe('dark');
