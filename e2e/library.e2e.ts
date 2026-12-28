@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 declare global {
 	interface Window {
@@ -479,9 +479,20 @@ test('a custom exercise can be added, found, edited, and is still there after cl
 	await expect(row(page, 'Empurrar caminhão')).toHaveCount(0);
 });
 
+/** Whether the whole element is on screen, with nothing on top of it. */
+const uncovered = (target: Locator) =>
+	target.evaluate((element) => {
+		const { left, width, top, bottom } = element.getBoundingClientRect();
+		return [top + 4, bottom - 4].every((y) => {
+			const above = document.elementFromPoint(left + width / 2, y);
+			return !!above && element.contains(above);
+		});
+	});
+
 test('a custom exercise that can not be saved says so and keeps what was typed', async ({
 	page,
 }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
 	await page.goto('/exercises/new');
 	await page.getByRole('textbox', { name: 'Name' }).fill('Sled push');
 	await page.evaluate(() => {
@@ -489,10 +500,38 @@ test('a custom exercise that can not be saved says so and keeps what was typed',
 			throw new DOMException('full', 'QuotaExceededError');
 		};
 	});
-	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByRole('alert')).toHaveText('Couldn’t save. Nothing was lost: try again.');
+	const failed = page.getByRole('alert');
+	const save = page.getByRole('button', { name: 'Save' });
+	await save.tap();
+	await expect(failed).toHaveText('Couldn’t save. Nothing was lost: try again.');
+	// Seen where the person just tapped, not above the screen or behind the tab bar.
+	await expect.poll(() => uncovered(failed)).toBe(true);
+	await expect.poll(() => uncovered(save)).toBe(true);
 	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Sled push');
 	expect(new URL(page.url()).pathname).toBe('/exercises/new');
+
+	// The same from the keyboard, with the form at its top.
+	await page.getByRole('textbox', { name: 'Name' }).fill('Sled pull');
+	await page.evaluate(() => scrollTo(0, 0));
+	await page.keyboard.press('Enter');
+	await expect.poll(() => uncovered(failed)).toBe(true);
+});
+
+test('what has the keyboard focus in the form is never behind the tabs', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	await page.goto('/exercises/new');
+	await page.getByRole('textbox', { name: 'Name' }).focus();
+	const save = page.getByRole('button', { name: 'Save' });
+	for (let step = 0; step < 30; step++) {
+		await page.keyboard.press('Tab');
+		// A checkbox or radio is hidden, and its label is what people see.
+		const focused = page.locator(
+			'main label:has(:focus), main :is(select, textarea, button):focus',
+		);
+		await expect.poll(() => uncovered(focused), `Tab ${step + 1}`).toBe(true);
+		if (await save.evaluate((element) => element.matches(':focus'))) return;
+	}
+	throw new Error('the save button was never reached');
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
