@@ -982,6 +982,25 @@ test('a sheet that no longer fits, as after turning the phone, can be scrolled',
 	await expect.poll(touch).toBe('pan-x pinch-zoom');
 });
 
+test('the finish sheet counts a set as soon as it is saved', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await done(set(page, 'Pullups', 1)).tap();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	const sheet = page.getByRole('dialog', { name: 'Finish workout?' });
+	await expect(sheet).toContainText('No sets done yet.');
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await expect(sheet).toContainText('1 set done.');
+	await expect(sheet.getByRole('button', { name: 'Finish workout' })).toBeVisible();
+});
+
 test('a sheet keeps its title while it leaves', async ({ page }) => {
 	await start(page);
 	await add(page, 'Pullups');

@@ -14,9 +14,15 @@ let {
 } = $props();
 
 const w = $derived(i18n.messages.workout);
-// Counted when it opens: it is still on screen after the workout is gone.
-let doneCount = $state(0);
-let notDoneCount = $state(0);
+// The last ones while the workout was open: the sheet is still on screen after it is gone.
+let lastCounts = { done: 0, notDone: 0 };
+const counts = $derived.by(() => {
+	const { status, doneCount: done, notDoneCount: notDone } = workoutStore;
+	if (status === 'open') lastCounts = { done, notDone };
+	return lastCounts;
+});
+const doneCount = $derived(counts.done);
+const notDoneCount = $derived(counts.notDone);
 
 const uid = $props.id();
 const nameId = `${uid}-name`;
@@ -37,8 +43,6 @@ $effect(() => {
 
 export function open(trigger?: HTMLElement | null): void {
 	isDiscarding = false;
-	doneCount = workoutStore.doneCount;
-	notDoneCount = workoutStore.notDoneCount;
 	name = workoutStore.workout?.name ?? '';
 	finishError = false;
 	discardError = false;
