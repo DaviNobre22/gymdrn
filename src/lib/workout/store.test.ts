@@ -9,8 +9,10 @@ const phone = vi.hoisted(() => ({ database: undefined as unknown }));
 vi.mock('#lib/db/index.ts', () => ({ database: async () => phone.database }));
 
 type Store = typeof import('./store.svelte.ts')['workoutStore'];
+type Rest = typeof import('./rest.svelte.ts')['rest'];
 
 let store: Store;
+let rest: Rest;
 let real: Database;
 let count = 0;
 let saving = 0;
@@ -40,6 +42,7 @@ beforeEach(async () => {
 	} satisfies Database;
 	vi.resetModules();
 	store = (await import('./store.svelte.ts')).workoutStore;
+	({ rest } = await import('./rest.svelte.ts'));
 	await store.load();
 	await store.start();
 });
@@ -446,6 +449,137 @@ test('a correction not left yet is taken when the workout is finished or the mar
 	store.updateField(entry('squat', 1), 'weight', '90');
 	expect(await store.finish('')).toBe(true);
 	expect((await saved()).sets.map(({ weight }) => weight)).toEqual([85, 90]);
+});
+
+test('the rest starts when the phone has the set, counted from when it was done', async () => {
+	await store.addExercise(exercise('squat'));
+	fill('squat');
+	await settled();
+	expect(rest.active).toBe(false);
+	hold();
+	store.toggleDone(entry('squat'), 0);
+	await vi.waitFor(() => expect(saving).toBe(1));
+	expect(rest.active).toBe(false);
+	release();
+	await settled();
+	expect(rest).toMatchObject({ active: true, left: 120, workoutId: store.workout?.id });
+	// A correction is not a new set.
+	rest.add(-60);
+	store.updateField(entry('squat'), 'weight', '85');
+	store.leaveNumbers(entry('squat'));
+	store.addSet('squat');
+	await settled();
+	expect(rest.left).toBeLessThanOrEqual(60);
+	expect(rest.active).toBe(true);
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	expect(rest).toMatchObject({ active: false, canRestart: false });
+});
+
+test('sets saved together start one rest, from the last of them', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	for (const index of [0, 1]) fill('squat', index);
+	await settled();
+	hold();
+	const now = vi.spyOn(Date, 'now');
+	const base = 1_800_000_000_000;
+	try {
+		now.mockReturnValue(base + 50_000);
+		store.toggleDone(entry('squat', 1), 1);
+		now.mockReturnValue(base);
+		store.toggleDone(entry('squat', 0), 0);
+		now.mockReturnValue(base + 60_000);
+		release();
+		await settled();
+		expect(rest.left).toBe(110);
+	} finally {
+		now.mockRestore();
+	}
+});
+
+test('a set that could not be saved starts no rest', async () => {
+	await store.addExercise(exercise('squat'));
+	fill('squat');
+	await settled();
+	failing = () => true;
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	expect(entry('squat').error).toBe('saveFailed');
+	expect(rest).toMatchObject({ active: false, canRestart: false });
+});
+
+test('the rest goes with the workout, and stays when its set is removed', async () => {
+	for (const end of [() => store.finish(''), () => store.discard()]) {
+		await store.addExercise(exercise('squat'));
+		store.addSet('squat');
+		for (const index of [0, 1]) fill('squat', index);
+		store.toggleDone(entry('squat'), 0);
+		await settled();
+		store.toggleDone(entry('squat', 1), 1);
+		await settled();
+		store.removeSet('squat', entry('squat', 1).id);
+		await settled();
+		expect(rest.active).toBe(true);
+		store.undo();
+		await settled();
+		expect(rest.active).toBe(true);
+		expect(await end()).toBe(true);
+		expect(rest).toMatchObject({ active: false, canRestart: false, workoutId: null });
+		await store.start();
+	}
+});
+
+test('a rest left by another workout is forgotten when this one is read', async () => {
+	vi.resetModules();
+	const { rest: fresh } = await import('./rest.svelte.ts');
+	const again = (await import('./store.svelte.ts')).workoutStore;
+	fresh.start('another', 'set', Date.now());
+	await again.load();
+	expect(again.status).toBe('open');
+	expect(fresh).toMatchObject({ active: false, canRestart: false, workoutId: null });
+	fresh.start(again.workout?.id ?? '', 'set', Date.now());
+	const { workoutStore: same } = await import('./store.svelte.ts');
+	await same.load();
+	expect(fresh.active).toBe(true);
+});
+
+test('the current set follows the one done last, wherever it is', async () => {
+	expect(store.current).toBeNull();
+	for (const id of ['squat', 'bench', 'row']) {
+		await store.addExercise(exercise(id));
+		store.addSet(id);
+		for (const index of [0, 1]) fill(id, index);
+	}
+	await settled();
+	const at = () => store.current && [store.current.exerciseId, store.current.index];
+	let clock = Date.now();
+	const now = vi.spyOn(Date, 'now').mockImplementation(() => ++clock);
+	const mark = async (id: string, index: number) => {
+		store.toggleDone(entry(id, index), index);
+		await settled();
+	};
+	try {
+		expect(at()).toEqual(['squat', 0]);
+		expect(store.current).toMatchObject({ count: 2, entry: { id: entry('squat').id } });
+		await mark('squat', 0);
+		expect(at()).toEqual(['squat', 1]);
+		// Another exercise first, because the rack was taken.
+		await mark('bench', 0);
+		expect(at()).toEqual(['bench', 1]);
+		await mark('bench', 1);
+		expect(at()).toEqual(['row', 0]);
+		await mark('row', 1);
+		expect(at()).toEqual(['row', 0]);
+		await mark('row', 0);
+		expect(at()).toEqual(['squat', 1]);
+		await mark('squat', 1);
+		expect(store.current).toBeNull();
+		await mark('bench', 1);
+		expect(at()).toEqual(['bench', 1]);
+	} finally {
+		now.mockRestore();
+	}
 });
 
 // Any order of actions, some while a write is held or failing. The seed is in the test's name.

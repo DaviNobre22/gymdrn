@@ -80,6 +80,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		for (const path of [...TABS.map((tab) => tab.path), '/any/deep/address']) {
 			await page.goto(path);
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 			const { violations } = await new AxeBuilder({ page }).analyze();
 			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
 			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
@@ -311,6 +312,7 @@ test.describe('iPhone-sized screen', () => {
 		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
 		for (const { path } of TABS) {
 			await page.goto(path);
+			await expect(page.getByRole('navigation')).toBeVisible();
 			const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
 			expect(heading?.y).toBeGreaterThanOrEqual(insets.top);
 			expect(heading?.x).toBeGreaterThanOrEqual(insets.left);
@@ -396,6 +398,7 @@ test('reduced motion turns movement off', async ({ page }) => {
 	for (const { path } of TABS) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(page.getByRole('navigation')).toBeVisible();
 		expect(await moving(page)).toBe(0);
 		const link = page.getByRole('navigation').getByRole('link').first();
 		const box = await link.boundingBox();

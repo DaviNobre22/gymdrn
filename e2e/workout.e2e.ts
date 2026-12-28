@@ -24,6 +24,13 @@ const field = (row: Locator, name: string) => row.getByRole('textbox', { name, e
 const done = (row: Locator) => row.getByRole('button', { name: 'Done', exact: true });
 const names = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
 
+/** During a workout the other tabs are behind the menu: the Dock has the place of the tab bar. */
+async function leaveTo(page: Page, name: string) {
+	await page.getByRole('button', { name: 'Go to another screen' }).tap();
+	await page.getByRole('dialog', { name: 'Go to' }).getByRole('link', { name, exact: true }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+}
+
 async function start(page: Page) {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
@@ -474,8 +481,7 @@ test('a correction is saved also when the screen is left or the workout finished
 	await field(row, 'Reps').fill('12');
 	await done(row).tap();
 	await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
-	await page.getByRole('link', { name: 'Settings', exact: true }).tap();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await leaveTo(page, 'Settings');
 	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
 	await field(row, 'Weight (kg)').fill('85');
 	// The phone's own Back: nothing on the page takes the focus.
@@ -788,8 +794,7 @@ test('closing the app in the middle of a workout loses nothing', async ({ baseUR
 			await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'false');
 		};
 		// Another tab and back, a reload, and the app really closed.
-		await page.getByRole('link', { name: 'Settings', exact: true }).tap();
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+		await leaveTo(page, 'Settings');
 		await page.getByRole('link', { name: 'Workout', exact: true }).tap();
 		await check();
 		await page.reload();
@@ -836,7 +841,7 @@ test('nothing that gets the focus hides behind the undo message', async ({ page 
 	const { gap, hidden } = await page.evaluate(() => {
 		const toast = document.querySelector('main .glass') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;
-		const bar = document.querySelector('nav')?.getBoundingClientRect().top ?? 0;
+		const bar = document.querySelector('body section.glass')?.getBoundingClientRect().top ?? 0;
 		const hidden: string[] = [];
 		for (const element of document.querySelectorAll<HTMLElement>(
 			'main button, main input, main a',
