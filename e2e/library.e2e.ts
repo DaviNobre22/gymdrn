@@ -341,6 +341,41 @@ test.describe('on a small phone in Portuguese', () => {
 	}
 });
 
+for (const width of [360, 390]) {
+	test(`long text without spaces never widens the page or moves the tabs at ${width} px`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 740 });
+		const fits = async () => {
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+			);
+			expect(overflow).toBe(0);
+			const nav = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(740);
+		};
+		const word = 'Desenvolvimento'.repeat(4);
+		await openLibrary(page);
+		await search(page).fill(word);
+		const create = page.getByRole('link', { name: `Create “${word}”` });
+		await expect(create).toBeVisible();
+		await fits();
+		// All of the text is readable, inside the button.
+		const cut = await create.evaluate(
+			(element) =>
+				element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight,
+		);
+		expect(cut).toBe(false);
+
+		await create.tap();
+		const link = `https://www.youtube.com/playlist?list=PL${'a1B2c3D4'.repeat(6)}`;
+		await page.getByRole('textbox', { name: 'Notes' }).fill(link);
+		await page.getByRole('button', { name: 'Save' }).tap();
+		await expect(page.getByText(link)).toBeVisible();
+		await fits();
+	});
+}
+
 test('the list loads apart from the instructions, and both work offline', async ({ page }) => {
 	const loaded: string[] = [];
 	page.on('response', async (response) => {
