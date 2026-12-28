@@ -21,6 +21,8 @@ let titleEl = $state<HTMLHeadingElement | undefined>(undefined);
 let headerEl = $state<HTMLElement | undefined>(undefined);
 let openerEl: HTMLElement | null = null;
 let closedHere = false;
+// Nothing is built for a sheet nobody has opened.
+let wasOpened = $state(false);
 
 const holdPage = () => {
 	document.documentElement.style.overflow = 'hidden';
@@ -38,6 +40,7 @@ export function open(opener?: HTMLElement | null): void {
 	dragged = false;
 	closedHere = false;
 	if (!dialogEl) return;
+	wasOpened = true;
 	dialogEl.inert = false;
 	dialogEl.showModal();
 	holdPage();
@@ -200,7 +203,9 @@ function handleClick(event: MouseEvent): void {
 			{title}
 		</h2>
 	</header>
-	{@render children()}
+	{#if wasOpened}
+		{@render children()}
+	{/if}
 </dialog>
 
 <style>
