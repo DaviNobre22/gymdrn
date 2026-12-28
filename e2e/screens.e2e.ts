@@ -59,6 +59,11 @@ async function open(page: Page, screen: string, workout: boolean) {
 			await page.getByRole('button', { name: 'Add set' }).tap();
 			await expect(page.getByRole('group', { name: `Set ${number}`, exact: true })).toBeVisible();
 		}
+		// There and back, or the keyboard would start from the button just tapped.
+		await page.getByRole('navigation').getByRole('link', { name: 'Settings' }).tap();
+		await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+		await page.getByRole('navigation').getByRole('link', { name: 'Workout' }).tap();
+		await expect(page.getByRole('group', { name: 'Set 6', exact: true })).toBeVisible();
 	}
 	await page.waitForLoadState('networkidle');
 	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
@@ -135,6 +140,10 @@ for (const { screen, workout } of cases) {
 				}
 			}
 			expect(stops.Tab, 'nothing on the screen gets the focus').toBeGreaterThan(0);
+			const fromTop = await first.evaluate(
+				(element) => element === document.querySelector('a, button, input, select, textarea'),
+			);
+			expect(fromTop, 'the keyboard started at the top').toBe(true);
 			if (ENDLESS.includes(screen)) return;
 			expect(stops.Tab, 'the end of the screen was not reached').toBeLessThan(MOST_TABS);
 			// Fewer on the way back means the focus was lost before the end, one way or the other.
