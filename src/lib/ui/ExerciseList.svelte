@@ -17,6 +17,7 @@ import Screen from '#lib/ui/Screen.svelte';
 import Select from '#lib/ui/Select.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
+import '#lib/ui/exercise-row.css';
 
 const ROW_HEIGHT = 64;
 
@@ -299,60 +300,5 @@ $effect(() => {
 
 .sticky-controls {
 	top: env(safe-area-inset-top);
-}
-
-/*
- * The whole row is the button. Its icon (Phosphor) and separator are drawn here, not as elements:
- * up to 30 rows change for every letter typed in the search.
- */
-.exercise-row {
-	--row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z'/%3E%3C/svg%3E");
-	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 1.5rem;
-	width: 100%;
-	height: 100%;
-	align-content: center;
-	column-gap: 0.75rem;
-	row-gap: 0.125rem;
-	border-radius: var(--radius-card);
-	padding: 0.25rem 1rem;
-	text-align: start;
-	user-select: none;
-}
-
-.exercise-row.opens {
-	--row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z'/%3E%3C/svg%3E");
-}
-
-.exercise-row::after {
-	grid-area: 1 / 2 / span 2;
-	align-self: center;
-	height: 1.5rem;
-	background-color: var(--color-ink-2);
-	mask: var(--row-icon) center / contain no-repeat;
-	content: "";
-}
-
-.exercise-row.divided::before {
-	position: absolute;
-	inset: 0 0 auto 1rem;
-	height: 1px;
-	background-color: var(--color-line);
-	content: "";
-}
-
-.exercise-row:active {
-	background-color: var(--color-fill);
-}
-
-.exercise-row:focus-visible {
-	outline-offset: -2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.exercise-row:hover {
-		background-color: var(--color-fill);
-	}
 }
 </style>

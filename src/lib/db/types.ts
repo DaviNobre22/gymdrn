@@ -94,5 +94,9 @@ export interface Database {
 	 * that has at least one done set of that exercise, by `order`.
 	 */
 	lastSets(exerciseId: string): Promise<WorkoutSet[]>;
+	/** Live finished workouts, the last finished first. Without their sets. */
+	finishedWorkouts(): Promise<Workout[]>;
+	/** Every live done set of `exerciseId`, oldest first, the workout under way included. */
+	doneSets(exerciseId: string): Promise<WorkoutSet[]>;
 	close(): void;
 }

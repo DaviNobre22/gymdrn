@@ -74,9 +74,15 @@ $effect(() => {
 		{/if}
 	{/snippet}
 
-	{#if metaLine}
-		<p class="-mt-5 text-base text-ink-2">{metaLine}</p>
-	{/if}
+	<div class="-mt-5 flex flex-col items-start gap-4">
+		{#if metaLine}
+			<p class="text-base text-ink-2">{metaLine}</p>
+		{/if}
+		<Button variant="quiet" href={`/exercises/${encodeURIComponent(exercise.id)}/progress`}>
+			<Icon name="progress" class="size-5" />
+			<span>{i18n.messages.history.progressLink}</span>
+		</Button>
+	</div>
 
 	<MuscleMap primary={exercise.primary} secondary={exercise.secondary} />
 

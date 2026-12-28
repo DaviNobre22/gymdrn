@@ -452,6 +452,28 @@ export async function openDatabase(
 			});
 		},
 
+		finishedWorkouts(): Promise<Workout[]> {
+			return withTransaction(['workouts'], 'readonly', undefined, async (tx) => {
+				const range = IDBKeyRange.lowerBound(OPEN, true);
+				const rows = (await tx
+					.objectStore('workouts')
+					.index('byFinished')
+					.getAll(range)) as Workout[];
+				return rows.filter((row) => row.deletedAt === null).reverse();
+			});
+		},
+
+		doneSets(exerciseId: string): Promise<WorkoutSet[]> {
+			return withTransaction(['sets'], 'readonly', undefined, async (tx) => {
+				const range = IDBKeyRange.bound([exerciseId], [exerciseId, []]);
+				const rows = (await tx
+					.objectStore('sets')
+					.index('byExercise')
+					.getAll(range)) as WorkoutSet[];
+				return rows.filter((row) => row.deletedAt === null && row.doneAt !== null);
+			});
+		},
+
 		close(): void {
 			closed = true;
 			connection?.close();

@@ -323,6 +323,26 @@ function fallbackValues(exerciseId: string, index: number): SetNumbers {
 	};
 }
 
+let lastRefresh = 0;
+
+/** Updates "Last" numbers after edits in history without touching typed values or pending writes. */
+async function refreshLastSets(shown: Unstamped<Workout>): Promise<void> {
+	const request = ++lastRefresh;
+	const ids = [...shown.exerciseIds];
+	try {
+		const db = await database();
+		const entries = await Promise.all(ids.map(async (id) => [id, await db.lastSets(id)] as const));
+		if (request !== lastRefresh || workout !== shown || status !== 'open') return;
+		const next = { ...lastSetsByExercise };
+		for (const [id, sets] of entries) {
+			if (workout.exerciseIds.includes(id)) next[id] = sets;
+		}
+		lastSetsByExercise = next;
+	} catch {
+		// Keep the old ones when the phone can't be read.
+	}
+}
+
 export const workoutStore = {
 	get status() {
 		return status;
@@ -370,6 +390,7 @@ export const workoutStore = {
 	load(): Promise<void> {
 		if (status === 'open') {
 			void refreshExercises(false).catch(() => {});
+			if (workout) void refreshLastSets(workout);
 			return Promise.resolve();
 		}
 		if (loadPromise) return loadPromise;
