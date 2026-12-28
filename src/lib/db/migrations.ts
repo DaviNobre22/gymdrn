@@ -1,6 +1,10 @@
 import type { IDBPDatabase, IDBPTransaction } from 'idb';
 
-/** Upgrades the database by one version. Never change one that has shipped; add another. */
+/**
+ * Upgrades the database by one version. Never change one that has shipped; add another.
+ * Only await requests on `tx`: awaiting anything else lets the browser commit the
+ * transaction half done, and the migration never runs again.
+ */
 export type Migration = (
 	db: IDBPDatabase<unknown>,
 	tx: IDBPTransaction<unknown, string[], 'versionchange'>,

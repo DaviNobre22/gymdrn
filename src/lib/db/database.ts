@@ -19,13 +19,13 @@ export function newId(): string {
 	return crypto.randomUUID();
 }
 
-function isInvalidStateError(error: unknown): boolean {
-	return (
-		typeof error === 'object' &&
+function getErrorName(error: unknown): string | undefined {
+	return typeof error === 'object' &&
 		error !== null &&
 		'name' in error &&
-		error.name === 'InvalidStateError'
-	);
+		typeof error.name === 'string'
+		? error.name
+		: undefined;
 }
 
 /** Prevents unhandled rejections on requests aborted when a write fails. */
@@ -94,6 +94,11 @@ export async function openDatabase(
 					}
 				});
 			},
+			blocked(currentVersion, blockedVersion) {
+				console.warn(
+					`Database "${name}" upgrade from v${currentVersion} to v${blockedVersion} is blocked by another open tab.`,
+				);
+			},
 			blocking() {
 				if (openedDb) {
 					if (connection === openedDb) connection = null;
@@ -144,26 +149,69 @@ export async function openDatabase(
 		return opening;
 	}
 
-	async function startTransaction<M extends IDBTransactionMode>(
+	function dropConnection(db: IDBPDatabase<unknown>): void {
+		if (connection !== db) return;
+		connection = null;
+		try {
+			db.close();
+		} catch {
+			// Already closed or closing.
+		}
+	}
+
+	async function openTransaction<M extends IDBTransactionMode>(
 		stores: Table[],
 		mode: M,
 		options?: IDBTransactionOptions,
-	): Promise<IDBPTransaction<unknown, Table[], M>> {
+	): Promise<{ db: IDBPDatabase<unknown>; tx: IDBPTransaction<unknown, Table[], M> }> {
 		const db = await getConnection();
 		try {
-			return db.transaction(stores, mode, options) as IDBPTransaction<unknown, Table[], M>;
+			const tx = db.transaction(stores, mode, options) as IDBPTransaction<unknown, Table[], M>;
+			return { db, tx };
 		} catch (error) {
-			if (closed || !isInvalidStateError(error)) throw error;
-			if (connection === db) {
-				connection = null;
-				try {
-					db.close();
-				} catch {
-					// Already closed or closing.
-				}
+			if (closed || getErrorName(error) !== 'InvalidStateError') {
+				if (getErrorName(error) === 'UnknownError') dropConnection(db);
+				throw error;
 			}
+			dropConnection(db);
 			const fresh = await getConnection();
-			return fresh.transaction(stores, mode, options) as IDBPTransaction<unknown, Table[], M>;
+			try {
+				const tx = fresh.transaction(stores, mode, options) as IDBPTransaction<unknown, Table[], M>;
+				return { db: fresh, tx };
+			} catch (retryError) {
+				if (getErrorName(retryError) === 'UnknownError') dropConnection(fresh);
+				throw retryError;
+			}
+		}
+	}
+
+	async function withTransaction<M extends IDBTransactionMode, T>(
+		stores: Table[],
+		mode: M,
+		options: IDBTransactionOptions | undefined,
+		run: (tx: IDBPTransaction<unknown, Table[], M>, done: Promise<void>) => Promise<T>,
+	): Promise<T> {
+		const { db, tx } = await openTransaction(stores, mode, options);
+		const done = track(tx.done);
+		try {
+			return await run(tx, done);
+		} catch (error) {
+			const txError = tx.error;
+			if (tx.mode === 'readwrite') {
+				try {
+					tx.abort();
+				} catch {
+					// Already aborting or finished.
+				}
+				await done.catch(() => {});
+			}
+			const specificError = txError ?? tx.error;
+			const cause =
+				getErrorName(error) === 'AbortError' && specificError && specificError.name !== 'AbortError'
+					? specificError
+					: error;
+			if (getErrorName(cause) === 'UnknownError') dropConnection(db);
+			throw cause;
 		}
 	}
 
@@ -172,18 +220,18 @@ export async function openDatabase(
 	return {
 		async save(put: Changes, remove: Removals = {}): Promise<void> {
 			if (closed) throw new Error('Database is closed');
-			assertNoConflict(put, remove);
-			const stores = storesForWrite(put, remove);
+			const putCopy = structuredClone(put);
+			const removeCopy = structuredClone(remove);
+			assertNoConflict(putCopy, removeCopy);
+			const stores = storesForWrite(putCopy, removeCopy);
 			if (stores.length === 0) return;
 
-			const tx = await startTransaction(stores, 'readwrite', { durability: 'strict' });
-			const done = track(tx.done);
-			const now = Date.now();
-			const writes: Promise<unknown>[] = [];
+			await withTransaction(stores, 'readwrite', { durability: 'strict' }, async (tx, done) => {
+				const now = Date.now();
+				const writes: Promise<unknown>[] = [];
 
-			try {
 				for (const table of TABLES) {
-					const records = put[table];
+					const records = putCopy[table];
 					if (!records?.length) continue;
 					const store = tx.objectStore(table);
 					const previous = (await Promise.all(
@@ -202,10 +250,10 @@ export async function openDatabase(
 				}
 
 				const removedWorkoutIds: string[] = [];
-				const removedSetIds = new Set(remove.sets);
+				const removedSetIds = new Set(removeCopy.sets);
 
 				for (const table of TABLES) {
-					const ids = remove[table];
+					const ids = removeCopy[table];
 					if (!ids?.length) continue;
 					const uniqueIds = [...new Set(ids)];
 					const store = tx.objectStore(table);
@@ -243,52 +291,47 @@ export async function openDatabase(
 
 				await Promise.all(writes);
 				await done;
-			} catch (error) {
-				try {
-					tx.abort();
-				} catch {
-					// Already aborting or finished.
+			});
+		},
+
+		get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined> {
+			return withTransaction([table], 'readonly', undefined, async (tx) => {
+				const row = (await tx.objectStore(table).get(id)) as Tables[K] | undefined;
+				return row && row.deletedAt === null ? row : undefined;
+			});
+		},
+
+		list<K extends 'routines' | 'customExercises'>(table: K): Promise<Tables[K][]> {
+			return withTransaction([table], 'readonly', undefined, async (tx) => {
+				const indexName = table === 'routines' ? 'byOrder' : 'byName';
+				const rows = (await tx.objectStore(table).index(indexName).getAll()) as Tables[K][];
+				return rows.filter((row) => row.deletedAt === null);
+			});
+		},
+
+		openWorkout(): Promise<Workout | undefined> {
+			return withTransaction(['workouts'], 'readonly', undefined, async (tx) => {
+				const rows = (await tx
+					.objectStore('workouts')
+					.index('byFinished')
+					.getAll(OPEN)) as Workout[];
+				let latest: Workout | undefined;
+				for (const row of rows) {
+					if (row.deletedAt !== null) continue;
+					if (!latest || row.startedAt > latest.startedAt) latest = row;
 				}
-				await done.catch(() => {});
-				throw error;
-			}
+				return latest;
+			});
 		},
 
-		async get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined> {
-			const tx = await startTransaction([table], 'readonly');
-			track(tx.done);
-			const row = (await tx.objectStore(table).get(id)) as Tables[K] | undefined;
-			return row && row.deletedAt === null ? row : undefined;
-		},
-
-		async list<K extends 'routines' | 'customExercises'>(table: K): Promise<Tables[K][]> {
-			const tx = await startTransaction([table], 'readonly');
-			track(tx.done);
-			const indexName = table === 'routines' ? 'byOrder' : 'byName';
-			const rows = (await tx.objectStore(table).index(indexName).getAll()) as Tables[K][];
-			return rows.filter((row) => row.deletedAt === null);
-		},
-
-		async openWorkout(): Promise<Workout | undefined> {
-			const tx = await startTransaction(['workouts'], 'readonly');
-			track(tx.done);
-			const rows = (await tx.objectStore('workouts').index('byFinished').getAll(OPEN)) as Workout[];
-			let latest: Workout | undefined;
-			for (const row of rows) {
-				if (row.deletedAt !== null) continue;
-				if (!latest || row.startedAt > latest.startedAt) latest = row;
-			}
-			return latest;
-		},
-
-		async setsOf(workoutId: string): Promise<WorkoutSet[]> {
-			const tx = await startTransaction(['sets'], 'readonly');
-			track(tx.done);
-			const rows = (await tx
-				.objectStore('sets')
-				.index('byWorkout')
-				.getAll(workoutId)) as WorkoutSet[];
-			return rows.filter((row) => row.deletedAt === null).sort((a, b) => a.order - b.order);
+		setsOf(workoutId: string): Promise<WorkoutSet[]> {
+			return withTransaction(['sets'], 'readonly', undefined, async (tx) => {
+				const rows = (await tx
+					.objectStore('sets')
+					.index('byWorkout')
+					.getAll(workoutId)) as WorkoutSet[];
+				return rows.filter((row) => row.deletedAt === null).sort((a, b) => a.order - b.order);
+			});
 		},
 
 		close(): void {

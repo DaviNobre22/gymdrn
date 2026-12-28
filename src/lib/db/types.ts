@@ -68,7 +68,11 @@ export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
 export type Removals = { [K in Table]?: string[] };
 
 export interface Database {
-	/** Writes everything or nothing. Resolves once it is safely on the phone. */
+	/**
+	 * Writes everything or nothing. Resolves once it is safely on the phone.
+	 * Replaces whole records, which must be plain data (pass Svelte state through
+	 * `$state.snapshot`). Bringing back a removed workout means saving its sets too.
+	 */
 	save(put: Changes, remove?: Removals): Promise<void>;
 	get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined>;
 	/** Every live record, by `order` for routines and by `name` for custom exercises. */
