@@ -14,8 +14,9 @@ let {
 } = $props();
 
 const w = $derived(i18n.messages.workout);
-const doneCount = $derived(workoutStore.doneCount);
-const notDoneCount = $derived(workoutStore.notDoneCount);
+// Counted when it opens: it is still on screen after the workout is gone.
+let doneCount = $state(0);
+let notDoneCount = $state(0);
 
 const uid = $props.id();
 const nameId = `${uid}-name`;
@@ -36,6 +37,8 @@ $effect(() => {
 
 export function open(trigger?: HTMLElement | null): void {
 	isDiscarding = false;
+	doneCount = workoutStore.doneCount;
+	notDoneCount = workoutStore.notDoneCount;
 	name = workoutStore.workout?.name ?? '';
 	finishError = false;
 	discardError = false;

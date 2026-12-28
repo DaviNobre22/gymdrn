@@ -19,7 +19,14 @@ let finishBtnEl = $state<HTMLElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
 let undoBtnEl = $state<HTMLElement | undefined>(undefined);
 let optionsSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
-let optionsFor = $state<{ exerciseId: string; setId?: string } | null>(null);
+// As it was when the sheet opened: it is still on screen after the change it made.
+let optionsFor = $state.raw<{
+	exerciseId: string;
+	setId?: string;
+	title: string;
+	isFirst: boolean;
+	isLast: boolean;
+} | null>(null);
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
 
@@ -27,15 +34,6 @@ function exerciseName(id: string): string {
 	const item = workoutStore.exercisesById[id];
 	return item ? item[i18n.language] : w.unknownExercise;
 }
-
-const optionsTitle = $derived.by(() => {
-	if (!optionsFor) return '';
-	const { exerciseId, setId } = optionsFor;
-	if (!setId) return exerciseName(exerciseId);
-	const index = (workoutStore.setsByExercise[exerciseId] ?? []).findIndex(({ id }) => id === setId);
-	return `${w.set(index + 1)} · ${exerciseName(exerciseId)}`;
-});
-const optionsAt = $derived(optionsFor ? exerciseIds.indexOf(optionsFor.exerciseId) : -1);
 
 const undoText = $derived.by(() => {
 	const item = workoutStore.undoItem;
@@ -66,9 +64,10 @@ beforeNavigate(({ to }) => {
 // The rows were read again from the phone: what is still being typed was for the old ones.
 $effect(() => {
 	if (workoutStore.actionError !== 'changedElsewhere') return;
+	// First, because closing can give the focus back to a field.
+	optionsSheet?.close();
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
-	optionsSheet?.close();
 });
 
 // Nothing that gets the focus may hide behind the undo message.
@@ -80,7 +79,17 @@ $effect(() => {
 });
 
 function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
-	optionsFor = { exerciseId, setId };
+	const at = exerciseIds.indexOf(exerciseId);
+	const sets = workoutStore.setsByExercise[exerciseId] ?? [];
+	const setNumber = sets.findIndex(({ id }) => id === setId) + 1;
+	const name = exerciseName(exerciseId);
+	optionsFor = {
+		exerciseId,
+		setId,
+		title: setId ? `${w.set(setNumber)} · ${name}` : name,
+		isFirst: at === 0,
+		isLast: at === exerciseIds.length - 1,
+	};
 	optionsSheet?.open(opener);
 }
 
@@ -215,12 +224,12 @@ async function focusStart(): Promise<void> {
 			</div>
 		{/if}
 
-		<Sheet bind:this={optionsSheet} title={optionsTitle}>
+		<Sheet bind:this={optionsSheet} title={optionsFor?.title ?? ''}>
 			<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
 				{#if !optionsFor?.setId}
 					<Button
 						variant="plain"
-						disabled={optionsAt <= 0}
+						disabled={optionsFor?.isFirst}
 						onclick={() => handleMove(-1)}
 						class="min-h-14! justify-start! gap-3! rounded-none!"
 					>
@@ -229,7 +238,7 @@ async function focusStart(): Promise<void> {
 					</Button>
 					<Button
 						variant="plain"
-						disabled={optionsAt === exerciseIds.length - 1}
+						disabled={optionsFor?.isLast}
 						onclick={() => handleMove(1)}
 						class="min-h-14! justify-start! gap-3! rounded-none!"
 					>
@@ -247,11 +256,12 @@ async function focusStart(): Promise<void> {
 				</Button>
 			</div>
 		</Sheet>
-
-		<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
 	{:else}
 		<Skeleton><div class="h-14 rounded-control bg-fill"></div></Skeleton>
 	{/if}
+
+	<!-- Outside the open workout, so it can slide out after finishing it. -->
+	<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
 </Screen>
 
 <style>
