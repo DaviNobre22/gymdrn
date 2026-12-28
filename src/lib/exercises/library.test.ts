@@ -32,6 +32,23 @@ test('every exercise has a known type, equipment and muscles', () => {
 	expect(new Set(list.flatMap((e) => e.primary)).size).toBe(MUSCLES.length);
 });
 
+test('no muscle is both main and secondary', () => {
+	const repeated = list.filter(({ primary, secondary }) =>
+		primary.some((muscle) => secondary.includes(muscle)),
+	);
+	expect(repeated.map(({ id }) => id)).toEqual([]);
+});
+
+test('Olympic lifts have the right name in Portuguese', () => {
+	// Snatch is "arranco"; clean and jerk is "arremesso". The source mixes them up.
+	const wrong = list.filter(
+		({ en, pt }) =>
+			(/snatch/i.test(en) && /arremesso/i.test(pt)) ||
+			(/\b(clean|jerk)\b/i.test(en) && /arranco/i.test(pt)),
+	);
+	expect(wrong.map(({ en, pt }) => `${en}: ${pt}`)).toEqual([]);
+});
+
 test('well-known exercises are measured the way people log them', () => {
 	const kinds = {
 		'Barbell_Bench_Press_-_Medium_Grip': 'weight',
@@ -59,7 +76,10 @@ test('instructions belong to exercises, have no empty steps, and fill every gap 
 		for (const [id, steps] of Object.entries(texts)) {
 			expect(byId.has(id), id).toBe(true);
 			expect(steps.length, id).toBeGreaterThan(0);
-			for (const step of steps) expect(step, id).toBe(step.trim());
+			for (const step of steps) {
+				expect(step, id).toBe(step.trim());
+				expect(step, id).not.toMatch(/\p{Cc}/u);
+			}
 			expect(steps, id).not.toContain('');
 		}
 	}

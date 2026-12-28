@@ -42,6 +42,8 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 	await context.setOffline(true);
 
 	const nav = page.getByRole('navigation', { name: 'Main' });
+	// The focus goes back to the page when a navigation ends, which can be after its title shows.
+	const navigated = () => expect(page.locator('body')).toBeFocused();
 	for (const { path, en } of [...TABS].reverse()) {
 		await nav.getByRole('link', { name: en, exact: true }).tap();
 		await title(page, en);
@@ -49,6 +51,7 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 		await expect(page).toHaveTitle(`${en} · gymdrn`);
 		await expect(nav.locator('[aria-current="page"]')).toHaveText(en);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		await navigated();
 	}
 
 	for (const { en } of TABS) {
@@ -62,6 +65,7 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 		expect(outline).not.toBe('none');
 		await page.keyboard.press('Enter');
 		await title(page, en);
+		await navigated();
 	}
 
 	await page.goto('/any/deep/address');

@@ -153,32 +153,192 @@ test('the list, not its controls, gets most of the screen', async ({ page }) => 
 	await expect.poll(wholeRows).toBeGreaterThanOrEqual(7);
 });
 
-test('coming back from an exercise keeps the search, filter and place in the list', async ({
+/** What is on top at the middle of each row, so rows under the controls or the tabs don't count. */
+const topRow = (page: Page) =>
+	page.evaluate(() => {
+		const seen = [...document.querySelectorAll('main li')].filter((element) => {
+			const { left, top, width, height } = element.getBoundingClientRect();
+			const above = document.elementFromPoint(left + width / 2, top + height / 2);
+			return !!above && element.contains(above);
+		});
+		return Math.min(...seen.map((element) => Number(element.getAttribute('aria-posinset'))));
+	});
+
+test('a new search or filter shows its best results, however far down the list was', async ({
 	page,
 }) => {
 	await openLibrary(page);
-	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Barbell' });
-	await search(page).fill('press');
-	await expect(rows(page).first()).toContainText(/press/i);
-	await page.evaluate(() => scrollTo(0, 900));
-	await page.waitForTimeout(200);
-	const scroll = await page.evaluate(() => scrollY);
-	expect(scroll).toBeGreaterThan(300);
-	const name = await page.evaluate(
-		() =>
-			document
-				.elementFromPoint(innerWidth / 2, innerHeight / 2)
-				?.closest('li')
-				?.querySelector('a')
-				?.getAttribute('href') ?? '',
-	);
-	await page.locator(`main li a[href="${name}"]`).tap();
-	await expect(page.getByRole('heading', { name: 'Instructions' })).toBeVisible();
-	await page.goBack();
-	await expect(search(page)).toHaveValue('press');
-	await expect(page.getByRole('combobox', { name: 'Equipment' })).toHaveValue('barbell');
-	await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll);
-	await expect(page.locator(`main li a[href="${name}"]`)).toBeInViewport();
+	const scrollDown = async () => {
+		await page.evaluate(() => scrollTo(0, 6000));
+		await expect.poll(() => topRow(page)).toBeGreaterThan(10);
+	};
+	await scrollDown();
+	await search(page).click();
+	await page.keyboard.type('press');
+	await expect(count(page)).not.toHaveText('897 exercises');
+	await expect.poll(() => topRow(page)).toBe(1);
+	await expect(search(page)).toBeFocused();
+
+	await search(page).fill('');
+	await expect(count(page)).toHaveText('897 exercises');
+	for (const [label, option] of [
+		['Muscle', 'Chest'],
+		['Equipment', 'Barbell'],
+	] as const) {
+		await page.evaluate(() => scrollTo(0, 2000));
+		await expect.poll(() => topRow(page)).toBeGreaterThan(10);
+		await page.getByRole('combobox', { name: label }).selectOption({ label: option });
+		await expect.poll(() => topRow(page)).toBe(1);
+	}
+});
+
+for (const way of ['the phone’s back button', 'the link to all exercises'] as const) {
+	test(`coming back with ${way} keeps the search, filter and place in the list`, async ({
+		page,
+	}) => {
+		await openLibrary(page);
+		await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Barbell' });
+		await search(page).fill('press');
+		await expect(rows(page).first()).toContainText(/press/i);
+		await page.evaluate(() => scrollTo(0, 900));
+		await page.waitForTimeout(200);
+		const scroll = await page.evaluate(() => scrollY);
+		expect(scroll).toBeGreaterThan(300);
+		const name = await page.evaluate(
+			() =>
+				document
+					.elementFromPoint(innerWidth / 2, innerHeight / 2)
+					?.closest('li')
+					?.querySelector('a')
+					?.getAttribute('href') ?? '',
+		);
+		await page.locator(`main li a[href="${name}"]`).tap();
+		await expect(page.getByRole('heading', { name: 'Instructions' })).toBeVisible();
+		if (way === 'the phone’s back button') await page.goBack();
+		else await page.getByRole('link', { name: 'All exercises' }).tap();
+		await expect(search(page)).toHaveValue('press');
+		await expect(page.getByRole('combobox', { name: 'Equipment' })).toHaveValue('barbell');
+		await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll);
+		await expect(page.locator(`main li a[href="${name}"]`)).toBeInViewport();
+	});
+}
+
+test('the link to all exercises keeps the search after an edit, and works from an address', async ({
+	page,
+}) => {
+	await openLibrary(page);
+	await page.goto('/exercises/new?name=Zercher sled');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Zercher sled');
+	await page.goto('/exercises/Plank');
+	await page.getByRole('link', { name: 'All exercises' }).tap();
+	await expect(count(page)).toHaveText('898 exercises');
+	await expect(search(page)).toHaveValue('');
+
+	await search(page).fill('zercher sl');
+	await row(page, 'Zercher sled').getByRole('link').tap();
+	await page.getByRole('link', { name: 'Edit' }).tap();
+	await page.getByRole('textbox', { name: 'Notes' }).fill('Heavy');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Heavy')).toBeVisible();
+	await page.getByRole('link', { name: 'All exercises' }).tap();
+	await expect(search(page)).toHaveValue('zercher sl');
+	await expect(count(page)).toHaveText('1 exercise');
+});
+
+test('what has the keyboard focus is never behind the controls or the tabs', async ({ page }) => {
+	await openLibrary(page);
+	await page.getByRole('combobox', { name: 'Equipment' }).focus();
+	const covered = () =>
+		page.evaluate(() => {
+			const element = document.activeElement;
+			if (!element?.closest('main li')) return 'not on a row';
+			const { left, width, top, bottom } = element.getBoundingClientRect();
+			return [top + 4, bottom - 4]
+				.map((y) => document.elementFromPoint(left + width / 2, y))
+				.every((above) => !!above && element.contains(above))
+				? ''
+				: element.textContent;
+		});
+	for (let step = 0; step < 25; step++) {
+		await page.keyboard.press('Tab');
+		await expect.poll(covered, `Tab ${step + 1}`).toBe('');
+	}
+	for (let step = 0; step < 24; step++) {
+		await page.keyboard.press('Shift+Tab');
+		await expect.poll(covered, `Shift+Tab ${step + 1}`).toBe('');
+	}
+});
+
+test.describe('when something can not be loaded', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('the list says so and can be tried again', async ({ page }) => {
+		await page.addInitScript(() => {
+			const { open } = IDBFactory.prototype;
+			IDBFactory.prototype.open = function (...args) {
+				if (!document.documentElement.dataset.repaired) throw new DOMException('broken');
+				return open.apply(this, args);
+			};
+		});
+		await page.goto('/exercises');
+		await expect(page.getByText('Couldn’t load the exercises.')).toBeVisible();
+		await page.evaluate(() => {
+			document.documentElement.dataset.repaired = 'yes';
+		});
+		await page.getByRole('button', { name: 'Try again' }).tap();
+		await expect(count(page)).toHaveText('897 exercises');
+		await expect(page.getByText('Couldn’t load the exercises.')).toHaveCount(0);
+	});
+
+	test('the instructions say so and can be tried again', async ({ page }) => {
+		await page.route(/instructions/, (route) => route.abort());
+		await page.goto('/exercises/Barbell_Squat');
+		await expect(page.getByText('Couldn’t load the instructions.')).toBeVisible();
+		await page.unroute(/instructions/);
+		await page.getByRole('button', { name: 'Try again' }).tap();
+		await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
+		await expect(page.getByText('Couldn’t load the instructions.')).toHaveCount(0);
+	});
+});
+
+test.describe('on a small phone in Portuguese', () => {
+	test.use({ locale: 'pt-BR', viewport: { width: 360, height: 740 } });
+
+	for (const name of ['Desenvolvimento Arnold', 'Desenvolvimento'.repeat(4)]) {
+		test(`the name “${name}” fits beside the edit button`, async ({ page }) => {
+			const overflow = () =>
+				page.evaluate(
+					() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+				);
+			await page.goto(`/exercises/new?name=${name}`);
+			await page.getByRole('button', { name: 'Salvar' }).tap();
+			const heading = page.getByRole('heading', { level: 1 });
+			await expect(heading).toHaveText(name);
+			const text = await heading.evaluate((element) => {
+				// The letters, which can stick out of the heading's own box.
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				const { left, right, top, bottom } = range.getBoundingClientRect();
+				return { left, right, top, bottom };
+			});
+			const edit = page.getByRole('link', { name: 'Editar' });
+			const button = await edit.boundingBox();
+			if (!button) throw new Error('no edit button');
+			const apart =
+				text.right <= button.x || text.bottom <= button.y || text.top >= button.y + button.height;
+			expect(apart, `${JSON.stringify(text)} ${JSON.stringify(button)}`).toBe(true);
+			expect(text.right).toBeLessThanOrEqual(360);
+			expect(await overflow()).toBe(0);
+			await edit.tap();
+			await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue(name);
+			expect(await overflow()).toBe(0);
+			await page.goto('/exercises');
+			await page.getByRole('searchbox').fill(name);
+			await expect(count(page)).toHaveText('1 exercício');
+			expect(await overflow()).toBe(0);
+		});
+	}
 });
 
 test('the list loads apart from the instructions, and both work offline', async ({ page }) => {
