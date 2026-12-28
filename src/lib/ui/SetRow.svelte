@@ -5,6 +5,7 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import Icon from '#lib/ui/Icon.svelte';
 import { type SetField, type SetState, workoutStore } from '#lib/workout/store.svelte.ts';
 import { formatTime, formatWeight, splitTime } from '#lib/workout/values.ts';
+import { beforeNavigate } from '$app/navigation';
 
 let {
 	entry,
@@ -24,33 +25,27 @@ const w = $derived(i18n.messages.workout);
 const setNumber = $derived(index + 1);
 const isDone = $derived(entry.confirmedDoneAt !== null);
 
+// What marking the set done would take. An empty field of a done set stands for nothing.
+const offered = $derived(entry.keepsNumbers ? undefined : fallback);
 const weightPlaceholder = $derived(
-	fallback?.weight !== null && fallback?.weight !== undefined
-		? formatWeight(fallback.weight, i18n.language)
+	offered?.weight !== null && offered?.weight !== undefined
+		? formatWeight(offered.weight, i18n.language)
 		: '—',
 );
 const repsPlaceholder = $derived(
-	fallback?.reps !== null && fallback?.reps !== undefined ? String(fallback.reps) : '—',
+	offered?.reps !== null && offered?.reps !== undefined ? String(offered.reps) : '—',
 );
 const timePlaceholder = $derived(
-	fallback?.seconds !== null && fallback?.seconds !== undefined
-		? splitTime(fallback.seconds)
-		: null,
+	offered?.seconds !== null && offered?.seconds !== undefined ? splitTime(offered.seconds) : null,
 );
 
-// An empty half of a done set stands for the saved one, which is what the phone has. On
-// the others, once one half is typed the other counts as zero, so that is what it shows.
-const savedTime = $derived(
-	entry.keepsNumbers && entry.seconds !== null ? splitTime(entry.seconds) : null,
-);
+// Once one half is typed the other counts as zero, so that is what it shows.
 const minutesPlaceholder = $derived.by(() => {
-	if (savedTime) return savedTime.minutes || '0';
-	if (entry.secondsText.trim()) return '0';
+	if (!entry.keepsNumbers && entry.secondsText.trim()) return '0';
 	return timePlaceholder ? timePlaceholder.minutes || '0' : '—';
 });
 const secondsPlaceholder = $derived.by(() => {
-	if (savedTime) return savedTime.seconds;
-	if (entry.minutesText.trim()) return '00';
+	if (!entry.keepsNumbers && entry.minutesText.trim()) return '00';
 	return timePlaceholder ? timePlaceholder.seconds : '—';
 });
 
@@ -101,11 +96,16 @@ function handleToggleDone(): void {
 function handleBlur(event: FocusEvent): void {
 	// Still the active element: it is the window that was left, not the field.
 	if (document.activeElement === event.currentTarget) return;
-	workoutStore.restoreInvalidDraft(entry);
+	// Minutes and seconds are one number, so going between them is not leaving.
+	const next = event.relatedTarget;
+	if (next && (next === minEl || next === secEl)) return;
+	workoutStore.leaveNumbers(entry);
 }
 
 // A field can go without a blur, as when another screen is opened while it has the focus.
-onMount(() => workoutStore.restoreInvalidDraft(entry));
+beforeNavigate(() => workoutStore.leaveNumbers(entry));
+// And a row that comes back, as after Undo, has no field to leave.
+onMount(() => workoutStore.leaveNumbers(entry));
 
 function positionMenu(): void {
 	if (!triggerEl || !menuEl) return;
@@ -202,7 +202,6 @@ export function focusOptions(): void {
 					value={entry.weightText}
 					placeholder={weightPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'weight', event.currentTarget.value)}
-					onfocus={() => workoutStore.holdNumbers(entry, 'weight')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -217,7 +216,6 @@ export function focusOptions(): void {
 					value={entry.repsText}
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
-					onfocus={() => workoutStore.holdNumbers(entry, 'reps')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -233,7 +231,6 @@ export function focusOptions(): void {
 					value={entry.repsText}
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
-					onfocus={() => workoutStore.holdNumbers(entry, 'reps')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -249,7 +246,6 @@ export function focusOptions(): void {
 					value={entry.minutesText}
 					placeholder={minutesPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'minutes', event.currentTarget.value)}
-					onfocus={() => workoutStore.holdNumbers(entry, 'minutes')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>
@@ -264,7 +260,6 @@ export function focusOptions(): void {
 					value={entry.secondsText}
 					placeholder={secondsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'seconds', event.currentTarget.value)}
-					onfocus={() => workoutStore.holdNumbers(entry, 'seconds')}
 					onblur={handleBlur}
 					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
 				>

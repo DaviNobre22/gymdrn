@@ -124,8 +124,9 @@ function pending(): Batch | null {
 		remove: { sets: sent.flatMap(({ entry, row }) => (row ? [] : entry.id)) },
 		saved() {
 			for (const { entry, rev, row } of sent) {
-				entry.saved(rev, row?.doneAt ?? null);
+				const late = entry.saved(rev, row?.doneAt ?? null);
 				if (entry.rev === rev) dirty.delete(entry);
+				if (late) mark(entry, true);
 			}
 			savedWorkoutRev = rev;
 			if (dirty.size === 0 && workoutRev === rev) reported = false;
@@ -142,8 +143,13 @@ function finished(name: string): Batch | null {
 	for (const exerciseId of workout.exerciseIds) {
 		let order = 0;
 		for (const entry of setsByExercise[exerciseId] ?? []) {
-			if (entry.confirmedDoneAt === null) gone.push(entry.id);
-			else kept.push($state.snapshot(entry.toPlain(order++, entry.confirmedDoneAt)));
+			if (entry.confirmedDoneAt === null) {
+				gone.push(entry.id);
+				continue;
+			}
+			// A correction not left yet goes in with the workout.
+			if (entry.leave()) mark(entry, true);
+			kept.push($state.snapshot(entry.toPlain(order++, entry.confirmedDoneAt)));
 		}
 		if (order > 0) exerciseIds.push(exerciseId);
 	}
@@ -500,18 +506,18 @@ export const workoutStore = {
 		void write();
 	},
 
-	holdNumbers(entry: SetState, field: SetField): void {
-		entry.hold(field);
-	},
-
-	restoreInvalidDraft(entry: SetState): void {
-		entry.release();
+	/** The set's fields were left, or may have gone without a blur. */
+	leaveNumbers(entry: SetState): void {
+		// Not for a set removed or read again since.
+		if (!setsByExercise[entry.exerciseId]?.includes(entry) || !entry.leave()) return;
+		mark(entry, true);
+		void write();
 	},
 
 	toggleDone(entry: SetState, index: number): { focusField?: SetField } {
 		if (entry.removed) return {};
-		// A field still focused may be empty: the set is marked with what it has.
-		entry.restoreDraft();
+		// A field may still be focused, with a correction not left yet.
+		entry.leave();
 		if (entry.confirmedDoneAt === null) {
 			const focusField = entry.fill(fallbackValues(entry.exerciseId, index));
 			if (focusField) {
@@ -523,7 +529,6 @@ export const workoutStore = {
 			entry.desiredDoneAt = null;
 		}
 		entry.error = null;
-		entry.holdAgain();
 		mark(entry, true);
 		void write();
 		return {};
