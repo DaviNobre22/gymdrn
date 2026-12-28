@@ -1,0 +1,236 @@
+{
+	"Aqua_Jogging": {
+		"name": "Corrida na Água",
+		"instructions": [
+			"Usando um cinto de flutuação se necessário, posicione-se na vertical em água funda, sem que os pés toquem o fundo. Eleve os joelhos e movimente os braços como se estivesse correndo, sem contato com o solo.",
+			"Mantenha a postura ereta e uma cadência constante, usando a resistência da água no lugar do impacto. Isso torna a corrida na água uma opção popular de baixo impacto para reabilitação de lesões e treino cruzado.",
+			"Uma pessoa de 68 kg queima cerca de 300 calorias correndo na água em esforço moderado por 30 minutos, com muito menos estresse nas articulações do que correndo em terra."
+		]
+	},
+	"Assault_Runner": {
+		"name": "Esteira Curva (Assault Runner)",
+		"instructions": [
+			"Suba na lona curva e não motorizada da esteira e comece com passos curtos e leves, pois a lona só se move quando impulsionada pela sua própria pisada.",
+			"Empurre os pés para trás sob os quadris para acelerar a lona até a velocidade desejada, mantendo o tronco ereto e evitando passadas muito longas.",
+			"Como a lona não tem motor, a esteira curva exige mais esforço muscular do que uma esteira comum no mesmo ritmo percebido, sendo muito eficaz para treinos intervalados."
+		]
+	},
+	"Burpees": {
+		"name": "Burpees",
+		"instructions": [
+			"Comece em pé, agache e apoie as mãos no chão à sua frente. Jogue os pés para trás em posição de prancha e faça uma flexão de braços.",
+			"Salte trazendo os pés de volta para perto das mãos e, em seguida, dê um salto explosivo para cima com os braços estendidos acima da cabeça, aterrissando suavemente para reiniciar a próxima repetição.",
+			"Os burpees combinam agachamento, prancha, flexão e salto em um único movimento contínuo para o corpo todo. Uma pessoa de 68 kg queima cerca de 400 calorias fazendo burpees por 30 minutos."
+		]
+	},
+	"Butt_Kicks": {
+		"name": "Chute no Glúteo (Butt Kicks)",
+		"instructions": [
+			"Fique em pé com os pés na largura dos quadris. Corra no lugar chutando os calcanhares para trás até tocar ou chegar perto dos glúteos a cada passada.",
+			"Mantenha os joelhos apontados para o chão em vez de elevá-los para frente e movimente os braços naturalmente enquanto mantém uma cadência rápida.",
+			"O chute no glúteo é um exercício comum de aquecimento e cardio que enfatiza a flexão dos posteriores de coxa. Uma pessoa de 68 kg queima cerca de 300 calorias fazendo este exercício por 30 minutos."
+		]
+	},
+	"Chain_Press": {
+		"name": "Supino com Correntes no Cabo"
+	},
+	"Fan_Bike": {
+		"name": "Bicicleta de Ar (Fan Bike)",
+		"instructions": [
+			"Sente-se na bicicleta de ar e ajuste o banco para que os joelhos fiquem levemente flexionados no ponto de extensão máxima do pedal. Segure as manoplas móveis com firmeza.",
+			"Empurre e puxe as manoplas com os braços enquanto pedala com as pernas ao mesmo tempo, girando a hélice para gerar resistência do ar. Quanto mais forte e rápido você trabalhar, maior será a resistência.",
+			"Como a resistência aumenta com o esforço, a bicicleta de ar é popular para treinos intervalados de alta intensidade. Uma pessoa de 68 kg pode queimar mais de 400 calorias em 30 minutos de esforço contínuo, e mais em intervalos."
+		]
+	},
+	"High_Knees": {
+		"name": "Corrida com Joelhos Altos",
+		"instructions": [
+			"Fique em pé com os pés na largura dos quadris. Corra no lugar, elevando um joelho em direção ao peito o mais alto possível enquanto movimenta o braço oposto.",
+			"Alterne as pernas rapidamente, aterrissando na ponta dos pés a cada vez e mantendo o tronco ereto e o abdômen contraído durante todo o movimento.",
+			"A corrida com joelhos altos eleva rapidamente a frequência cardíaca e reforça a mecânica de corrida. Uma pessoa de 68 kg queima cerca de 350 calorias fazendo este exercício por 30 minutos."
+		]
+	},
+	"Hiking": {
+		"name": "Trilha",
+		"instructions": [
+			"Usando calçado adequado, caminhe em terrenos naturais como trilhas, morros ou solo irregular, utilizando bastões de caminhada se desejar para maior estabilidade e trabalho dos membros superiores.",
+			"Dê passos mais curtos e controlados nas subidas e descidas, flexionando os joelhos para absorver o impacto na descida. Controle o ritmo de acordo com a distância total e o desnível planejado.",
+			"A trilha combina exercício cardiovascular com equilíbrio e trabalho de estabilização em pisos irregulares. Uma pessoa de 68 kg pode queimar mais de 300 calorias em 30 minutos de trilha, e ainda mais carregando mochila."
+		]
+	},
+	"Hill_Sprints": {
+		"name": "Tiros na Subida",
+		"instructions": [
+			"Encontre uma subida com inclinação moderada, de cerca de 50 a 100 metros. Comece na base e corra em velocidade máxima para cima, elevando bem os joelhos e bombeando os braços.",
+			"Incline levemente o tronco na direção da subida e encurte a passada em comparação à corrida no plano. Caminhe de volta até a base para se recuperar totalmente antes de repetir.",
+			"A inclinação reduz o impacto nas articulações enquanto aumenta a demanda nos glúteos e posteriores de coxa. Tiros na subida são uma forma eficiente de desenvolver potência e condicionamento cardiovascular."
+		]
+	},
+	"Jogging_Treadmill": {
+		"name": "Trote na Esteira"
+	},
+	"Jumping_Jacks": {
+		"name": "Polichinelo",
+		"instructions": [
+			"Fique em pé com os pés juntos e os braços ao lado do corpo. Salte afastando os pés para os lados enquanto eleva simultaneamente os braços acima da cabeça.",
+			"Salte novamente trazendo os pés de volta juntos e os braços para o lado do corpo, aterrissando suavemente na ponta dos pés. Repita em um ritmo constante e cadenciado.",
+			"O polichinelo é uma forma simples e sem equipamentos de elevar a frequência cardíaca. Uma pessoa de 68 kg queima cerca de 300 calorias fazendo polichinelos continuamente por 30 minutos."
+		]
+	},
+	"Kettlebell_Halo": {
+		"name": "Halo com Kettlebell",
+		"instructions": [
+			"Fique em pé e ereto com os pés na largura dos quadris. Segure o kettlebell de cabeça para baixo pelas laterais da alça, com o peso acima das mãos e próximo ao peito. Contraia o abdômen e os glúteos para manter as costelas baixas. Esta é a posição inicial.",
+			"Mantendo os cotovelos próximos à cabeça, leve o kettlebell para cima passando ao lado de uma orelha e contornando por trás da cabeça.",
+			"Continue o círculo passando pela outra orelha e volte à posição inicial à frente do peito, mantendo o peso próximo ao corpo durante todo o percurso.",
+			"Complete o número indicado de círculos em uma direção e depois repita a mesma quantidade na direção oposta.",
+			"Mova-se devagar e mantenha a cabeça, os quadris e a lombar imóveis. Se a lombar arquear ou o peso se afastar muito da cabeça, use uma carga mais leve."
+		]
+	},
+	"Kettlebell_Halo_With_Overhead_Extension": {
+		"name": "Halo com Kettlebell e Extensão Acima da Cabeça",
+		"instructions": [
+			"Fique em pé e ereto com os pés na largura dos quadris. Segure o kettlebell de cabeça para baixo pelas laterais da alça, com o peso acima das mãos e próximo ao peito. Contraia o abdômen e os glúteos para manter as costelas baixas. Esta é a posição inicial.",
+			"Mantendo os cotovelos próximos à cabeça, leve o kettlebell para cima passando ao lado de uma orelha até ficar atrás da cabeça. Faça uma pausa aqui.",
+			"A partir dessa posição, estenda os cotovelos para empurrar o kettlebell acima da cabeça até esticar os braços, mantendo os braços próximos às orelhas.",
+			"Flexione os cotovelos para descer o kettlebell de volta à posição de pausa atrás da cabeça, com controle.",
+			"Continue o círculo passando pela outra orelha e retorne à posição inicial à frente do peito para completar uma repetição.",
+			"Alterne a direção do círculo a cada repetição. Mantenha a cabeça, os quadris e a lombar imóveis durante todo o movimento; se a lombar arquear ou você não conseguir estender acima da cabeça sem inclinar para trás, use uma carga mais leve ou faça o halo e a extensão como exercícios separados."
+		]
+	},
+	"Kettlebell_Overhead_Triceps_Extension": {
+		"name": "Tríceps Francês com Kettlebell",
+		"instructions": [
+			"Fique em pé com os pés na largura dos quadris, segurando o kettlebell pelas laterais da alça com as duas mãos. Empurre-o acima da cabeça até estender os braços, com o peso pendendo atrás das mãos.",
+			"Contraia o abdômen e mantenha os braços na vertical e próximos à cabeça. Esta é a posição inicial.",
+			"Flexione os cotovelos para descer o kettlebell atrás da cabeça até onde a mobilidade dos ombros permitir, sem deixar os cotovelos abrirem para os lados.",
+			"Estenda os cotovelos para levar o kettlebell de volta à posição inicial, mantendo a parte superior dos braços imóvel durante todo o movimento.",
+			"Mantenha as costelas baixas e evite arquear a lombar ao estender."
+		]
+	},
+	"Kickboard_Swimming": {
+		"name": "Natação com Prancha",
+		"instructions": [
+			"Segure uma prancha à sua frente com as duas mãos e estenda os braços enquanto flutua de barriga para baixo na água. Mantenha o corpo reto e na horizontal.",
+			"Bata as pernas continuamente a partir dos quadris, com os joelhos relativamente estendidos e os tornozelos soltos, deslocando-se usando apenas a força das pernas. Mantenha o rosto na água e levante a cabeça apenas para respirar.",
+			"Séries com prancha isolam as pernas e são muito usadas para condicionamento cardiovascular e trabalho de técnica. Uma pessoa de 68 kg queima cerca de 250 calorias em 30 minutos de pernada com prancha."
+		]
+	},
+	"One-Arm_Kettlebell_Swings": {
+		"instructions": [
+			"Fique em pé com os pés cerca da largura dos ombros e posicione o kettlebell no chão ligeiramente à sua frente. Flexione os quadris, mantenha as costas neutras e segure a alça com uma mão.",
+			"Leve o kettlebell para trás entre as pernas e, em seguida, empurre o chão com os pés e estenda os quadris para lançá-lo para frente. Mantenha o braço estendido e deixe o peso subir até a altura do peito sem levantá-lo com o ombro.",
+			"Conforme o peso cair, flexione os quadris e guie-o de volta entre as pernas. Repita com controle e troque de mão após a série."
+		]
+	},
+	"Power_Clean_from_Blocks": {
+		"name": "Power Clean a Partir de Blocos"
+	},
+	"Push_Press": {
+		"instructions": [
+			"Comece com a barra apoiada na parte da frente dos ombros e os pés cerca da largura dos quadris.",
+			"Mantenha o tronco ereto enquanto flexiona brevemente os joelhos em um pequeno impulso.",
+			"Empurre para cima com as pernas e, aproveitando o embalo da barra, estenda os braços acima da cabeça sem flexionar os joelhos uma segunda vez.",
+			"Estabilize a barra acima da cabeça antes de descê-la com controle de volta aos ombros para a próxima repetição."
+		]
+	},
+	"Rowing_On_Water": {
+		"name": "Remo na Água",
+		"instructions": [
+			"Sentado em um barco de remo, caiaque ou canoa, segure o remo com as duas mãos. Alcance à frente com os braços estendidos e os joelhos flexionados e depois empurre com as pernas enquanto puxa o remo pela água.",
+			"Finalize a remada inclinando o tronco levemente para trás e trazendo as mãos em direção ao corpo; depois inverta o movimento suavemente para preparar a próxima remada.",
+			"O remo na água desenvolve força nas costas, ombros e core, além de resistência cardiovascular. Uma pessoa de 68 kg pode queimar mais de 400 calorias remando vigorosamente por 30 minutos."
+		]
+	},
+	"Rucking": {
+		"name": "Caminhada com Peso (Rucking)",
+		"instructions": [
+			"Carregue uma mochila ou colete com peso com uma carga administrável, normalmente de 10% a 30% do peso corporal, e ajuste-a bem junto às costas para reduzir o balanço.",
+			"Caminhe em ritmo acelerado com boa postura, mantendo a carga centralizada e o abdômen contraído. Use bastões ou ajuste a passada em terrenos irregulares ou inclinados.",
+			"A caminhada com peso adiciona resistência à caminhada comum, fortalecendo pernas e costas além de melhorar o condicionamento cardiovascular. Uma pessoa de 68 kg carregando 14 kg pode queimar mais de 400 calorias em 30 minutos."
+		]
+	},
+	"Running_Outdoor": {
+		"name": "Corrida ao Ar Livre",
+		"instructions": [
+			"Escolha uma rua, trilha ou pista plana e comece em um ritmo leve e sustentável. Mantenha a postura ereta, relaxe os ombros e deixe os braços balançarem naturalmente ao lado do corpo.",
+			"Aterrisse com o meio do pé sob os quadris em vez de projetar a passada à frente e mantenha a respiração em ritmo constante. Ajuste a velocidade ao terreno e ao clima, aumentando distância ou ritmo gradualmente.",
+			"A corrida ao ar livre apresenta terreno mais variado e resistência do vento em comparação à esteira. Uma pessoa de 68 kg queima mais de 450 calorias correndo ao ar livre em ritmo moderado por 30 minutos."
+		]
+	},
+	"Shadow_Boxing": {
+		"name": "Sombra de Boxe",
+		"instructions": [
+			"Adote a base de boxe com as mãos protegendo o rosto e os joelhos levemente flexionados. Desfira combinações de golpes no ar, como jabs, diretos, cruzados e ganchos.",
+			"Inclua movimentação de cabeça e jogo de pernas entre as combinações, girando e se deslocando como se estivesse esquivando e encurtando a distância contra um oponente imaginário.",
+			"A sombra de boxe desenvolve técnica de golpes, coordenação e resistência cardiovascular sem necessidade de equipamentos. Uma pessoa de 68 kg queima cerca de 300 calorias em 30 minutos."
+		]
+	},
+	"Shuttle_Runs": {
+		"name": "Tiros de Vai e Vem",
+		"instructions": [
+			"Posicione dois marcadores a uma distância fixa, normalmente de 10 a 20 metros. Partindo de um marcador, corra em velocidade máxima até o outro, toque o chão ou a linha e volte imediatamente.",
+			"Continue pelo número indicado de idas e vindas ou pelo tempo determinado, desacelerando com controle em cada curva para reduzir o estresse nas articulações.",
+			"Os tiros de vai e vem combinam velocidade com mudanças de direção comuns em muitos esportes. Uma pessoa de 68 kg queima cerca de 400 calorias em 30 minutos deste exercício."
+		]
+	},
+	"Side_Bridge": {
+		"instructions": [
+			"Deite-se de lado com as pernas estendidas e os pés empilhados ou um à frente do outro para equilíbrio.",
+			"Apoie o antebraço de baixo no chão com o cotovelo alinhado abaixo do ombro.",
+			"Eleve os quadris até o corpo formar uma linha reta e sustente a posição sem deixar o quadril cair ou o tronco girar.",
+			"Desça os quadris com controle e repita do outro lado."
+		]
+	},
+	"Split_Squat_with_Dumbbells": {
+		"name": "Agachamento Búlgaro com Halteres"
+	},
+	"Sprints": {
+		"name": "Tiros de Velocidade",
+		"instructions": [
+			"Em uma pista ou reta plana, parta em posição escalonada e acelere o mais rápido possível pela distância escolhida, geralmente de 40 a 400 metros.",
+			"Eleve bem os joelhos, movimente os braços com vigor e mantenha o tronco inclinado à frente durante a aceleração antes de assumir a postura ereta na velocidade máxima.",
+			"Caminhe ou trote de volta ao início para se recuperar completamente entre as repetições. Tiros de velocidade desenvolvem potência explosiva e são uma das formas mais eficientes de condicionamento cardiovascular."
+		]
+	},
+	"Swimming_Backstroke": {
+		"name": "Natação Costas",
+		"instructions": [
+			"Flutue de costas com o corpo horizontal e as orelhas na água. Alterne os braços em um movimento contínuo de moinho, com um braço puxando embaixo da água enquanto o outro retorna por cima.",
+			"Bata as pernas continuamente a partir dos quadris, com os joelhos relativamente estendidos, para manter equilíbrio e propulsão. Mantenha os quadris próximos à superfície e a cabeça parada, usando a visão periférica para manter a direção.",
+			"O nado costas trabalha costas e ombros mantendo as vias aéreas livres para respirar. Uma pessoa de 68 kg queima cerca de 350 calorias nadando costas em ritmo moderado por 30 minutos."
+		]
+	},
+	"Swimming_Breaststroke": {
+		"name": "Natação Peito",
+		"instructions": [
+			"Comece de barriga para baixo na água com os braços estendidos à frente. Abra e puxe os dois braços para trás em movimento circular enquanto traz os joelhos em direção ao peito.",
+			"Empurre as pernas para fora e junte-as em um movimento chicoteado enquanto os braços deslizam à frente novamente; respire quando a cabeça subir acima da água durante a puxada dos braços. Deslize brevemente antes de repetir o ciclo.",
+			"O nado peito é mais lento e menos exaustivo que o livre. Uma pessoa de 68 kg queima cerca de 350 calorias nadando peito em ritmo moderado por 30 minutos."
+		]
+	},
+	"Swimming_Butterfly": {
+		"name": "Natação Borboleta",
+		"instructions": [
+			"Comece de barriga para baixo com os dois braços estendidos à frente. Abra e puxe ambos os braços juntos em movimento simultâneo enquanto os quadris sobem e descem em uma ondulação semelhante à de um golfinho.",
+			"Bata as duas pernas juntas em um movimento único e chicoteado, sincronizando duas pernadas por ciclo de braçada. Levante a cabeça e o peito para respirar enquanto os braços retornam à frente por cima da água.",
+			"O borboleta é o estilo mais exigente da natação e requer bastante força no tronco e nos membros superiores. Uma pessoa de 68 kg queima mais de 450 calorias nadando borboleta por 30 minutos."
+		]
+	},
+	"Swimming_Freestyle": {
+		"name": "Natação Livre",
+		"instructions": [
+			"Impulsione-se na parede ou margem em posição horizontal, de barriga para baixo na água. Estenda um braço à frente enquanto o outro puxa para trás em movimento contínuo, girando o tronco a cada braçada.",
+			"Bata as pernas continuamente a partir dos quadris, com os joelhos relativamente estendidos, e vire a cabeça para o lado para respirar a cada duas ou três braçadas. Mantenha o corpo longo e alinhado para reduzir o arrasto.",
+			"O nado livre é o estilo mais rápido e eficiente da natação. Uma pessoa de 68 kg queima cerca de 400 calorias nadando em ritmo moderado por 30 minutos."
+		]
+	},
+	"Walking_Outdoor": {
+		"name": "Caminhada ao Ar Livre",
+		"instructions": [
+			"Escolha um percurso em calçada, parque ou trilha. Caminhe em ritmo acelerado com a postura ereta, balançando os braços naturalmente e dando passadas confortáveis e regulares.",
+			"Mantenha um ritmo rápido o suficiente para elevar a frequência cardíaca, mas que ainda permita manter uma conversa. Varie o terreno ou adicione subidas para aumentar a intensidade.",
+			"Uma pessoa de 68 kg queima cerca de 150 calorias caminhando rapidamente ao ar livre por 30 minutos, com o terreno variável oferecendo mais desafio do que a esteira."
+		]
+	}
+}
