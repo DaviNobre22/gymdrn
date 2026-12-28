@@ -241,7 +241,10 @@ $effect(() => {
 			<div class="flex flex-col items-start gap-4 py-4">
 				<p class="text-base text-muted">{ex.none}</p>
 				{#if trimmedQuery}
-					<Button href={`/exercises/new?name=${encodeURIComponent(trimmedQuery)}`}>
+					<Button
+						href={`/exercises/new?name=${encodeURIComponent(trimmedQuery)}`}
+						class="max-w-full py-2 text-center wrap-anywhere"
+					>
 						{ex.createNamed(trimmedQuery)}
 					</Button>
 				{/if}

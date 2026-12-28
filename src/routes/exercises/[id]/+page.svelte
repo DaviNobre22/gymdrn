@@ -104,7 +104,9 @@ $effect(() => {
 	{#if exercise.custom && data.notes.trim()}
 		<section class="flex flex-col gap-2">
 			<h2 class="text-xl font-bold tracking-tight text-text">{ex.form.notes}</h2>
-			<p class="whitespace-pre-line text-base leading-relaxed text-text">{data.notes}</p>
+			<p class="wrap-anywhere whitespace-pre-line text-base leading-relaxed text-text">
+				{data.notes}
+			</p>
 		</section>
 	{/if}
 
