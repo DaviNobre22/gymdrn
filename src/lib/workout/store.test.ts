@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '#lib/db/database.ts';
 import { type Database, OPEN, type Workout } from '#lib/db/types.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
+import { parseReps, parseTime, parseWeight } from './values.ts';
 
 const phone = vi.hoisted(() => ({ database: undefined as unknown }));
 vi.mock('#lib/db/index.ts', () => ({ database: async () => phone.database }));
@@ -21,6 +22,8 @@ beforeEach(async () => {
 	real = await openDatabase(`store-${++count}`);
 	failing = () => false;
 	held = undefined;
+	// A test that failed may have left a write held for ever.
+	saving = 0;
 	phone.database = {
 		...real,
 		save: async (...args: Parameters<Database['save']>) => {
@@ -113,6 +116,7 @@ function shown() {
 			order: set.order,
 			weight: set.weight,
 			reps: set.reps,
+			seconds: set.seconds,
 			doneAt: set.confirmedDoneAt,
 		})),
 	);
@@ -124,12 +128,13 @@ async function kept() {
 	return {
 		ids: workout?.exerciseIds,
 		sets: sets
-			.map(({ id, exerciseId, order, weight, reps, doneAt }) => ({
+			.map(({ id, exerciseId, order, weight, reps, seconds, doneAt }) => ({
 				id,
 				exerciseId,
 				order,
 				weight,
 				reps,
+				seconds,
 				doneAt,
 			}))
 			.sort((a, b) => a.id.localeCompare(b.id)),
@@ -379,6 +384,70 @@ test('a set marked done with nothing typed takes the numbers it was offering', a
 	expect(entry('squat', 1).confirmedDoneAt !== null).toBe(offered !== null);
 });
 
+type Entry = ReturnType<typeof entry>;
+
+const numbers = ({ weight, reps, seconds }: Entry) => ({ weight, reps, seconds });
+
+/** What a done set must have after its numbers were left: what can be read, else what it had. */
+function afterLeaving(set: Entry) {
+	const had = numbers(set);
+	if (set.kind === 'time') {
+		const full = set.minutesText.trim() !== '' && set.secondsText.trim() !== '';
+		return {
+			...had,
+			seconds: (full && parseTime(set.minutesText, set.secondsText)) || had.seconds,
+		};
+	}
+	const weight = set.kind === 'weight' ? (parseWeight(set.weightText) ?? had.weight) : had.weight;
+	return { ...had, weight, reps: parseReps(set.repsText) ?? had.reps };
+}
+
+/** What its fields say, as numbers. */
+function written(set: Entry) {
+	return {
+		weight: set.kind === 'weight' ? parseWeight(set.weightText) : null,
+		reps: set.kind === 'time' ? null : parseReps(set.repsText),
+		seconds: set.kind === 'time' ? parseTime(set.minutesText, set.secondsText) : null,
+	};
+}
+
+test('a done set changes only when its numbers are left', async () => {
+	await store.addExercise(exercise('squat'));
+	fill('squat');
+	store.toggleDone(entry('squat'), 0);
+	await settled();
+	const before = await kept();
+	store.updateField(entry('squat'), 'weight', '8');
+	store.updateField(entry('squat'), 'reps', '');
+	await settled();
+	expect(await kept()).toEqual(before);
+	store.updateField(entry('squat'), 'weight', '85');
+	store.leaveNumbers(entry('squat'));
+	await settled();
+	expect((await saved()).sets).toMatchObject([{ weight: 85, reps: 8 }]);
+	expect(entry('squat')).toMatchObject({ weightText: '85', repsText: '8' });
+});
+
+test('a correction not left yet is taken when the workout is finished or the mark removed', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	for (const index of [0, 1]) {
+		fill('squat', index);
+		store.toggleDone(entry('squat', index), index);
+	}
+	await settled();
+	store.updateField(entry('squat', 0), 'weight', '85');
+	store.toggleDone(entry('squat', 0), 0);
+	await settled();
+	expect((await saved()).sets[0]).toMatchObject({ weight: 85, doneAt: null });
+	store.toggleDone(entry('squat', 0), 0);
+	await settled();
+	store.updateField(entry('squat', 0), 'weight', '');
+	store.updateField(entry('squat', 1), 'weight', '90');
+	expect(await store.finish('')).toBe(true);
+	expect((await saved()).sets.map(({ weight }) => weight)).toEqual([85, 90]);
+});
+
 // Any order of actions, some while a write is held or failing. The seed is in the test's name.
 test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 	'whatever happens, the phone ends with what the screen shows (%i)',
@@ -388,7 +457,18 @@ test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 			state = (state * 48271) % 2147483647;
 			return state % below;
 		};
-		const ids = ['squat', 'bench', 'row', 'curl'];
+		const kinds = { squat: 'weight', bench: 'time', row: 'reps', curl: 'weight' } as const;
+		const ids = Object.keys(kinds) as (keyof typeof kinds)[];
+		const pick = () => {
+			const id = ids[random(ids.length)] ?? 'squat';
+			return { ...exercise(id), kind: kinds[id] };
+		};
+		const texts = ['', '0', '00', '1', '8', '45', '80', '82,5', 'x'];
+		const fields = {
+			weight: ['weight', 'reps'],
+			reps: ['reps'],
+			time: ['minutes', 'seconds'],
+		} as const;
 		const adding: Promise<boolean>[] = [];
 		await store.addExercise(exercise('squat'));
 		let bad = false;
@@ -402,10 +482,24 @@ test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 			const set = sets[index];
 			actions.length = 0;
 			actions.push(
-				() => adding.push(store.addExercise(exercise(ids[random(ids.length)] ?? 'squat'))),
+				() => adding.push(store.addExercise(pick())),
 				() => id && store.addSet(id),
-				() => set && store.updateField(set, 'weight', String(random(200))),
-				() => set && store.updateField(set, 'reps', String(random(20))),
+				...[0, 1, 2].map(() => () => {
+					if (!set) return;
+					const before = numbers(set);
+					const names = fields[set.kind];
+					const name = names[random(names.length)] ?? names[0];
+					store.updateField(set, name, texts[random(texts.length)] ?? '');
+					if (set.confirmedDoneAt !== null) expect(numbers(set)).toEqual(before);
+				}),
+				...[0, 1].map(() => () => {
+					if (!set) return;
+					const after = afterLeaving(set);
+					store.leaveNumbers(set);
+					if (set.confirmedDoneAt === null) return;
+					expect(numbers(set)).toEqual(after);
+					expect(written(set)).toEqual(after);
+				}),
 				() => set && store.toggleDone(set, index),
 				() => set && store.toggleDone(set, index),
 				() => id && set && store.removeSet(id, set.id),
@@ -443,12 +537,22 @@ test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 		fill('last');
 		store.toggleDone(entry('last'), 0);
 		await settled();
+		for (const id of store.workout?.exerciseIds ?? []) {
+			for (const set of store.setsByExercise[id] ?? []) store.leaveNumbers(set);
+		}
+		await settled();
 		const done = shown().sets.filter((set) => set.doneAt !== null);
 		expect(await store.finish('')).toBe(true);
 		await settled();
 		expect(await real.openWorkout()).toBeUndefined();
 		const { workouts, sets } = await saved();
 		expect(workouts).toHaveLength(1);
-		expect(sets.map((set) => set.id).sort()).toEqual(done.map((set) => set.id).sort());
+		const plain = (set: { id: string; weight: unknown; reps: unknown; seconds: unknown }) => [
+			set.id,
+			set.weight,
+			set.reps,
+			set.seconds,
+		];
+		expect(sets.map(plain).sort()).toEqual(done.map(plain).sort());
 	},
 );

@@ -345,11 +345,13 @@ test('emptying a field of a done set key by key never changes its numbers', asyn
 		await input.tap();
 		await input.press('End');
 		await input.press('Backspace');
-		await expect.poll(phone).not.toEqual([80, 12, true]);
+		// Not even for a moment: the app may be closed with the field half typed.
+		await page.waitForTimeout(150);
+		expect(await phone()).toEqual([80, 12, true]);
 		await input.press('Backspace');
 		await expect(input).toHaveValue('');
-		// Already now: the app may be closed with the field empty.
-		await expect.poll(phone).toEqual([80, 12, true]);
+		await page.waitForTimeout(150);
+		expect(await phone()).toEqual([80, 12, true]);
 		await input.blur();
 		await expect(input).toHaveValue(text);
 		await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
@@ -414,6 +416,79 @@ test('emptying half of a done time never changes it', async ({ page }) => {
 	await page.reload();
 	await expect(minutes).toHaveValue('0');
 	await expect(seconds).toHaveValue('45');
+});
+
+for (const [from, to] of [
+	['1:00', '0:45'],
+	['0:45', '1:00'],
+	['2:00', '0:45'],
+	['1:30', '2:15'],
+] as const) {
+	for (const order of ['Minutes', 'Seconds'] as const) {
+		test(`a done time is corrected from ${from} to ${to}, ${order.toLowerCase()} first`, async ({
+			page,
+		}) => {
+			await start(page);
+			await add(page, 'Plank');
+			const row = set(page, 'Plank', 1);
+			const type = async (time: string, first: 'Minutes' | 'Seconds') => {
+				const [minutes = '', seconds = ''] = time.split(':');
+				const both = [
+					['Minutes', minutes],
+					['Seconds', seconds],
+				] as const;
+				for (const [name, text] of first === 'Minutes' ? both : [...both].reverse()) {
+					const input = field(row, name);
+					await input.tap();
+					await input.press('End');
+					for (const _ of await input.inputValue()) await input.press('Backspace');
+					await input.pressSequentially(text);
+				}
+			};
+			await type(from, 'Minutes');
+			await done(row).tap();
+			await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+			await type(to, order);
+			await page.getByRole('heading', { level: 1 }).tap();
+			await page
+				.locator('input:focus')
+				.blur({ timeout: 300 })
+				.catch(() => {});
+			const [minutes = '', seconds = ''] = to.split(':');
+			await expect(field(row, 'Minutes')).toHaveValue(minutes);
+			await expect(field(row, 'Seconds')).toHaveValue(seconds);
+			const total = Number(minutes) * 60 + Number(seconds);
+			await expect.poll(async () => (await saved(page)).sets[0]?.seconds).toBe(total);
+			await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+		});
+	}
+}
+
+test('a correction is saved also when the screen is left or the workout finished right away', async ({
+	page,
+}) => {
+	await start(page);
+	await add(page, 'Barbell Squat');
+	const row = set(page, 'Barbell Squat', 1);
+	await field(row, 'Weight (kg)').fill('80');
+	await field(row, 'Reps').fill('12');
+	await done(row).tap();
+	await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('link', { name: 'Settings', exact: true }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
+	await field(row, 'Weight (kg)').fill('85');
+	// The phone's own Back: nothing on the page takes the focus.
+	await page.evaluate(() => history.back());
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await expect.poll(async () => (await saved(page)).sets[0]?.weight).toBe(85);
+	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
+	await expect(field(row, 'Weight (kg)')).toHaveValue('85');
+	await field(row, 'Reps').fill('10');
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).tap();
+	await expect(page.getByRole('status')).toHaveText('Workout saved.');
+	expect((await saved(page)).sets).toMatchObject([{ weight: 85, reps: 10 }]);
 });
 
 test('a set shows as done only after it is on the phone', async ({ page }) => {
