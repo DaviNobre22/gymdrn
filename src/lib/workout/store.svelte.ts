@@ -305,6 +305,7 @@ async function refreshExercises(preserveExisting = true): Promise<void> {
 	exercisesById = map;
 }
 
+/** What a set offers, and takes when marked done with a field left empty. */
 function fallbackValues(exerciseId: string, index: number): SetNumbers {
 	const last = lastSetsByExercise[exerciseId];
 	const lastSet = last?.[index] ?? last?.at(-1);
@@ -491,11 +492,7 @@ export const workoutStore = {
 		return lastSetsByExercise[exerciseId]?.[index];
 	},
 
-	fallbackRowFor(exerciseId: string, index: number): WorkoutSet | SetState | undefined {
-		const last = lastSetsByExercise[exerciseId];
-		if (last && last.length > 0) return last[index] ?? last.at(-1);
-		return index > 0 ? setsByExercise[exerciseId]?.[index - 1] : undefined;
-	},
+	fallbackRowFor: fallbackValues,
 
 	updateField(entry: SetState, field: SetField, rawValue: string): void {
 		if (entry.removed || !entry.type(field, rawValue)) return;

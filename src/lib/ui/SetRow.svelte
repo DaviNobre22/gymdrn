@@ -38,12 +38,18 @@ const timePlaceholder = $derived(
 		: null,
 );
 
-// Once one half is typed, an empty other half counts as zero, so that is what it shows.
+// An empty half of a done set stands for the saved one, which is what the phone has. On
+// the others, once one half is typed the other counts as zero, so that is what it shows.
+const savedTime = $derived(
+	entry.keepsNumbers && entry.seconds !== null ? splitTime(entry.seconds) : null,
+);
 const minutesPlaceholder = $derived.by(() => {
+	if (savedTime) return savedTime.minutes || '0';
 	if (entry.secondsText.trim()) return '0';
 	return timePlaceholder ? timePlaceholder.minutes || '0' : '—';
 });
 const secondsPlaceholder = $derived.by(() => {
+	if (savedTime) return savedTime.seconds;
 	if (entry.minutesText.trim()) return '00';
 	return timePlaceholder ? timePlaceholder.seconds : '—';
 });

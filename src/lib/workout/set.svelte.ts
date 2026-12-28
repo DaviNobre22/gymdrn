@@ -15,7 +15,7 @@ export class SetState {
 	weight = $state<number | null>(null);
 	reps = $state<number | null>(null);
 	seconds = $state<number | null>(null);
-	desiredDoneAt: number | null;
+	desiredDoneAt = $state<number | null>(null);
 	/** As the phone has it. */
 	confirmedDoneAt = $state<number | null>(null);
 	weightText = $state('');
@@ -45,6 +45,11 @@ export class SetState {
 		if (this.weight !== null) this.weightText = formatWeight(this.weight, i18n.language);
 		if (this.reps !== null) this.repsText = String(this.reps);
 		if (this.seconds !== null) this.showTime(this.seconds);
+	}
+
+	/** Done, or being marked: it is never left without its numbers. */
+	get keepsNumbers(): boolean {
+		return this.confirmedDoneAt !== null || this.desiredDoneAt !== null;
 	}
 
 	toPlain(order = this.order, doneAt = this.desiredDoneAt): Unstamped<WorkoutSet> {
@@ -88,9 +93,9 @@ export class SetState {
 		this[`${field}Text`] = text;
 		const typed = this.typed();
 		const complete = Object.values(typed).every((value) => typeof value === 'number');
-		const done = this.confirmedDoneAt !== null || this.desiredDoneAt !== null;
-		// A done set is never left without its numbers. While a field can't be read it has
-		// the ones from before the typing, so that nothing typed on the way stays.
+		const done = this.keepsNumbers;
+		// While a field of a done set can't be read, the set has the numbers from before the
+		// typing, so that nothing typed on the way stays.
 		const numbers = done && !complete ? this.held?.numbers : typed;
 		if (!numbers) return false;
 
@@ -136,7 +141,7 @@ export class SetState {
 
 	/** Puts the saved numbers back over what can't be read. */
 	restoreDraft(): void {
-		if (this.confirmedDoneAt === null && this.desiredDoneAt === null) return;
+		if (!this.keepsNumbers) return;
 		const typed = this.typed();
 		if (this.kind === 'time') {
 			if (typeof typed.seconds !== 'number' && this.seconds !== null) this.showTime(this.seconds);
@@ -162,13 +167,21 @@ export class SetState {
 		if (this.editRev > this.savedRev || this.desiredDoneAt !== this.confirmedDoneAt) {
 			this.error = 'saveFailed';
 		}
+		// A set that goes back to not done must not be left showing less than it has.
+		if (this.confirmedDoneAt === null) this.restoreDraft();
 		// A done mark that was never shown must not appear later by itself.
 		this.desiredDoneAt = this.confirmedDoneAt;
 	}
 
 	/** The numbers this kind of set has: `null` when empty, `undefined` when not valid. */
 	private typed(): { weight?: number | null; reps?: number | null; seconds?: number | null } {
-		if (this.kind === 'time') return { seconds: parseTime(this.minutesText, this.secondsText) };
+		if (this.kind === 'time') {
+			// A done set has its time in full: an empty half can't be read, as an empty weight
+			// can't. On the others it counts as zero.
+			const half = !this.minutesText.trim() || !this.secondsText.trim();
+			if (half && this.keepsNumbers) return { seconds: undefined };
+			return { seconds: parseTime(this.minutesText, this.secondsText) };
+		}
 		const reps = parseReps(this.repsText);
 		if (this.kind === 'reps') return { reps };
 		return { weight: parseWeight(this.weightText), reps };
