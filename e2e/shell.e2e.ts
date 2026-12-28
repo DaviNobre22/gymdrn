@@ -54,7 +54,7 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 	for (const { en } of TABS) {
 		const link = nav.getByRole('link', { name: en, exact: true });
 		for (let presses = 0; presses < 15; presses++) {
-			if (await link.evaluate((element) => element === document.activeElement)) break;
+			if (await link.evaluate((element) => element.matches(':focus-visible'))) break;
 			await page.keyboard.press('Tab');
 		}
 		await expect(link).toBeFocused();
@@ -108,6 +108,39 @@ test('the theme follows the phone, can be changed, and is remembered', async ({ 
 	await page.emulateMedia({ colorScheme: 'light' });
 	expect(await background(page)).toBe('light');
 	expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
+});
+
+test('every colour works in both themes, chosen or from the phone', async ({ page }) => {
+	const colours = () =>
+		page.evaluate(() => {
+			const names = 'bg surface line text muted action on-action done record danger'.split(' ');
+			const probe = document.body.appendChild(document.createElement('i'));
+			return names.map((name) => {
+				// An invalid or missing colour falls back to the one inherited.
+				const resolved = ['rgb(1, 2, 3)', 'rgb(4, 5, 6)'].map((inherited) => {
+					document.body.style.color = inherited;
+					probe.style.color = `var(--color-${name})`;
+					return getComputedStyle(probe).color;
+				});
+				return resolved[0] === resolved[1] ? resolved[0] : `${name} is not a colour`;
+			});
+		});
+	const seen: Record<string, (string | undefined)[]> = {};
+	for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme });
+		await page.goto('/settings');
+		await title(page, 'Settings');
+		seen[colorScheme] = await colours();
+		expect(seen[colorScheme].filter((colour) => !colour?.startsWith('rgb'))).toEqual([]);
+	}
+	for (const [index, colour] of (seen.light ?? []).entries()) {
+		expect(colour).not.toBe(seen.dark?.[index]);
+	}
+	await choose(page, 'Theme', 'Light');
+	expect(await colours()).toEqual(seen.light);
+	await page.emulateMedia({ colorScheme: 'light' });
+	await choose(page, 'Theme', 'Dark');
+	expect(await colours()).toEqual(seen.dark);
 });
 
 test.describe('before the app code runs', () => {
