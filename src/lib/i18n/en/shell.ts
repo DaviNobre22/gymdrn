@@ -1,0 +1,9 @@
+export const shell = {
+	navigation: 'Main',
+	tabs: { workout: 'Workout', exercises: 'Exercises', history: 'History', settings: 'Settings' },
+	notFound: {
+		title: 'Page not found',
+		text: 'There’s nothing at this address.',
+		home: 'Go to workout',
+	},
+};

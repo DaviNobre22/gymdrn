@@ -1,3 +1,8 @@
-<main class="grid min-h-dvh place-items-center">
-	<h1 class="text-2xl font-semibold">gymdrn</h1>
-</main>
+<script lang="ts">
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import Screen from '#lib/ui/Screen.svelte';
+</script>
+
+<Screen title={i18n.messages.shell.tabs.workout}>
+	<p class="text-base text-muted">{i18n.messages.workout.empty}</p>
+</Screen>
