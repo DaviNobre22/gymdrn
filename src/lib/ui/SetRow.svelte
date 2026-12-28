@@ -114,7 +114,7 @@ function positionMenu(): void {
 	if (!triggerEl || !menuEl) return;
 	const rect = triggerEl.getBoundingClientRect();
 	const nav = document.querySelector('nav');
-	const bottomLimit = window.innerHeight - (nav?.offsetHeight ?? 64) - 8;
+	const bottomLimit = (nav?.getBoundingClientRect().top ?? window.innerHeight) - 8;
 	const menuRect = menuEl.getBoundingClientRect();
 	const width = menuRect.width || 180;
 	const height = menuRect.height || 56;
@@ -206,7 +206,7 @@ export function focusOptions(): void {
 					placeholder={weightPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'weight', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line-control bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 			<div class="min-w-0">
@@ -220,7 +220,7 @@ export function focusOptions(): void {
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line-control bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 		{:else if entry.kind === 'reps'}
@@ -235,7 +235,7 @@ export function focusOptions(): void {
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line-control bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 		{:else}
@@ -250,7 +250,7 @@ export function focusOptions(): void {
 					placeholder={minutesPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'minutes', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line-control bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 			<div class="min-w-0">
@@ -264,7 +264,7 @@ export function focusOptions(): void {
 					placeholder={secondsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'seconds', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line-control bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 		{/if}

@@ -4,7 +4,9 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
 import FinishDialog from '#lib/ui/FinishDialog.svelte';
+import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
 
@@ -12,9 +14,9 @@ const w = $derived(i18n.messages.workout);
 const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
 const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] : '');
 
-let finishBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+let finishBtnEl = $state<HTMLElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
-let undoBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+let undoBtnEl = $state<HTMLElement | undefined>(undefined);
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
 
@@ -56,6 +58,14 @@ $effect(() => {
 	if (field instanceof HTMLInputElement) field.blur();
 });
 
+// Nothing that gets the focus may hide behind the undo message.
+$effect(() => {
+	if (!workoutStore.undoItem) return;
+	const root = document.documentElement;
+	root.style.setProperty('--toast-space', '4rem');
+	return () => root.style.removeProperty('--toast-space');
+});
+
 async function handleRemoveSet(exerciseId: string, setId: string): Promise<void> {
 	workoutStore.removeSet(exerciseId, setId);
 	await tick();
@@ -89,17 +99,13 @@ async function focusStart(): Promise<void> {
 	{#if problem}
 		<div
 			data-message
-			class="flex items-center gap-2 rounded-control border border-danger bg-ground py-1 pr-1 pl-4 {place}"
+			class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4 {place}"
 		>
 			<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{problem}</p>
 			{#if workoutStore.actionError === 'changedElsewhere'}
-				<button
-					type="button"
-					onclick={() => workoutStore.dismissChangeNotice()}
-					class="dismiss-btn pressable inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-control px-3 text-base font-semibold text-ink select-none"
-				>
+				<Button variant="plain" onclick={() => workoutStore.dismissChangeNotice()} class="shrink-0">
 					{w.dismiss}
-				</button>
+				</Button>
 			{/if}
 		</div>
 	{/if}
@@ -108,16 +114,13 @@ async function focusStart(): Promise<void> {
 <Screen title={i18n.messages.shell.tabs.workout}>
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
-			<button
-				bind:this={finishBtnEl}
-				type="button"
+			<Button
+				variant={exerciseIds.length ? 'primary' : 'quiet'}
+				bind:element={finishBtnEl}
 				onclick={() => finishDialogRef?.open(finishBtnEl)}
-				class="pressable inline-flex min-h-12 items-center justify-center rounded-control border px-4 text-base font-semibold select-none {exerciseIds.length
-					? 'finish-primary border-primary bg-primary text-on-primary'
-					: 'finish-quiet border-line text-ink'}"
 			>
 				{w.finish}
-			</button>
+			</Button>
 		{/if}
 	{/snippet}
 
@@ -158,52 +161,37 @@ async function focusStart(): Promise<void> {
 			{/each}
 
 			<Button href="/workout/add" variant={exerciseIds.length ? 'quiet' : 'primary'} class="w-full">
+				<Icon name="plus" />
 				{w.addExercise}
 			</Button>
 		</div>
 
 		{#if workoutStore.undoItem}
-			<div class="undo-wrap pointer-events-none fixed inset-x-0 z-10 px-5">
+			<div class="undo-wrap pointer-events-none fixed inset-x-0 z-10 px-3">
 				<div
-					class="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-control border border-line bg-surface px-4 py-1.5 shadow-lg"
+					class="glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4"
 				>
 					<p role="status" class="min-w-0 truncate text-sm font-medium text-ink">{undoText}</p>
-					<button
-						bind:this={undoBtnEl}
-						type="button"
+					<Button
+						variant="plain"
+						bind:element={undoBtnEl}
 						onclick={handleUndo}
-						class="undo-btn pressable inline-flex min-h-12 shrink-0 items-center justify-center rounded-control px-3 text-base font-semibold text-primary select-none"
+						class="shrink-0 rounded-[20px]!"
 					>
 						{w.undo}
-					</button>
+					</Button>
 				</div>
 			</div>
 		{/if}
 
 		<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
+	{:else}
+		<Skeleton><div class="h-14 rounded-control bg-fill"></div></Skeleton>
 	{/if}
 </Screen>
 
 <style>
 .undo-wrap {
-	bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + 0.5rem);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.finish-primary:hover {
-		background-color: color-mix(in srgb, var(--color-primary) 88%, var(--color-ground));
-	}
-
-	.finish-quiet:hover {
-		background-color: var(--color-fill);
-	}
-
-	.dismiss-btn:hover {
-		background-color: var(--color-fill);
-	}
-
-	.undo-btn:hover {
-		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
-	}
+	bottom: calc(var(--tab-bar-space) + 0.5rem);
 }
 </style>

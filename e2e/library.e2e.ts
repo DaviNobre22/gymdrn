@@ -352,7 +352,8 @@ for (const width of [360, 390]) {
 			);
 			expect(overflow).toBe(0);
 			const nav = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
-			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(740);
+			// Floating 12px above the bottom edge.
+			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(728);
 		};
 		const word = 'Desenvolvimento'.repeat(4);
 		await openLibrary(page);
@@ -555,3 +556,69 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		}
 	});
 }
+
+test('everything you type in or pick from has an edge you can see, and never zooms the iPhone', async ({
+	page,
+}) => {
+	for (const path of ['/exercises', '/exercises/new']) {
+		await page.goto(path);
+		const fields = page.getByRole('main').locator('input:not(.sr-only), select, textarea, .chip');
+		await expect(fields.first()).toBeVisible();
+		const looks = await fields.evaluateAll((all) => {
+			const probe = document.body.appendChild(document.createElement('i'));
+			probe.style.color = 'var(--color-line-control)';
+			const edge = getComputedStyle(probe).color;
+			return all.map((element) => {
+				const { borderTopColor, borderTopWidth, fontSize } = getComputedStyle(element);
+				return (
+					borderTopColor === edge && borderTopWidth === '1px' && Number.parseFloat(fontSize) >= 16
+				);
+			});
+		});
+		expect(looks.length).toBeGreaterThanOrEqual(3);
+		expect(looks, path).not.toContain(false);
+	}
+});
+
+test.describe('while something is still loading', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('the list shows where the exercises will be, then the exercises', async ({ page }) => {
+		let arrive = () => {};
+		const arrived = new Promise<void>((resolve) => {
+			arrive = resolve;
+		});
+		await page.route('**/*.js', async (route) => {
+			const response = await route.fetch();
+			if ((await response.text()).includes('Barbell_Squat')) await arrived;
+			await route.fulfill({ response });
+		});
+		await page.goto('/exercises');
+		const placeholder = page.locator('[data-skeleton]');
+		await expect(placeholder).toBeVisible();
+		await expect(page.getByText('Loading')).toBeAttached();
+		const before = await placeholder.boundingBox();
+		arrive();
+		await expect(count(page)).toHaveText('897 exercises');
+		await expect(placeholder).toHaveCount(0);
+		// Nothing jumps when the exercises take its place.
+		const list = await page.getByRole('main').getByRole('list').boundingBox();
+		expect(list?.y).toBe(before?.y);
+	});
+
+	test('the instructions show where the steps will be, then the steps', async ({ page }) => {
+		let arrive = () => {};
+		const arrived = new Promise<void>((resolve) => {
+			arrive = resolve;
+		});
+		await page.route(/instructions/, async (route) => {
+			await arrived;
+			await route.continue();
+		});
+		await page.goto('/exercises/Barbell_Squat');
+		await expect(page.locator('[data-skeleton]')).toBeVisible();
+		arrive();
+		await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
+		await expect(page.locator('[data-skeleton]')).toHaveCount(0);
+	});
+});

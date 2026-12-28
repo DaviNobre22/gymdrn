@@ -5,6 +5,7 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import ExerciseList from '#lib/ui/ExerciseList.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { goto } from '$app/navigation';
 
@@ -54,4 +55,8 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 		onSelect={handleSelect}
 		{selectError}
 	/>
+{:else if workoutStore.status !== 'none'}
+	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+		<Skeleton><div class="h-64 rounded-card bg-surface"></div></Skeleton>
+	</Screen>
 {/if}

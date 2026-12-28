@@ -39,7 +39,7 @@ const id = $props.id();
 			{id}
 			bind:value
 			{onchange}
-			class="h-[52px] w-full min-w-0 appearance-none truncate rounded-control border border-line bg-fill pt-5 pr-10 pb-1 pl-3 text-base leading-tight text-ink"
+			class="field h-[52px] appearance-none truncate pt-5 pr-10 pb-1 leading-tight"
 		>
 			<option value="">{emptyLabel}</option>
 			{#each options as option (option.value)}
@@ -55,12 +55,7 @@ const id = $props.id();
 	<div class="flex flex-col gap-2">
 		<label for={id} class="text-sm font-semibold text-ink">{label}</label>
 		<div class="relative">
-			<select
-				{id}
-				bind:value
-				{onchange}
-				class="min-h-12 w-full appearance-none truncate rounded-control border border-line bg-fill pr-10 pl-3 text-base text-ink"
-			>
+			<select {id} bind:value {onchange} class="field appearance-none truncate pr-10">
 				<option value="">{emptyLabel}</option>
 				{#each options as option (option.value)}
 					<option value={option.value}>{option.label}</option>

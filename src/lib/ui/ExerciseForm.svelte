@@ -153,9 +153,7 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 				oninput={() => {
 					if (nameError && name.trim()) nameError = false;
 				}}
-				class="min-h-12 w-full rounded-control border bg-fill px-3 text-base text-ink {nameError
-					? 'border-danger'
-					: 'border-line'}"
+				class="field"
 			>
 			{#if nameError}
 				<p id={nameErrorId} class="text-sm text-danger">{form.nameMissing}</p>
@@ -182,9 +180,7 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 			<legend class="mb-2 text-sm font-semibold text-ink">{form.otherMuscles}</legend>
 			<div class="flex flex-wrap gap-2">
 				{#each sortedMuscles as muscle (muscle)}
-					<label
-						class="chip pressable inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control border border-line bg-fill px-3 text-base text-ink select-none"
-					>
+					<label class="chip pressable">
 						<input
 							type="checkbox"
 							class="sr-only scroll-my-12"
@@ -199,12 +195,7 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 
 		<div class="flex flex-col gap-2">
 			<label for={notesId} class="text-sm font-semibold text-ink">{form.notes}</label>
-			<textarea
-				id={notesId}
-				rows="3"
-				bind:value={notes}
-				class="w-full rounded-control border border-line bg-fill px-3 py-2 text-base text-ink"
-			></textarea>
+			<textarea id={notesId} rows="3" bind:value={notes} class="field py-2"></textarea>
 		</div>
 
 		<div bind:this={saveArea} class="flex flex-col gap-3">
@@ -222,18 +213,6 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 </Screen>
 
 <style>
-.chip:has(input:checked) {
-	background-color: var(--color-primary);
-	border-color: var(--color-primary);
-	color: var(--color-on-primary);
-	font-weight: 600;
-}
-
-.chip:has(input:focus-visible) {
-	outline: 2px solid var(--color-ink);
-	outline-offset: 2px;
-}
-
 @media (hover: hover) and (pointer: fine) {
 	.chip:not(:has(input:checked)):hover {
 		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));

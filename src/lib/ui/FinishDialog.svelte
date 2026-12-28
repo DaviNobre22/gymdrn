@@ -126,12 +126,7 @@ async function confirmDiscard(): Promise<void> {
 		{#if doneCount > 0}
 			<div class="flex flex-col gap-1.5">
 				<label for={nameId} class="text-sm font-semibold text-ink">{w.name}</label>
-				<input
-					id={nameId}
-					type="text"
-					bind:value={name}
-					class="h-12 w-full rounded-control border border-line bg-fill px-3 text-base text-ink"
-				>
+				<input id={nameId} type="text" bind:value={name} class="field">
 			</div>
 		{/if}
 
@@ -148,14 +143,9 @@ async function confirmDiscard(): Promise<void> {
 			<Button variant="quiet" disabled={busy} onclick={closeFinish} class="w-full">
 				{w.keepGoing}
 			</Button>
-			<button
-				type="button"
-				disabled={busy}
-				onclick={openDiscard}
-				class="discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-control px-4 text-base font-semibold text-danger select-none"
-			>
+			<Button variant="danger" disabled={busy} onclick={openDiscard} class="w-full">
 				{w.discard}
-			</button>
+			</Button>
 		</div>
 	</form>
 </dialog>
@@ -179,14 +169,9 @@ async function confirmDiscard(): Promise<void> {
 		{/if}
 
 		<div class="flex flex-col gap-2">
-			<button
-				type="button"
-				disabled={busy}
-				onclick={confirmDiscard}
-				class="confirm-discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-control bg-danger px-4 text-base font-semibold text-ground select-none"
-			>
+			<Button variant="danger" disabled={busy} onclick={confirmDiscard} class="w-full">
 				{w.discardConfirm}
-			</button>
+			</Button>
 			<Button variant="quiet" disabled={busy} onclick={cancelDiscard} class="w-full">
 				{w.keepGoing}
 			</Button>
@@ -202,15 +187,5 @@ async function confirmDiscard(): Promise<void> {
 
 .workout-dialog::backdrop {
 	background-color: rgb(0 0 0 / 0.55);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.discard-btn:hover {
-		background-color: var(--color-fill);
-	}
-
-	.confirm-discard-btn:hover {
-		opacity: 0.9;
-	}
 }
 </style>

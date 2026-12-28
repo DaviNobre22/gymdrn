@@ -825,6 +825,32 @@ test('an open workout that can not be read is never hidden behind "Start workout
 	await expect(exercise(page, 'Pullups')).toBeVisible();
 });
 
+test('nothing that gets the focus hides behind the undo message', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 600 });
+	await start(page);
+	for (const name of ['Barbell Squat', 'Pullups', 'Plank', 'Crunches']) await add(page, name);
+	await exercise(page, 'Plank').getByRole('button', { name: 'Options for Plank' }).tap();
+	await page.getByRole('button', { name: 'Remove exercise' }).tap();
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+	const { gap, hidden } = await page.evaluate(() => {
+		const toast = document.querySelector('main .glass') as HTMLElement;
+		const top = toast.getBoundingClientRect().top;
+		const bar = document.querySelector('nav')?.getBoundingClientRect().top ?? 0;
+		const hidden: string[] = [];
+		for (const element of document.querySelectorAll<HTMLElement>(
+			'main button, main input, main a',
+		)) {
+			if (toast.contains(element) || !element.checkVisibility()) continue;
+			scrollTo(0, 0);
+			element.focus();
+			if (element.getBoundingClientRect().bottom > top) hidden.push(element.outerHTML.slice(0, 80));
+		}
+		return { gap: bar - toast.getBoundingClientRect().bottom, hidden };
+	});
+	expect(hidden).toEqual([]);
+	expect(gap).toBe(8);
+});
+
 test('sets and exercises can be removed, brought back and moved', async ({ page }) => {
 	await start(page);
 	for (const name of ['Barbell Squat', 'Pullups', 'Plank']) await add(page, name);

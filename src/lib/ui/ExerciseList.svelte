@@ -15,6 +15,7 @@ import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Select from '#lib/ui/Select.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 
 const ROW_HEIGHT = 64;
@@ -150,24 +151,19 @@ $effect(() => {
 
 $effect(() => {
 	const root = document.documentElement;
-	const nav = document.querySelector('nav');
 	const updatePadding = () => {
 		const top = (controlsEl?.offsetHeight ?? 0) + (shieldEl?.offsetHeight ?? 0);
-		const bottom = nav?.offsetHeight ?? 0;
 		root.style.scrollPaddingTop = `${top}px`;
-		root.style.scrollPaddingBottom = `${bottom}px`;
 	};
 
 	updatePadding();
 	const observer = new ResizeObserver(updatePadding);
 	if (controlsEl) observer.observe(controlsEl);
 	if (shieldEl) observer.observe(shieldEl);
-	if (nav) observer.observe(nav);
 
 	return () => {
 		observer.disconnect();
 		root.style.scrollPaddingTop = '';
-		root.style.scrollPaddingBottom = '';
 	};
 });
 </script>
@@ -178,23 +174,26 @@ $effect(() => {
 	aria-hidden="true"
 ></div>
 
+{#snippet content(item: Exercise)}
+	<span class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-[560]">
+		{item[i18n.language]}
+	</span>
+	<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
+{/snippet}
+
 <Screen {title} {back}>
 	{#snippet action()}
-		<a
-			href={createUrl()}
-			aria-label={ex.create}
-			class="new-link pressable inline-flex size-12 items-center justify-center rounded-control border border-line bg-fill text-ink select-none"
-		>
-			<Icon name="plus" class="size-6" />
-		</a>
+		<Button variant="quiet" icon href={createUrl()} aria-label={ex.create}>
+			<Icon name="plus" />
+		</Button>
 	{/snippet}
 
 	<div bind:this={wrapperEl} class="-mt-6 flex flex-col">
 		<div
 			bind:this={controlsEl}
-			class="sticky-controls sticky z-10 flex flex-col gap-2 border-b border-line bg-ground py-2"
+			class="sticky-controls sticky z-10 flex flex-col gap-2 bg-ground py-2"
 		>
-			<div>
+			<div class="relative">
 				<label for={searchId} class="sr-only">{ex.search}</label>
 				<input
 					id={searchId}
@@ -204,9 +203,11 @@ $effect(() => {
 					placeholder={ex.search}
 					autocomplete="off"
 					autocapitalize="none"
+					autocorrect="off"
 					spellcheck="false"
-					class="h-12 w-full rounded-control border border-line bg-fill px-3 text-base text-ink placeholder:text-ink-2"
+					class="field pl-11"
 				>
+				<Icon name="search" class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
 			</div>
 
 			<div class="grid grid-cols-2 gap-2">
@@ -232,11 +233,10 @@ $effect(() => {
 				<p role="alert" class="text-sm text-danger">{selectError}</p>
 			{/if}
 
-			{#if loaded}
-				<p role="status" aria-live="polite" class="text-xs leading-4 text-ink-2">
-					{ex.results(filtered.length)}
-				</p>
-			{/if}
+			<!-- Keeps its place while empty, so the list doesn't jump. -->
+			<p role="status" aria-live="polite" class="min-h-4 text-xs leading-4 text-ink-2">
+				{loaded ? ex.results(filtered.length) : ''}
+			</p>
 		</div>
 
 		{#if failed}
@@ -254,36 +254,40 @@ $effect(() => {
 				{/if}
 			</div>
 		{:else if loaded}
-			<VirtualList items={filtered} itemHeight={ROW_HEIGHT} key={(item) => item.id} label={title}>
-				{#snippet row(item)}
+			<VirtualList
+				items={filtered}
+				itemHeight={ROW_HEIGHT}
+				label={title}
+				class="rounded-card bg-surface"
+			>
+				{#snippet row(item, index)}
 					{#if onSelect}
 						<button
 							type="button"
 							onclick={() => onSelect(item)}
-							class="exercise-row pressable flex h-full w-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
+							class={['exercise-row pressable', index > 0 && 'divided']}
 						>
-							<span
-								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-ink"
-							>
-								{item[i18n.language]}
-							</span>
-							<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
+							{@render content(item)}
 						</button>
 					{:else}
 						<a
 							href={`/exercises/${encodeURIComponent(item.id)}`}
-							class="exercise-row pressable flex h-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
+							class={['exercise-row pressable opens', index > 0 && 'divided']}
 						>
-							<span
-								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-ink"
-							>
-								{item[i18n.language]}
-							</span>
-							<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
+							{@render content(item)}
 						</a>
 					{/if}
 				{/snippet}
 			</VirtualList>
+		{:else}
+			<Skeleton class="overflow-hidden rounded-card bg-surface">
+				{#each Array.from({ length: 8 }).keys() as index (index)}
+					<div class="flex h-16 flex-col justify-center gap-2 px-4">
+						<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+						<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
+					</div>
+				{/each}
+			</Skeleton>
 		{/if}
 	</div>
 </Screen>
@@ -297,11 +301,56 @@ $effect(() => {
 	top: env(safe-area-inset-top);
 }
 
-@media (hover: hover) and (pointer: fine) {
-	.new-link:hover {
-		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
-	}
+/*
+ * The whole row is the button. Its icon (Phosphor) and separator are drawn here, not as elements:
+ * up to 30 rows change for every letter typed in the search.
+ */
+.exercise-row {
+	--row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z'/%3E%3C/svg%3E");
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 1.5rem;
+	width: 100%;
+	height: 100%;
+	align-content: center;
+	column-gap: 0.75rem;
+	row-gap: 0.125rem;
+	border-radius: var(--radius-card);
+	padding: 0.25rem 1rem;
+	text-align: start;
+	user-select: none;
+}
 
+.exercise-row.opens {
+	--row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z'/%3E%3C/svg%3E");
+}
+
+.exercise-row::after {
+	grid-area: 1 / 2 / span 2;
+	align-self: center;
+	height: 1.5rem;
+	background-color: var(--color-ink-2);
+	mask: var(--row-icon) center / contain no-repeat;
+	content: "";
+}
+
+.exercise-row.divided::before {
+	position: absolute;
+	inset: 0 0 auto 1rem;
+	height: 1px;
+	background-color: var(--color-line);
+	content: "";
+}
+
+.exercise-row:active {
+	background-color: var(--color-fill);
+}
+
+.exercise-row:focus-visible {
+	outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
 	.exercise-row:hover {
 		background-color: var(--color-fill);
 	}

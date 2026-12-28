@@ -33,10 +33,11 @@
 	--color-danger: light-dark(#c42b1c, #ff8375);
 
 	/* Glass is only for what stays while the page scrolls. On bars, only ink. */
-	--color-glass: light-dark(rgb(255 255 255 / 78%), rgb(38 38 42 / 80%));
+	--color-glass: light-dark(rgb(255 255 255 / 56%), rgb(38 38 42 / 74%));
 	--color-glass-thick: light-dark(rgb(255 255 255 / 94%), rgb(38 38 42 / 94%));
+	--color-glass-solid: light-dark(#ffffff, #26262a);
 	--color-glass-edge: light-dark(rgb(17 17 19 / 10%), rgb(255 255 255 / 14%));
-	--color-glass-fill: light-dark(rgb(17 17 19 / 9%), rgb(255 255 255 / 14%));
+	--color-glass-fill: light-dark(rgb(17 17 19 / 9%), rgb(255 255 255 / 10%));
 
 	/* Outer corner = inner corner + the padding between them. */
 	--radius-chip: 8px;
@@ -52,8 +53,8 @@
 /* Also kept inline in app.html so there is no flash before this stylesheet arrives.
    Lightning CSS needs these here so it generates the light-dark() variables. */
 html {
-	/* What gets the focus or is scrolled to stops above the tab bar. */
-	scroll-padding-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + 0.5rem);
+	/* What gets the focus or is scrolled to stops above the tab bar, and above the undo message while there is one. */
+	scroll-padding-bottom: calc(var(--tab-bar-space) + var(--toast-space, 0rem) + 0.5rem);
 	color-scheme: light dark;
 }
 
@@ -66,7 +67,85 @@ html[data-theme="dark"] {
 }
 
 :root {
-	--tab-bar-height: 4rem;
+	/* The bar floats: this is its height and the gap under it. */
+	--tab-bar-gap: max(0.75rem, env(safe-area-inset-bottom));
+	--tab-bar-space: calc(4rem + var(--tab-bar-gap));
+}
+
+/* What stays while the page scrolls under it. Never on another glass, and only ink on it. */
+@utility glass {
+	border-radius: var(--radius-float);
+	background-color: var(--color-glass);
+	box-shadow:
+		0 0 0 1px var(--color-glass-edge),
+		inset 0 1px 0 light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 10%)),
+		0 1px 2px light-dark(rgb(17 17 19 / 8%), rgb(0 0 0 / 50%)),
+		0 12px 32px light-dark(rgb(17 17 19 / 14%), rgb(0 0 0 / 50%));
+	color: var(--color-ink);
+	backdrop-filter: blur(10px) saturate(180%);
+
+	@supports not (backdrop-filter: blur(1px)) {
+		background-color: var(--color-glass-solid);
+	}
+
+	@media (prefers-reduced-transparency: reduce) {
+		background-color: var(--color-glass-solid);
+		backdrop-filter: none;
+	}
+
+	@media (prefers-contrast: more) {
+		background-color: var(--color-glass-solid);
+		box-shadow: 0 0 0 1px var(--color-line-control);
+		backdrop-filter: none;
+	}
+}
+
+/* Anything you type in or pick from: white on the page, with an edge you can see. */
+@utility field {
+	min-height: 3rem;
+	width: 100%;
+	min-width: 0;
+	border: 1px solid var(--color-line-control);
+	border-radius: var(--radius-control);
+	background-color: var(--color-surface);
+	padding-inline: 0.75rem;
+	color: var(--color-ink);
+	font-size: 1rem;
+
+	&::placeholder {
+		color: var(--color-ink-2);
+		opacity: 1;
+	}
+
+	&[aria-invalid="true"] {
+		border-color: var(--color-danger);
+	}
+}
+
+/* One of several you can turn on. */
+@utility chip {
+	display: inline-flex;
+	min-height: 3rem;
+	cursor: pointer;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--color-line-control);
+	border-radius: 999px;
+	padding-inline: 1rem;
+	font-size: 1rem;
+	font-weight: 500;
+	user-select: none;
+
+	&:has(input:checked) {
+		border-color: var(--color-primary);
+		background-color: var(--color-primary);
+		color: var(--color-on-primary);
+	}
+
+	&:has(input:focus-visible) {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
 }
 
 @layer base {

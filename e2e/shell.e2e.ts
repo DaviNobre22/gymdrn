@@ -322,7 +322,9 @@ test.describe('iPhone-sized screen', () => {
 				expect(box.x + box.width).toBeLessThanOrEqual(390 - insets.right);
 			}
 			const nav = await page.getByRole('navigation').boundingBox();
-			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(844);
+			// It floats: the page shows on every side of it.
+			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(844 - insets.bottom);
+			expect(nav?.x).toBeGreaterThanOrEqual(insets.left);
 
 			// Long content must be able to scroll clear of the tab bar.
 			await page.evaluate(() => {
@@ -341,6 +343,30 @@ test.describe('iPhone-sized screen', () => {
 			expect(overflow).toBe(0);
 		}
 	});
+});
+
+test('the tab bar is glass, and solid when the phone asks for more contrast or less transparency', async ({
+	page,
+	context,
+}) => {
+	await page.goto('/exercises');
+	const glass = () =>
+		page.getByRole('navigation', { name: 'Main' }).evaluate((nav) => {
+			const { backdropFilter, backgroundColor } = getComputedStyle(nav);
+			const canvas = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+			canvas.fillStyle = backgroundColor;
+			canvas.fillRect(0, 0, 1, 1);
+			const alpha = canvas.getImageData(0, 0, 1, 1).data[3] ?? 0;
+			return { blurred: backdropFilter.includes('blur'), seeThrough: alpha < 255 };
+		});
+	expect(await glass()).toEqual({ blurred: true, seeThrough: true });
+	await page.emulateMedia({ contrast: 'more' });
+	expect(await glass()).toEqual({ blurred: false, seeThrough: false });
+	await page.emulateMedia({ contrast: 'no-preference' });
+	const cdp = await context.newCDPSession(page);
+	const features = [{ name: 'prefers-reduced-transparency', value: 'reduce' }];
+	await cdp.send('Emulation.setEmulatedMedia', { features });
+	expect(await glass()).toEqual({ blurred: false, seeThrough: false });
 });
 
 /** Elements that move or grow when pressed or changed. */

@@ -54,8 +54,9 @@ const PAIRS: [colour: string, grounds: string, minimum: number][] = [
 	['on-accent', 'accent', TEXT],
 	['on-primary', 'primary', TEXT],
 	['on-record', 'record', TEXT],
-	['danger', 'ground surface', TEXT],
-	['line-control', 'ground surface', EDGE],
+	['danger', 'ground surface fill', TEXT],
+	['ground', 'danger', TEXT],
+	['line-control', 'ground surface accent-soft', EDGE],
 ];
 
 describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
@@ -96,6 +97,9 @@ test('the page colour is the same before and after the stylesheet arrives', () =
 	);
 	expect(readFileSync('static/manifest.webmanifest', 'utf8')).toContain(
 		`"theme_color": "${ground?.dark}"`,
+	);
+	expect(readFileSync('static/manifest.webmanifest', 'utf8')).toContain(
+		`"background_color": "${ground?.dark}"`,
 	);
 });
 

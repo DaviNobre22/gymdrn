@@ -9,6 +9,7 @@ import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import MuscleMap from '#lib/ui/MuscleMap.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import type { PageProps } from './$types';
 
 let { data }: PageProps = $props();
@@ -65,7 +66,7 @@ $effect(() => {
 			<Button
 				variant="quiet"
 				href={`/exercises/${encodeURIComponent(exercise.id)}/edit`}
-				class="px-3 whitespace-nowrap"
+				class="whitespace-nowrap"
 			>
 				<Icon name="edit" class="size-5" />
 				<span>{ex.edit}</span>
@@ -131,6 +132,12 @@ $effect(() => {
 				</ol>
 			{:else if instructionsLoaded}
 				<p class="text-base text-ink-2">{ex.noInstructions}</p>
+			{:else}
+				<Skeleton>
+					{#each ['w-full', 'w-11/12', 'w-full', 'w-2/3'] as width, index (index)}
+						<div class="mb-3 h-4 rounded-chip bg-fill {width}"></div>
+					{/each}
+				</Skeleton>
 			{/if}
 		</section>
 	{/if}

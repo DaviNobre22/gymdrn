@@ -36,7 +36,7 @@ const menuId = `${uid}-menu`;
 
 let sectionEl = $state<HTMLElement | undefined>(undefined);
 let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
-let triggerEl = $state<HTMLButtonElement | undefined>(undefined);
+let triggerEl = $state<HTMLElement | undefined>(undefined);
 let menuEl = $state<HTMLDivElement | undefined>(undefined);
 const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
 
@@ -44,7 +44,7 @@ function positionMenu(): void {
 	if (!triggerEl || !menuEl) return;
 	const rect = triggerEl.getBoundingClientRect();
 	const nav = document.querySelector('nav');
-	const bottomLimit = window.innerHeight - (nav?.offsetHeight ?? 64) - 8;
+	const bottomLimit = (nav?.getBoundingClientRect().top ?? window.innerHeight) - 8;
 	const menuRect = menuEl.getBoundingClientRect();
 	const width = menuRect.width || 200;
 	const height = menuRect.height || 152;
@@ -110,9 +110,10 @@ export function focusSetOptions(setId: string): void {
 			{name}
 		</h2>
 
-		<button
-			bind:this={triggerEl}
-			type="button"
+		<Button
+			variant="quiet"
+			icon
+			bind:element={triggerEl}
 			aria-label={w.exerciseOptions(name)}
 			aria-haspopup="menu"
 			popovertarget={menuId}
@@ -121,10 +122,9 @@ export function focusSetOptions(setId: string): void {
 				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
 				else openMenu();
 			}}
-			class="ex-opts pressable inline-flex size-12 shrink-0 items-center justify-center rounded-control border border-line bg-fill text-ink select-none"
 		>
-			<Icon name="more" class="size-5" />
-		</button>
+			<Icon name="more" />
+		</Button>
 
 		<div
 			bind:this={menuEl}
@@ -195,7 +195,8 @@ export function focusSetOptions(setId: string): void {
 		{/each}
 	</div>
 
-	<Button variant="quiet" onclick={() => workoutStore.addSet(exerciseId)} class="mt-1 w-full">
+	<Button variant="plain" onclick={() => workoutStore.addSet(exerciseId)} class="mt-1 w-full">
+		<Icon name="plus" />
 		{w.addSet}
 	</Button>
 </section>
@@ -207,10 +208,6 @@ export function focusSetOptions(setId: string): void {
 }
 
 @media (hover: hover) and (pointer: fine) {
-	.ex-opts:hover {
-		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
-	}
-
 	.menu-item:not(:disabled):hover {
 		background-color: var(--color-fill);
 	}

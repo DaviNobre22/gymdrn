@@ -24,7 +24,7 @@ const name = $props.id();
 
 <fieldset class="flex flex-col gap-2">
 	<legend class="mb-2 text-sm font-semibold text-ink">{label}</legend>
-	<div class="flex gap-1 rounded-card border border-line bg-fill p-1">
+	<div class="flex gap-1 rounded-card bg-fill p-1">
 		{#each options as option (option.value)}
 			<label
 				class="option pressable flex min-h-12 flex-auto cursor-pointer items-center justify-center rounded-control px-1.5 text-center text-base leading-none font-medium whitespace-nowrap text-ink select-none"
