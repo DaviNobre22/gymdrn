@@ -246,14 +246,14 @@ test('a custom exercise can be added, found, edited, and is still there after cl
 	await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
 	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true');
 
-	await page.getByRole('textbox', { name: 'Name' }).fill('  Empurrar trenó  ');
+	await page.getByRole('textbox', { name: 'Name' }).fill('  Empurrar caminhão  ');
 	await page.getByRole('group', { name: 'How it’s logged' }).getByText('Time').tap();
 	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Other' });
 	await page.getByRole('combobox', { name: 'Main muscle' }).selectOption({ label: 'Quads' });
 	await page.getByRole('group', { name: 'Also works' }).getByText('Glutes').tap();
 	await page.getByRole('textbox', { name: 'Notes' }).fill('Heavy');
 	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Empurrar trenó');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Empurrar caminhão');
 	await expect(
 		page.getByRole('img', { name: 'Muscle map. Main: Quads. Also works: Glutes.' }),
 	).toBeVisible();
@@ -262,7 +262,7 @@ test('a custom exercise can be added, found, edited, and is still there after cl
 	// The form is gone from the history, so going back doesn't open it again.
 	await page.goBack();
 	await expect(count(page)).toHaveText('898 exercises');
-	await search(page).fill('treno');
+	await search(page).fill('caminhao');
 	await expect(count(page)).toHaveText('1 exercise');
 	await expect(rows(page).first()).toContainText('Yours');
 
@@ -271,17 +271,17 @@ test('a custom exercise can be added, found, edited, and is still there after cl
 	await expect(page.getByRole('combobox', { name: 'Main muscle' })).toHaveValue('quadriceps');
 	await expect(page.getByRole('checkbox', { name: 'Glutes' })).toBeChecked();
 	await expect(page.getByRole('radio', { name: 'Time' })).toBeChecked();
-	await page.getByRole('textbox', { name: 'Name' }).fill('Puxar trenó');
+	await page.getByRole('textbox', { name: 'Name' }).fill('Puxar caminhão');
 	await page.getByRole('button', { name: 'Save' }).tap();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Puxar trenó');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Puxar caminhão');
 	await page.goBack();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Puxar trenó');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Puxar caminhão');
 
 	await page.goto('/exercises');
 	await expect(count(page)).toHaveText('898 exercises');
-	await search(page).fill('trenó');
-	await expect(row(page, 'Puxar trenó')).toBeVisible();
-	await expect(row(page, 'Empurrar trenó')).toHaveCount(0);
+	await search(page).fill('caminhão');
+	await expect(row(page, 'Puxar caminhão')).toBeVisible();
+	await expect(row(page, 'Empurrar caminhão')).toHaveCount(0);
 });
 
 test('a custom exercise that can not be saved says so and keeps what was typed', async ({
