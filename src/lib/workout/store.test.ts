@@ -308,6 +308,58 @@ test('starting where a workout is already open opens that one', async () => {
 	expect((await saved()).workouts).toHaveLength(1);
 });
 
+test('a set added to an exercise is of the kind its other sets are', async () => {
+	await store.addExercise(exercise('squat'));
+	// Its type was changed in the library meanwhile.
+	await store.addExercise({ ...exercise('squat'), kind: 'time' });
+	store.addSet('squat');
+	expect(entry('squat', 1).kind).toBe('weight');
+	store.removeSet('squat', entry('squat', 1).id);
+	store.removeSet('squat', entry('squat', 0).id);
+	store.addSet('squat');
+	expect(entry('squat', 0).kind).toBe('time');
+});
+
+test('finishing stops when the set just marked done could not be saved', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	for (const index of [0, 1]) fill('squat', index);
+	store.toggleDone(entry('squat', 0), 0);
+	await settled();
+	hold();
+	let first = true;
+	failing = () => {
+		const fail = first;
+		first = false;
+		return fail;
+	};
+	store.toggleDone(entry('squat', 1), 1);
+	await vi.waitFor(() => expect(saving).toBe(1));
+	const finishing = store.finish('');
+	release();
+	expect(await finishing).toBe(false);
+	expect(store.status).toBe('open');
+	expect(entry('squat', 1)).toMatchObject({ confirmedDoneAt: null, error: 'saveFailed' });
+	expect(await store.finish('')).toBe(true);
+});
+
+test('discarding goes on when the change before it could not be saved', async () => {
+	await store.addExercise(exercise('squat'));
+	hold();
+	let first = true;
+	failing = () => {
+		const fail = first;
+		first = false;
+		return fail;
+	};
+	store.addSet('squat');
+	await vi.waitFor(() => expect(saving).toBe(1));
+	const discarding = store.discard();
+	release();
+	expect(await discarding).toBe(true);
+	expect((await saved()).workouts).toEqual([]);
+});
+
 // Any order of actions, some while a write is held or failing. The seed is in the test's name.
 test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 	'whatever happens, the phone ends with what the screen shows (%i)',

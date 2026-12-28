@@ -325,6 +325,49 @@ test('a time is saved as the row shows it, also with one half typed', async ({ p
 	expect(plank.map(({ seconds }) => seconds).sort()).toEqual([120, 45, 90]);
 });
 
+test('emptying a field of a done set key by key never changes its numbers', async ({ page }) => {
+	await start(page);
+	await add(page, 'Barbell Squat');
+	const row = set(page, 'Barbell Squat', 1);
+	await field(row, 'Weight (kg)').fill('80');
+	await field(row, 'Reps').fill('12');
+	await done(row).tap();
+	await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+	const phone = async () => {
+		const [only] = (await saved(page)).sets;
+		return [only?.weight, only?.reps, only?.doneAt !== null];
+	};
+	for (const [name, text] of [
+		['Weight (kg)', '80'],
+		['Reps', '12'],
+	] as const) {
+		const input = field(row, name);
+		await input.tap();
+		await input.press('End');
+		await input.press('Backspace');
+		await expect.poll(phone).not.toEqual([80, 12, true]);
+		await input.press('Backspace');
+		await expect(input).toHaveValue('');
+		// Already now: the app may be closed with the field empty.
+		await expect.poll(phone).toEqual([80, 12, true]);
+		await input.blur();
+		await expect(input).toHaveValue(text);
+		await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
+	}
+	// A real correction, typed the same way, is kept.
+	const weight = field(row, 'Weight (kg)');
+	await weight.tap();
+	await weight.press('End');
+	await weight.press('Backspace');
+	await weight.press('Backspace');
+	await weight.pressSequentially('75');
+	await weight.blur();
+	await expect.poll(phone).toEqual([75, 12, true]);
+	await page.reload();
+	await expect(field(row, 'Weight (kg)')).toHaveValue('75');
+	await expect(field(row, 'Reps')).toHaveValue('12');
+});
+
 test('a set shows as done only after it is on the phone', async ({ page }) => {
 	await controlWrites(page);
 	await start(page);
@@ -787,6 +830,52 @@ test('a workout finished in another window says so and stays finished', async ({
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 	expect((await saved(page)).sets).toHaveLength(1);
+});
+
+test('typing in a window left behind saves no half number, and the message stays', async ({
+	page,
+	context,
+}) => {
+	await start(page);
+	await add(page, 'Barbell Squat');
+	const other = await context.newPage();
+	await other.goto('/');
+	await expect(exercise(other, 'Barbell Squat')).toBeVisible();
+	await exercise(page, 'Barbell Squat').getByRole('button', { name: 'Add set' }).tap();
+	await expect.poll(async () => (await saved(page)).sets.length).toBe(2);
+
+	const first = set(other, 'Barbell Squat', 1);
+	await field(first, 'Weight (kg)').tap();
+	await other.keyboard.type('100', { delay: 90 });
+	const message = other.getByRole('alert');
+	const text = 'This workout was changed in another window. Check your last change.';
+	await expect(message).toHaveText(text);
+	await expect(sets(other, 'Barbell Squat')).toHaveCount(2);
+	await expect(field(first, 'Weight (kg)')).toHaveValue('');
+	expect((await saved(other)).sets.map(({ weight }) => weight)).toEqual([null, null]);
+
+	// Later changes are saved, and only the person puts the message away.
+	await field(first, 'Weight (kg)').fill('100');
+	await expect.poll(async () => (await saved(other)).sets[0]?.weight).toBe(100);
+	await expect(message).toHaveText(text);
+	await other.getByRole('button', { name: 'Dismiss' }).tap();
+	await expect(message).toHaveCount(0);
+	await expect(field(first, 'Weight (kg)')).toHaveValue('100');
+});
+
+test('moving an exercise keeps the focus on its options', async ({ page }) => {
+	await start(page);
+	for (const name of ['Barbell Squat', 'Pullups', 'Plank']) await add(page, name);
+	for (const [name, action] of [
+		['Pullups', 'Move down'],
+		['Barbell Squat', 'Move down'],
+		['Plank', 'Move up'],
+	] as const) {
+		const options = page.getByRole('button', { name: `Options for ${name}` });
+		await options.tap();
+		await page.getByRole('button', { name: action }).tap();
+		await expect(options).toBeFocused();
+	}
 });
 
 test.describe('in Portuguese', () => {
