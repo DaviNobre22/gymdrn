@@ -261,7 +261,9 @@ $effect(() => {
 						href={`/exercises/${encodeURIComponent(item.id)}`}
 						class="exercise-row pressable flex h-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
 					>
-						<span class="line-clamp-2 text-base leading-[1.15] font-semibold text-text">
+						<span
+							class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-text"
+						>
 							{item[i18n.language]}
 						</span>
 						<span class="truncate text-[13px] leading-4 text-muted">{rowMeta(item)}</span>

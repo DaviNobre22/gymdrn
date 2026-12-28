@@ -1,5 +1,5 @@
 <script lang="ts">
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import type { Kind } from '#lib/db/types.ts';
@@ -67,6 +67,7 @@ let nameError = $state(false);
 let saveFailed = $state(false);
 let saving = $state(false);
 let nameInput = $state<HTMLInputElement | undefined>(undefined);
+let saveArea = $state<HTMLDivElement | undefined>(undefined);
 
 const uid = $props.id();
 const nameId = `${uid}-name`;
@@ -124,6 +125,10 @@ async function handleSubmit(event: SubmitEvent) {
 	} finally {
 		saving = false;
 	}
+	if (saveFailed) {
+		await tick();
+		saveArea?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	}
 	if (saved) {
 		await goto(`/exercises/${encodeURIComponent(formId)}`, { replaceState: true });
 	}
@@ -132,12 +137,6 @@ async function handleSubmit(event: SubmitEvent) {
 
 <Screen {title} back={{ href: backHref, label: backLabel }}>
 	<form class="flex flex-col gap-6" novalidate onsubmit={handleSubmit}>
-		{#if saveFailed}
-			<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
-				{form.failed}
-			</p>
-		{/if}
-
 		<div class="flex flex-col gap-2">
 			<label for={nameId} class="text-sm font-semibold text-text">{form.name}</label>
 			<input
@@ -184,7 +183,7 @@ async function handleSubmit(event: SubmitEvent) {
 					>
 						<input
 							type="checkbox"
-							class="sr-only"
+							class="sr-only scroll-my-12"
 							checked={secondaryMuscles.includes(muscle)}
 							onchange={() => toggleSecondary(muscle)}
 						>
@@ -204,7 +203,14 @@ async function handleSubmit(event: SubmitEvent) {
 			></textarea>
 		</div>
 
-		<Button type="submit" disabled={saving} class="w-full">{form.save}</Button>
+		<div bind:this={saveArea} class="flex flex-col gap-3">
+			{#if saveFailed}
+				<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
+					{form.failed}
+				</p>
+			{/if}
+			<Button type="submit" disabled={saving} class="w-full">{form.save}</Button>
+		</div>
 	</form>
 </Screen>
 
