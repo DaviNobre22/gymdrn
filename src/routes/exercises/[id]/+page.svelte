@@ -1,0 +1,137 @@
+<script lang="ts">
+import {
+	fetchInstructionsFile,
+	type Instructions,
+	loadInstructions,
+} from '#lib/exercises/library.ts';
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import Button from '#lib/ui/Button.svelte';
+import Icon from '#lib/ui/Icon.svelte';
+import MuscleMap from '#lib/ui/MuscleMap.svelte';
+import Screen from '#lib/ui/Screen.svelte';
+import type { PageProps } from './$types';
+
+let { data }: PageProps = $props();
+
+const exercise = $derived(data.exercise);
+const ex = $derived(i18n.messages.exercises);
+const title = $derived(exercise[i18n.language]);
+const equipmentLabel = $derived(exercise.equipment ? ex.equipmentNames[exercise.equipment] : null);
+const metaLine = $derived(
+	[equipmentLabel, exercise.custom ? ex.custom : null].filter(Boolean).join(' · '),
+);
+const mainLabel = $derived(exercise.primary.map((muscle) => ex.muscleNames[muscle]).join(', '));
+const otherLabel = $derived(exercise.secondary.map((muscle) => ex.muscleNames[muscle]).join(', '));
+
+let instructions = $state.raw<Instructions | null>(null);
+let instructionsLoaded = $state(false);
+let instructionsFailed = $state(false);
+let instructionsRequest = 0;
+
+function fetchSteps(id = exercise.id, language = i18n.language, isCustom = exercise.custom) {
+	const request = ++instructionsRequest;
+	instructions = null;
+	instructionsFailed = false;
+	if (isCustom) {
+		instructionsLoaded = true;
+		return;
+	}
+
+	instructionsLoaded = false;
+	loadInstructions(id, language, fetchInstructionsFile)
+		.then((result) => {
+			if (request !== instructionsRequest) return;
+			instructions = result;
+			instructionsLoaded = true;
+		})
+		.catch(() => {
+			if (request !== instructionsRequest) return;
+			instructionsFailed = true;
+			instructionsLoaded = true;
+		});
+}
+
+$effect(() => {
+	fetchSteps(exercise.id, i18n.language, exercise.custom);
+	return () => {
+		instructionsRequest++;
+	};
+});
+</script>
+
+<Screen {title} back={{ href: '/exercises', label: ex.back }}>
+	{#snippet action()}
+		{#if exercise.custom}
+			<Button
+				variant="quiet"
+				href={`/exercises/${encodeURIComponent(exercise.id)}/edit`}
+				class="px-3 whitespace-nowrap"
+			>
+				<Icon name="edit" class="size-5" />
+				<span>{ex.edit}</span>
+			</Button>
+		{/if}
+	{/snippet}
+
+	{#if metaLine}
+		<p class="-mt-5 text-base text-muted">{metaLine}</p>
+	{/if}
+
+	<MuscleMap primary={exercise.primary} secondary={exercise.secondary} />
+
+	<section class="flex flex-col gap-3">
+		<h2 class="text-xl font-bold tracking-tight text-text">{ex.muscles}</h2>
+		{#if exercise.primary.length === 0 && exercise.secondary.length === 0}
+			<p class="text-base text-muted">{ex.noMuscles}</p>
+		{:else}
+			<dl class="flex flex-col gap-2 text-base">
+				{#if exercise.primary.length > 0}
+					<div>
+						<dt class="font-semibold text-text">{ex.mainMuscles}</dt>
+						<dd class="text-muted">{mainLabel}</dd>
+					</div>
+				{/if}
+				{#if exercise.secondary.length > 0}
+					<div>
+						<dt class="font-semibold text-text">{ex.otherMuscles}</dt>
+						<dd class="text-muted">{otherLabel}</dd>
+					</div>
+				{/if}
+			</dl>
+		{/if}
+	</section>
+
+	{#if exercise.custom && data.notes.trim()}
+		<section class="flex flex-col gap-2">
+			<h2 class="text-xl font-bold tracking-tight text-text">{ex.form.notes}</h2>
+			<p class="wrap-anywhere whitespace-pre-line text-base leading-relaxed text-text">
+				{data.notes}
+			</p>
+		</section>
+	{/if}
+
+	{#if !exercise.custom}
+		<section class="flex flex-col gap-3">
+			<h2 class="text-xl font-bold tracking-tight text-text">{ex.instructions}</h2>
+			{#if instructionsFailed}
+				<div class="flex flex-col items-start gap-4">
+					<p class="text-base text-muted">{ex.loadFailed}</p>
+					<Button variant="quiet" onclick={() => fetchSteps()}>
+						{i18n.messages.shell.failed.retry}
+					</Button>
+				</div>
+			{:else if instructionsLoaded && instructions}
+				<ol
+					lang={instructions.language}
+					class="flex list-decimal flex-col gap-3 pl-5 text-base leading-relaxed text-text"
+				>
+					{#each instructions.steps as step, index (index)}
+						<li>{step}</li>
+					{/each}
+				</ol>
+			{:else if instructionsLoaded}
+				<p class="text-base text-muted">{ex.noInstructions}</p>
+			{/if}
+		</section>
+	{/if}
+</Screen>
