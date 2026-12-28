@@ -1,0 +1,57 @@
+<script lang="ts">
+import { onMount } from 'svelte';
+import type { Exercise } from '#lib/exercises/types.ts';
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import Button from '#lib/ui/Button.svelte';
+import ExerciseList from '#lib/ui/ExerciseList.svelte';
+import Screen from '#lib/ui/Screen.svelte';
+import { workoutStore } from '#lib/workout/store.svelte.ts';
+import { goto } from '$app/navigation';
+
+const w = $derived(i18n.messages.workout);
+
+let selectError = $state('');
+let selecting = false;
+
+onMount(() => {
+	void workoutStore.load();
+});
+
+$effect(() => {
+	if (workoutStore.status === 'none') {
+		void goto('/', { replaceState: true });
+	}
+});
+
+async function handleSelect(exercise: Exercise): Promise<void> {
+	if (selecting) return;
+	selecting = true;
+	selectError = '';
+	const ok = await workoutStore.addExercise(exercise);
+	selecting = false;
+	if (ok) {
+		await goto('/', { replaceState: true });
+	} else {
+		selectError = w.addFailed;
+	}
+}
+</script>
+
+{#if workoutStore.status === 'failed'}
+	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+		<div class="flex flex-col items-start gap-4">
+			<p role="alert" class="text-base text-muted">{w.loadFailed}</p>
+			<Button variant="quiet" onclick={() => workoutStore.load()}>
+				{i18n.messages.shell.failed.retry}
+			</Button>
+		</div>
+	</Screen>
+{:else if workoutStore.status === 'open'}
+	<ExerciseList
+		title={w.addExerciseTitle}
+		back={{ href: '/', label: w.back }}
+		addToWorkout
+		onSelect={handleSelect}
+		{selectError}
+	/>
+{/if}

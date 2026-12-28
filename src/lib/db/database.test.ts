@@ -194,8 +194,8 @@ test('putting and removing the same record is refused and writes nothing', async
 
 test('a write with one bad record rejects and leaves nothing behind', async () => {
 	const w = workout();
-	// A function can't be stored: the put throws after the workout was already written.
-	const bad = { ...set(w.id), weight: (() => 1) as unknown as number };
+	// Not a valid key: the put throws after the workout was already written.
+	const bad = { ...set(w.id), id: null as unknown as string };
 	await expect(db.save({ workouts: [w], sets: [set(w.id), bad] })).rejects.toThrow();
 	expect(await raw('workouts')).toEqual([]);
 	expect(await raw('sets')).toEqual([]);
@@ -306,6 +306,82 @@ test('returns sets, routines and custom exercises in order', async () => {
 	expect((await db.setsOf(w.id)).map((s) => s.order)).toEqual([0, 1, 2]);
 	expect((await db.list('routines')).map((r) => r.order)).toEqual([0, 1, 2]);
 	expect((await db.list('customExercises')).map((c) => c.name)).toEqual(['a', 'b', 'c']);
+});
+
+test('a set can not go into a removed workout, unless the same write brings it back', async () => {
+	const w = workout();
+	const s = set(w.id);
+	await db.save({ workouts: [w], sets: [s] });
+	await db.save({}, { workouts: [w.id] });
+	const before = await raw('sets');
+	await expect(db.save({ sets: [s] })).rejects.toThrow();
+	await expect(db.save({ sets: [set(w.id)], routines: [routine()] })).rejects.toThrow();
+	expect(await raw('sets')).toEqual(before);
+	expect(await raw('routines')).toEqual([]);
+
+	await db.save({ workouts: [w], sets: [s] });
+	expect(await db.get('workouts', w.id)).toMatchObject(w);
+	expect((await db.setsOf(w.id)).map(({ id }) => id)).toEqual([s.id]);
+});
+
+test('saving a set and removing its workout together is refused and writes nothing', async () => {
+	const w = workout();
+	await db.save({ workouts: [w] });
+	await expect(db.save({ sets: [set(w.id)] }, { workouts: [w.id] })).rejects.toThrow();
+	expect(await db.get('workouts', w.id)).toMatchObject(w);
+	expect(await raw('sets')).toEqual([]);
+});
+
+test('numbers that are not finite are refused and nothing is written', async () => {
+	const w = workout();
+	for (const wrong of [Number.NaN, Number.POSITIVE_INFINITY]) {
+		for (const field of ['weight', 'reps', 'seconds', 'order', 'doneAt'] as const) {
+			const save = db.save({ workouts: [w], sets: [set(w.id, { [field]: wrong })] });
+			await expect(save, `${field} ${wrong}`).rejects.toThrow();
+		}
+		for (const field of ['startedAt', 'finishedAt'] as const) {
+			await expect(db.save({ workouts: [{ ...w, [field]: wrong }] }), field).rejects.toThrow();
+		}
+	}
+	expect(await raw('workouts')).toEqual([]);
+	expect(await raw('sets')).toEqual([]);
+});
+
+test('"last time" is the last finished workout with a done set of the exercise', async () => {
+	expect(await db.lastSets('bench')).toEqual([]);
+	const [older, last, noneDone, removed, open] = [
+		workout({ startedAt: 100, finishedAt: 199 }),
+		workout({ startedAt: 200, finishedAt: 299 }),
+		workout({ startedAt: 300, finishedAt: 399 }),
+		workout({ startedAt: 400, finishedAt: 499 }),
+		workout({ startedAt: 500, finishedAt: OPEN }),
+	];
+	const [first, second, unset] = [
+		// Done in the other order: they still come back by position.
+		set(last.id, { order: 0, doneAt: 250, weight: 90 }),
+		set(last.id, { order: 1, doneAt: 240, weight: 85 }),
+		set(last.id, { order: 2, doneAt: 260, weight: 1 }),
+	];
+	await db.save({
+		workouts: [older, last, noneDone, removed, open],
+		sets: [
+			set(older.id, { doneAt: 150, weight: 80 }),
+			first,
+			second,
+			unset,
+			set(last.id, { order: 3, doneAt: null }),
+			set(last.id, { exerciseId: 'bench-2', doneAt: 270 }),
+			set(noneDone.id, { doneAt: null }),
+			set(noneDone.id, { exerciseId: 'squat', doneAt: 350 }),
+			set(removed.id, { doneAt: 450 }),
+			set(open.id, { doneAt: 550 }),
+			set(open.id, { order: 1, doneAt: 551 }),
+		],
+	});
+	await db.save({}, { workouts: [removed.id], sets: [unset.id] });
+	expect((await db.lastSets('bench')).map(({ id }) => id)).toEqual([first.id, second.id]);
+	expect(await db.lastSets('benc')).toEqual([]);
+	expect((await db.lastSets('squat')).map(({ workoutId }) => workoutId)).toEqual([noneDone.id]);
 });
 
 test('indexes done sets by exercise and time, for "last time" and records', async () => {
@@ -434,4 +510,29 @@ test('after close, calls are refused', async () => {
 	db.close();
 	await expect(db.save({ workouts: [workout()] })).rejects.toThrow();
 	await expect(db.openWorkout()).rejects.toThrow();
+});
+
+test('a write based on an open workout as it was seen says its new time', async () => {
+	const open = workout({ finishedAt: OPEN });
+	await db.save({ workouts: [open] });
+	const seen = await db.openWorkout();
+	if (!seen) throw new Error('No open workout');
+	// Also when only its sets change, so that another copy of the app can tell.
+	const next = await db.save({ sets: [set(open.id)] }, {}, seen);
+	expect(next).toBeGreaterThan(seen.updatedAt);
+	expect(await db.openWorkout()).toEqual({ ...seen, updatedAt: next });
+});
+
+test('a write based on a workout that changed since is refused whole', async () => {
+	const open = workout({ finishedAt: OPEN });
+	await db.save({ workouts: [open] });
+	const seen = await db.openWorkout();
+	if (!seen) throw new Error('No open workout');
+	await db.save({ workouts: [{ ...open, finishedAt: 5000 }] }, {}, seen);
+	const stale = { name: 'StaleError' };
+	await expect(db.save({ workouts: [open] }, {}, seen)).rejects.toMatchObject(stale);
+	await expect(db.save({ sets: [set(open.id)] }, {}, seen)).rejects.toMatchObject(stale);
+	await expect(db.save({}, { workouts: [open.id] }, seen)).rejects.toMatchObject(stale);
+	expect(await db.get('workouts', open.id)).toMatchObject({ finishedAt: 5000, deletedAt: null });
+	expect(await db.setsOf(open.id)).toEqual([]);
 });
