@@ -76,13 +76,11 @@ async function runAndClose(action: () => void, refocusTrigger: boolean): Promise
 	bringIn(triggerEl);
 }
 
-/** Scrolls as little as shows `element`, clear of the message that stays at the top. */
+/** Scrolls as little as shows `element`, clear of the notch and of the message at the top. */
 function bringIn(element: HTMLElement | undefined): void {
 	if (!element) return;
 	const covered = document.querySelector<HTMLElement>('[data-message]')?.offsetHeight;
-	element.style.scrollMarginTop = covered
-		? `calc(env(safe-area-inset-top) + ${covered}px + 1rem)`
-		: '';
+	element.style.scrollMarginTop = `calc(env(safe-area-inset-top) + ${covered ? covered + 16 : 8}px)`;
 	element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
@@ -101,11 +99,7 @@ export function focusSetOptions(setId: string): void {
 }
 </script>
 
-<section
-	bind:this={sectionEl}
-	aria-labelledby={headingId}
-	class="flex scroll-mt-[calc(env(safe-area-inset-top)+0.5rem)] flex-col gap-2"
->
+<section bind:this={sectionEl} aria-labelledby={headingId} class="flex flex-col gap-2">
 	<div class="flex min-h-12 items-start justify-between gap-2">
 		<h2
 			bind:this={headingEl}
