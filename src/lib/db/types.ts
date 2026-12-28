@@ -1,0 +1,85 @@
+/** How a set is measured. Weights are in kg, times in seconds. */
+export type Kind = 'weight' | 'reps' | 'time';
+
+/** Set by the database on every write, never by the caller. Times are ms since 1970. */
+export interface Stamps {
+	updatedAt: number;
+	deletedAt: number | null;
+}
+
+/** `finishedAt` of a workout still under way. IndexedDB can't index `null`. */
+export const OPEN = 0;
+
+export interface Workout extends Stamps {
+	id: string;
+	name: string;
+	startedAt: number;
+	finishedAt: number;
+	/** In the order shown. An exercise appears once per workout. */
+	exerciseIds: string[];
+}
+
+export interface WorkoutSet extends Stamps {
+	id: string;
+	workoutId: string;
+	exerciseId: string;
+	/** Position within its exercise. */
+	order: number;
+	kind: Kind;
+	weight: number | null;
+	reps: number | null;
+	seconds: number | null;
+	/** `null` until the set is marked done. */
+	doneAt: number | null;
+}
+
+export interface RoutineExercise {
+	exerciseId: string;
+	sets: Pick<WorkoutSet, 'kind' | 'weight' | 'reps' | 'seconds'>[];
+}
+
+export interface Routine extends Stamps {
+	id: string;
+	name: string;
+	order: number;
+	exercises: RoutineExercise[];
+}
+
+export interface CustomExercise extends Stamps {
+	id: string;
+	name: string;
+	kind: Kind;
+	equipment: string | null;
+	primaryMuscles: string[];
+	secondaryMuscles: string[];
+	notes: string;
+}
+
+export interface Tables {
+	workouts: Workout;
+	sets: WorkoutSet;
+	routines: Routine;
+	customExercises: CustomExercise;
+}
+
+export type Table = keyof Tables;
+export type Unstamped<T extends Stamps> = Omit<T, keyof Stamps>;
+export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
+export type Removals = { [K in Table]?: string[] };
+
+export interface Database {
+	/**
+	 * Writes everything or nothing. Resolves once it is safely on the phone.
+	 * Replaces whole records, which must be plain data (pass Svelte state through
+	 * `$state.snapshot`). Bringing back a removed workout means saving its sets too.
+	 */
+	save(put: Changes, remove?: Removals): Promise<void>;
+	get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined>;
+	/** Every live record, by `order` for routines and by `name` for custom exercises. */
+	list<K extends 'routines' | 'customExercises'>(table: K): Promise<Tables[K][]>;
+	/** The workout under way. If there are several, the one started last. */
+	openWorkout(): Promise<Workout | undefined>;
+	/** Live sets of a workout, by `order`. */
+	setsOf(workoutId: string): Promise<WorkoutSet[]>;
+	close(): void;
+}
