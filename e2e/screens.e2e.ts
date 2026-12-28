@@ -46,7 +46,11 @@ async function open(page: Page, screen: string, workout: boolean) {
 		await page.getByRole('link', { name: 'Add exercise' }).tap();
 		await page.getByRole('searchbox').fill(LONG);
 		await page.getByRole('main').getByRole('listitem').getByText(LONG).tap();
-		await expect(page.getByRole('region', { name: LONG })).toBeVisible();
+		// Enough sets for the screen to scroll, or nothing could end up behind the tab bar.
+		for (let number = 2; number <= 6; number++) {
+			await page.getByRole('button', { name: 'Add set' }).tap();
+			await expect(page.getByRole('group', { name: `Set ${number}`, exact: true })).toBeVisible();
+		}
 	}
 	const address = `/${path.replace('custom', custom)}`;
 	await page.goto(address);
@@ -54,7 +58,7 @@ async function open(page: Page, screen: string, workout: boolean) {
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
 	if (ENDLESS.includes(screen)) await expect(page.getByRole('status')).toBeVisible();
 	if (workout && screen === '') {
-		await expect(page.getByRole('region', { name: LONG })).toBeVisible();
+		await expect(page.getByRole('group', { name: 'Set 6', exact: true })).toBeVisible();
 	}
 	await page.waitForLoadState('networkidle');
 	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
@@ -113,16 +117,28 @@ for (const { screen, workout } of cases) {
 		test('the keyboard focus is never hidden', async ({ page }) => {
 			await page.setViewportSize({ width: 360, height: HEIGHT });
 			await open(page, screen, workout);
-			for (const key of ['Tab', 'Shift+Tab']) {
+			const focused = () => page.evaluateHandle(() => document.activeElement);
+			const isBody = (element: Element | null) => element === document.body;
+			const stops = { Tab: 0, 'Shift+Tab': 0 };
+			let first = await focused();
+			for (const key of ['Tab', 'Shift+Tab'] as const) {
 				let end = false;
-				for (let press = 1; press <= MOST_TABS && !end; press++) {
+				while (!end && stops[key] < MOST_TABS) {
 					await page.keyboard.press(key);
-					await expect.poll(() => hiddenFocus(page), `${key} ${press}`).toBe('');
-					end = await page.evaluate(() => document.activeElement === document.body);
-					expect(end && press === 1, 'nothing on the screen gets the focus').toBe(false);
+					await expect.poll(() => hiddenFocus(page), `${key} ${stops[key] + 1}`).toBe('');
+					const now = await focused();
+					if (await now.evaluate(isBody)) break;
+					stops[key]++;
+					if (key === 'Tab' && stops.Tab === 1) first = now;
+					// Going back, Chrome can jump from the first element to the last one.
+					end = key === 'Shift+Tab' && (await now.evaluate((a, b) => a === b, first));
 				}
-				expect(end || ENDLESS.includes(screen), 'the end of the screen was not reached').toBe(true);
 			}
+			expect(stops.Tab, 'nothing on the screen gets the focus').toBeGreaterThan(0);
+			if (ENDLESS.includes(screen)) return;
+			expect(stops.Tab, 'the end of the screen was not reached').toBeLessThan(MOST_TABS);
+			// Fewer on the way back means the focus was lost before the end, one way or the other.
+			expect(stops['Shift+Tab'], 'stops on the way back').toBe(stops.Tab);
 		});
 	});
 }
