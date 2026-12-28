@@ -6,4 +6,9 @@ export const shell: typeof import('../en/shell').shell = {
 		text: 'Não há nada neste endereço.',
 		home: 'Ir para o treino',
 	},
+	failed: {
+		title: 'Não foi possível abrir esta tela',
+		text: 'Verifique sua conexão e tente de novo.',
+		retry: 'Tentar de novo',
+	},
 };

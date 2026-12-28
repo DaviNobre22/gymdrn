@@ -1,0 +1,298 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const SEARCH_MS = 50;
+const MID_RANGE_PHONE = 4; // CPU slowdown compared with this computer
+
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search exercises' });
+const rows = (page: Page) => page.getByRole('main').getByRole('listitem');
+const row = (page: Page, name: string) => rows(page).filter({ hasText: name }).first();
+const count = (page: Page) => page.getByRole('status');
+
+async function openLibrary(page: Page) {
+	await page.goto('/exercises');
+	await expect(count(page)).toHaveText('897 exercises');
+}
+
+async function goOffline(page: Page) {
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Network.clearBrowserCache');
+	await page.context().setOffline(true);
+}
+
+/** Types one letter and returns the time until its results were painted, and what they said. */
+async function typeLetter(page: Page, letter: string) {
+	const painted = page.evaluate(
+		() =>
+			new Promise<{ ms: number; text: string }>((done) => {
+				addEventListener(
+					'input',
+					(event) => {
+						requestAnimationFrame(() => {
+							// Runs right after this frame's layout and paint.
+							const { port1, port2 } = new MessageChannel();
+							port1.onmessage = () =>
+								done({
+									ms: performance.now() - event.timeStamp,
+									text: document.querySelector('[role="status"]')?.textContent ?? '',
+								});
+							port2.postMessage(null);
+						});
+					},
+					{ capture: true, once: true },
+				);
+			}),
+	);
+	await page.keyboard.type(letter);
+	return painted;
+}
+
+test('search shows results in under 50 ms per letter on a slow CPU', async ({ page, context }) => {
+	test.setTimeout(60_000);
+	await openLibrary(page);
+	const cdp = await context.newCDPSession(page);
+	await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
+	const query = 'tríceps pull';
+	const best = Array.from(query, () => Number.POSITIVE_INFINITY);
+	// Best of three: a busy machine only ever makes a run slower.
+	for (let run = 0; run < 3; run++) {
+		await search(page).fill('');
+		await expect(count(page)).toHaveText('897 exercises');
+		await search(page).focus();
+		for (const [index, letter] of [...query].entries()) {
+			const { ms, text } = await typeLetter(page, letter);
+			best[index] = Math.min(best[index] ?? ms, ms);
+			// The results painted in that frame must be the final ones, not the previous letter's.
+			await page.waitForTimeout(150);
+			expect(text).toBe(await count(page).textContent());
+		}
+	}
+	console.log(`search per letter: ${best.map((ms) => ms.toFixed(0)).join(', ')} ms`);
+	expect(Math.max(...best)).toBeLessThan(SEARCH_MS);
+});
+
+test('search and filters combine, and an empty result offers to create the exercise', async ({
+	page,
+}) => {
+	await openLibrary(page);
+	await search(page).fill('BÍCEPS curl');
+	await expect(count(page)).not.toHaveText('897 exercises');
+	const searched = Number.parseInt((await count(page).textContent()) ?? '', 10);
+	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Dumbbell' });
+	await expect(count(page)).not.toHaveText(`${searched} exercises`);
+	const filtered = Number.parseInt((await count(page).textContent()) ?? '', 10);
+	expect(filtered).toBeGreaterThan(0);
+	expect(filtered).toBeLessThan(searched);
+	await expect(rows(page).first()).toContainText('Dumbbell');
+	await page.getByRole('combobox', { name: 'Muscle' }).selectOption({ label: 'Calves' });
+	await expect(count(page)).toHaveText('0 exercises');
+	await expect(page.getByText('No exercises found.')).toBeVisible();
+
+	await page.getByRole('combobox', { name: 'Muscle' }).selectOption({ label: 'Any' });
+	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Any' });
+	await search(page).fill('Zercher sled');
+	await page.getByRole('link', { name: 'Create “Zercher sled”' }).click();
+	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Zercher sled');
+});
+
+test('only the rows near the screen are in the page', async ({ page }) => {
+	await openLibrary(page);
+	const first = await rows(page).first().getAttribute('aria-posinset');
+	expect(first).toBe('1');
+	for (const where of [0, 0.5, 1]) {
+		await page.evaluate(
+			(part) => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * part),
+			where,
+		);
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					// Some row must cover the middle of the screen, or people scroll through blanks.
+					const element = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+					return !!element?.closest('main li');
+				}),
+			)
+			.toBe(true);
+		expect(await rows(page).count()).toBeLessThanOrEqual(40);
+	}
+	await expect(rows(page).last()).toHaveAttribute('aria-posinset', '897');
+	await expect(rows(page).last()).toHaveAttribute('aria-setsize', '897');
+	// The last row can be read above the tab bar.
+	const last = await rows(page).last().boundingBox();
+	const nav = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+	expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(nav?.y ?? 0);
+	// The search stays reachable.
+	await expect(search(page)).toBeInViewport();
+});
+
+test('coming back from an exercise keeps the search, filter and place in the list', async ({
+	page,
+}) => {
+	await openLibrary(page);
+	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Barbell' });
+	await search(page).fill('press');
+	await expect(rows(page).first()).toContainText(/press/i);
+	await page.evaluate(() => scrollTo(0, 900));
+	await page.waitForTimeout(200);
+	const scroll = await page.evaluate(() => scrollY);
+	expect(scroll).toBeGreaterThan(300);
+	const name = await page.evaluate(
+		() =>
+			document
+				.elementFromPoint(innerWidth / 2, innerHeight / 2)
+				?.closest('li')
+				?.querySelector('a')
+				?.getAttribute('href') ?? '',
+	);
+	await page.locator(`main li a[href="${name}"]`).tap();
+	await expect(page.getByRole('heading', { name: 'Instructions' })).toBeVisible();
+	await page.goBack();
+	await expect(search(page)).toHaveValue('press');
+	await expect(page.getByRole('combobox', { name: 'Equipment' })).toHaveValue('barbell');
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll);
+	await expect(page.locator(`main li a[href="${name}"]`)).toBeInViewport();
+});
+
+test('the list loads apart from the instructions, and both work offline', async ({ page }) => {
+	const loaded: string[] = [];
+	page.on('response', async (response) => {
+		const body = await response.text().catch(() => '');
+		if (body.includes('Barbell_Bench_Press_-_Medium_Grip')) {
+			loaded.push(body.includes('Lie back on a flat bench') ? 'instructions' : 'list');
+		}
+	});
+	await page.goto('/', { waitUntil: 'networkidle' });
+	expect(loaded).toEqual([]);
+	await openLibrary(page);
+	await page.waitForLoadState('networkidle');
+	expect(loaded).toEqual(['list']);
+
+	await goOffline(page);
+	await search(page).fill('barbell bench press - medium');
+	await row(page, 'Barbell Bench Press').getByRole('link').tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+		'Barbell Bench Press - Medium Grip',
+	);
+	await expect(page).toHaveTitle('Barbell Bench Press - Medium Grip · gymdrn');
+	const steps = page.getByRole('main').getByRole('listitem');
+	await expect(steps.first()).toContainText('Lie back on a flat bench');
+	await expect(
+		page.getByRole('img', {
+			name: 'Muscle map. Main: Chest. Also works: Shoulders, Triceps.',
+		}),
+	).toBeVisible();
+	await page.getByRole('link', { name: 'All exercises' }).tap();
+	await expect(search(page)).toBeVisible();
+
+	// Opened straight from an address too, and an unknown one is not found.
+	await page.goto('/exercises/Plank');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Plank');
+	await page.goto('/exercises/no-such-exercise');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+	await page.goto('/exercises/Iron_Cross');
+	await expect(page.getByText('There are no instructions for this exercise.')).toBeVisible();
+});
+
+test.describe('in Portuguese', () => {
+	test.use({ locale: 'pt-BR' });
+
+	test('names, muscles and instructions are in Portuguese', async ({ page }) => {
+		await page.goto('/exercises');
+		await page.getByRole('searchbox', { name: 'Buscar exercícios' }).fill('triceps pulley');
+		await row(page, 'Tríceps Pulley').getByRole('link').tap();
+		await expect(page.getByRole('heading', { level: 1 })).toContainText('Tríceps Pulley');
+		await expect(
+			page.getByRole('img', { name: /^Mapa dos músculos\. Principais: Tríceps/ }),
+		).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Como fazer' })).toBeVisible();
+	});
+});
+
+test('a custom exercise can be added, found, edited, and is still there after closing', async ({
+	page,
+}) => {
+	await openLibrary(page);
+	await page.getByRole('link', { name: 'New exercise' }).tap();
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByText('Give the exercise a name.')).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
+	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true');
+
+	await page.getByRole('textbox', { name: 'Name' }).fill('  Empurrar trenó  ');
+	await page.getByRole('group', { name: 'How it’s logged' }).getByText('Time').tap();
+	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Other' });
+	await page.getByRole('combobox', { name: 'Main muscle' }).selectOption({ label: 'Quads' });
+	await page.getByRole('group', { name: 'Also works' }).getByText('Glutes').tap();
+	await page.getByRole('textbox', { name: 'Notes' }).fill('Heavy');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Empurrar trenó');
+	await expect(
+		page.getByRole('img', { name: 'Muscle map. Main: Quads. Also works: Glutes.' }),
+	).toBeVisible();
+	await expect(page.getByText('Heavy')).toBeVisible();
+
+	// The form is gone from the history, so going back doesn't open it again.
+	await page.goBack();
+	await expect(count(page)).toHaveText('898 exercises');
+	await search(page).fill('treno');
+	await expect(count(page)).toHaveText('1 exercise');
+	await expect(rows(page).first()).toContainText('Yours');
+
+	await rows(page).first().getByRole('link').tap();
+	await page.getByRole('link', { name: 'Edit' }).tap();
+	await expect(page.getByRole('combobox', { name: 'Main muscle' })).toHaveValue('quadriceps');
+	await expect(page.getByRole('checkbox', { name: 'Glutes' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Time' })).toBeChecked();
+	await page.getByRole('textbox', { name: 'Name' }).fill('Puxar trenó');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Puxar trenó');
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Puxar trenó');
+
+	await page.goto('/exercises');
+	await expect(count(page)).toHaveText('898 exercises');
+	await search(page).fill('trenó');
+	await expect(row(page, 'Puxar trenó')).toBeVisible();
+	await expect(row(page, 'Empurrar trenó')).toHaveCount(0);
+});
+
+test('a custom exercise that can not be saved says so and keeps what was typed', async ({
+	page,
+}) => {
+	await page.goto('/exercises/new');
+	await page.getByRole('textbox', { name: 'Name' }).fill('Sled push');
+	await page.evaluate(() => {
+		IDBObjectStore.prototype.put = () => {
+			throw new DOMException('full', 'QuotaExceededError');
+		};
+	});
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect(page.getByRole('alert')).toHaveText('Couldn’t save. Nothing was lost: try again.');
+	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Sled push');
+	expect(new URL(page.url()).pathname).toBe('/exercises/new');
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+	test(`the exercise screens are accessible in the ${colorScheme} theme`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme });
+		for (const path of ['/exercises', '/exercises/Barbell_Squat', '/exercises/new']) {
+			await page.goto(path);
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			await page.waitForLoadState('networkidle');
+			await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+			await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
+			const { violations } = await new AxeBuilder({ page }).analyze();
+			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
+			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
+				expect((await target.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);
+			}
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+			);
+			expect(overflow).toBe(0);
+		}
+	});
+}

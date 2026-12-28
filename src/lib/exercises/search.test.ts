@@ -1,0 +1,87 @@
+import { expect, test } from 'vitest';
+import type { Language } from '#lib/i18n/language.ts';
+import { createSearch, type Filters } from './search';
+import type { Exercise } from './types';
+
+const exercise = (en: string, pt: string, more: Partial<Exercise> = {}): Exercise => ({
+	id: en.replaceAll(' ', '_'),
+	en,
+	pt,
+	kind: 'weight',
+	equipment: 'barbell',
+	primary: ['chest'],
+	secondary: [],
+	custom: false,
+	...more,
+});
+
+const all = [
+	exercise('Pullups', 'Barra Fixa', { equipment: 'body-only', primary: ['lats'] }),
+	exercise('Band Assisted Pull-Up', 'Barra Fixa com Elástico', { primary: ['lats'] }),
+	exercise('Barbell Curl', 'Rosca Direta com Barra', { primary: ['biceps'] }),
+	exercise('Dumbbell Bench Press', 'Supino com Halteres', { equipment: 'dumbbell' }),
+	exercise('Bench Press', 'Supino Reto', { secondary: ['triceps'] }),
+	exercise('Triceps Pushdown', 'Tríceps Pulley', { equipment: 'cable', primary: ['triceps'] }),
+	exercise("Farmer's Walk", 'Caminhada do Fazendeiro', { primary: ['forearms'] }),
+];
+
+const find = (query: string, language: Language = 'en', filters: Partial<Filters> = {}) =>
+	createSearch(
+		all,
+		language,
+	)({ query, muscle: null, equipment: null, ...filters }).map((e) => e.en);
+
+test('no query lists everything in alphabetical order of the language shown', () => {
+	expect(find('')).toEqual(all.map((e) => e.en).sort());
+	expect(find('   ', 'pt')[0]).toBe('Pullups');
+	expect(find('', 'pt').at(-1)).toBe('Triceps Pushdown');
+});
+
+test('ignores accents, capitals and punctuation', () => {
+	for (const query of ['tríceps pul', 'TRICEPS PUL', 'triceps  pul ', 'trÍceps, pul']) {
+		expect(find(query, 'pt')).toEqual(['Triceps Pushdown']);
+	}
+	for (const query of ['farmers', "farmer's", 'farmer’s walk']) {
+		expect(find(query)).toEqual(["Farmer's Walk"]);
+	}
+});
+
+test('finds the same exercises however a joined word is written', () => {
+	for (const query of ['pullup', 'pull-up', 'pull up', 'PULL UP']) {
+		expect(find(query).sort(), query).toEqual(['Band Assisted Pull-Up', 'Pullups']);
+	}
+});
+
+test('every word must match, in any order', () => {
+	expect(find('press dumb')).toEqual(['Dumbbell Bench Press']);
+	expect(find('press curl')).toEqual([]);
+	expect(find('zzz')).toEqual([]);
+});
+
+test('searches both languages, the one shown first', () => {
+	expect(find('supino', 'en')).toEqual(['Bench Press', 'Dumbbell Bench Press']);
+	expect(find('bar', 'pt')).toEqual(['Pullups', 'Band Assisted Pull-Up', 'Barbell Curl']);
+	expect(find('bar', 'en').slice(0, 1)).toEqual(['Barbell Curl']);
+});
+
+test('names that start with the query come first, then words that do, then the rest', () => {
+	expect(find('bench')).toEqual(['Bench Press', 'Dumbbell Bench Press']);
+	expect(find('b')).toEqual([
+		'Band Assisted Pull-Up',
+		'Barbell Curl',
+		'Bench Press',
+		'Dumbbell Bench Press',
+		// Only in Portuguese: "Barra Fixa".
+		'Pullups',
+	]);
+	expect(find('ell')).toEqual(['Barbell Curl', 'Dumbbell Bench Press']);
+});
+
+test('filters combine with each other and with the search', () => {
+	expect(find('', 'en', { muscle: 'lats' })).toEqual(['Band Assisted Pull-Up', 'Pullups']);
+	expect(find('', 'en', { muscle: 'lats', equipment: 'body-only' })).toEqual(['Pullups']);
+	expect(find('bench', 'en', { equipment: 'dumbbell' })).toEqual(['Dumbbell Bench Press']);
+	expect(find('bench', 'en', { muscle: 'lats' })).toEqual([]);
+	// Only the main muscles count: the bench press also works the triceps.
+	expect(find('', 'en', { muscle: 'triceps' })).toEqual(['Triceps Pushdown']);
+});
