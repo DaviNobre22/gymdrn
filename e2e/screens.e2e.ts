@@ -46,11 +46,7 @@ async function open(page: Page, screen: string, workout: boolean) {
 		await page.getByRole('link', { name: 'Add exercise' }).tap();
 		await page.getByRole('searchbox').fill(LONG);
 		await page.getByRole('main').getByRole('listitem').getByText(LONG).tap();
-		// Enough sets for the screen to scroll, or nothing could end up behind the tab bar.
-		for (let number = 2; number <= 6; number++) {
-			await page.getByRole('button', { name: 'Add set' }).tap();
-			await expect(page.getByRole('group', { name: `Set ${number}`, exact: true })).toBeVisible();
-		}
+		await expect(page.getByRole('region', { name: LONG })).toBeVisible();
 	}
 	const address = `/${path.replace('custom', custom)}`;
 	await page.goto(address);
@@ -58,7 +54,11 @@ async function open(page: Page, screen: string, workout: boolean) {
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
 	if (ENDLESS.includes(screen)) await expect(page.getByRole('status')).toBeVisible();
 	if (workout && screen === '') {
-		await expect(page.getByRole('group', { name: 'Set 6', exact: true })).toBeVisible();
+		// Enough sets for the screen to scroll, or nothing could end up behind the tab bar.
+		for (let number = 2; number <= 6; number++) {
+			await page.getByRole('button', { name: 'Add set' }).tap();
+			await expect(page.getByRole('group', { name: `Set ${number}`, exact: true })).toBeVisible();
+		}
 	}
 	await page.waitForLoadState('networkidle');
 	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
