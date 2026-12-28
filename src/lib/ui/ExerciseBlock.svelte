@@ -1,5 +1,4 @@
 <script lang="ts">
-import { tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
@@ -10,71 +9,25 @@ let {
 	exerciseId,
 	name,
 	sets,
-	canMoveUp,
-	canMoveDown,
-	onMoveUp,
-	onMoveDown,
-	onRemoveExercise,
-	onRemoveSet,
+	onOptions,
+	onSetOptions,
 }: {
 	exerciseId: string;
 	name: string;
 	sets: SetState[];
-	canMoveUp: boolean;
-	canMoveDown: boolean;
-	onMoveUp: () => void;
-	onMoveDown: () => void;
-	onRemoveExercise: () => void;
-	onRemoveSet: (setId: string) => void;
+	onOptions: (opener: HTMLElement | undefined) => void;
+	onSetOptions: (setId: string, opener: HTMLElement | undefined) => void;
 } = $props();
 
 const w = $derived(i18n.messages.workout);
 const kind = $derived(sets[0]?.kind ?? workoutStore.exercisesById[exerciseId]?.kind ?? 'weight');
 const uid = $props.id();
 const headingId = `${uid}-heading`;
-const menuId = `${uid}-menu`;
 
 let sectionEl = $state<HTMLElement | undefined>(undefined);
 let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
 let triggerEl = $state<HTMLElement | undefined>(undefined);
-let menuEl = $state<HTMLDivElement | undefined>(undefined);
 const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
-
-function positionMenu(): void {
-	if (!triggerEl || !menuEl) return;
-	const rect = triggerEl.getBoundingClientRect();
-	const nav = document.querySelector('nav');
-	const bottomLimit = (nav?.getBoundingClientRect().top ?? window.innerHeight) - 8;
-	const menuRect = menuEl.getBoundingClientRect();
-	const width = menuRect.width || 200;
-	const height = menuRect.height || 152;
-
-	const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-	const belowTop = rect.bottom + 4;
-	const top = belowTop + height <= bottomLimit ? belowTop : Math.max(8, rect.top - height - 4);
-
-	menuEl.style.left = `${left}px`;
-	menuEl.style.top = `${top}px`;
-}
-
-function openMenu(): void {
-	if (!menuEl) return;
-	menuEl.showPopover();
-	positionMenu();
-	const firstEnabled = menuEl.querySelector<HTMLButtonElement>('button:not(:disabled)');
-	firstEnabled?.focus();
-}
-
-async function runAndClose(action: () => void, refocusTrigger: boolean): Promise<void> {
-	menuEl?.hidePopover();
-	action();
-	if (!refocusTrigger) return;
-	// Moving the exercise moves the button, which drops the focus.
-	await tick();
-	if (!triggerEl) return;
-	triggerEl.focus({ preventScroll: true });
-	bringIn(triggerEl);
-}
 
 /** Scrolls as little as shows `element`, clear of the notch and of the message at the top. */
 function bringIn(element: HTMLElement | undefined): void {
@@ -90,8 +43,14 @@ export function reveal(): void {
 	bringIn(sectionEl);
 }
 
-export function focusHeading(): void {
+export function focusOptions(): void {
 	triggerEl?.focus();
+}
+
+/** After a move, which takes the button and its focus elsewhere. */
+export function followOptions(): void {
+	triggerEl?.focus({ preventScroll: true });
+	bringIn(triggerEl);
 }
 
 export function focusSetOptions(setId: string): void {
@@ -115,50 +74,11 @@ export function focusSetOptions(setId: string): void {
 			icon
 			bind:element={triggerEl}
 			aria-label={w.exerciseOptions(name)}
-			aria-haspopup="menu"
-			popovertarget={menuId}
-			onclick={(event) => {
-				event.preventDefault();
-				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
-				else openMenu();
-			}}
+			aria-haspopup="dialog"
+			onclick={() => onOptions(triggerEl)}
 		>
 			<Icon name="more" />
 		</Button>
-
-		<div
-			bind:this={menuEl}
-			id={menuId}
-			popover="auto"
-			ontoggle={(event) => {
-				if (event.newState === 'open') positionMenu();
-			}}
-			class="menu-popover m-0 min-w-48 rounded-control border border-line bg-surface p-1 shadow-lg"
-		>
-			<button
-				type="button"
-				disabled={!canMoveUp}
-				onclick={() => runAndClose(onMoveUp, true)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-ink select-none disabled:opacity-40"
-			>
-				{w.moveUp}
-			</button>
-			<button
-				type="button"
-				disabled={!canMoveDown}
-				onclick={() => runAndClose(onMoveDown, true)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-ink select-none disabled:opacity-40"
-			>
-				{w.moveDown}
-			</button>
-			<button
-				type="button"
-				onclick={() => runAndClose(onRemoveExercise, false)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-danger select-none"
-			>
-				{w.removeExercise}
-			</button>
-		</div>
 	</div>
 
 	<div
@@ -190,7 +110,7 @@ export function focusSetOptions(setId: string): void {
 				{index}
 				lastSet={workoutStore.lastSetFor(exerciseId, index)}
 				fallback={workoutStore.fallbackRowFor(exerciseId, index)}
-				onRemove={() => onRemoveSet(entry.id)}
+				onOptions={(opener) => onSetOptions(entry.id, opener)}
 			/>
 		{/each}
 	</div>
@@ -200,16 +120,3 @@ export function focusSetOptions(setId: string): void {
 		{w.addSet}
 	</Button>
 </section>
-
-<style>
-.menu-popover {
-	position: fixed;
-	inset: auto;
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.menu-item:not(:disabled):hover {
-		background-color: var(--color-fill);
-	}
-}
-</style>

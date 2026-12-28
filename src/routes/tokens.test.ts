@@ -83,6 +83,12 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 			expect(contrast(token('ink', theme), bar)).toBeGreaterThanOrEqual(TEXT);
 			expect(contrast(token('ink', theme), selected)).toBeGreaterThanOrEqual(TEXT);
 			expect(contrast(token('danger', theme), sheet)).toBeGreaterThanOrEqual(TEXT);
+			// The page behind a sheet is dimmed.
+			const dimmed = over(token('glass-thick', theme), over(token('scrim', theme), page));
+			const option = over(token('sheet-fill', theme), dimmed);
+			for (const text of ['ink', 'danger']) {
+				expect(contrast(token(text, theme), option)).toBeGreaterThanOrEqual(TEXT);
+			}
 		}
 	});
 });

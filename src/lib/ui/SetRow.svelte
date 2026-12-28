@@ -12,13 +12,13 @@ let {
 	index,
 	lastSet,
 	fallback,
-	onRemove,
+	onOptions,
 }: {
 	entry: SetState;
 	index: number;
 	lastSet: WorkoutSet | undefined;
 	fallback: { weight: number | null; reps: number | null; seconds: number | null } | undefined;
-	onRemove: () => void;
+	onOptions: (opener: HTMLElement | undefined) => void;
 } = $props();
 
 const w = $derived(i18n.messages.workout);
@@ -72,14 +72,12 @@ const weightId = `${uid}-w`;
 const repsId = `${uid}-r`;
 const minId = `${uid}-m`;
 const secId = `${uid}-s`;
-const menuId = `${uid}-menu`;
 
 let weightEl = $state<HTMLInputElement | undefined>(undefined);
 let repsEl = $state<HTMLInputElement | undefined>(undefined);
 let minEl = $state<HTMLInputElement | undefined>(undefined);
 let secEl = $state<HTMLInputElement | undefined>(undefined);
 let triggerEl = $state<HTMLButtonElement | undefined>(undefined);
-let menuEl = $state<HTMLDivElement | undefined>(undefined);
 
 function focusField(field: SetField | undefined): void {
 	if (field === 'weight') weightEl?.focus();
@@ -110,35 +108,6 @@ beforeNavigate(({ type }) => {
 // And a row that comes back, as after Undo, has no field to leave.
 onMount(() => workoutStore.leaveNumbers(entry));
 
-function positionMenu(): void {
-	if (!triggerEl || !menuEl) return;
-	const rect = triggerEl.getBoundingClientRect();
-	const nav = document.querySelector('nav');
-	const bottomLimit = (nav?.getBoundingClientRect().top ?? window.innerHeight) - 8;
-	const menuRect = menuEl.getBoundingClientRect();
-	const width = menuRect.width || 180;
-	const height = menuRect.height || 56;
-
-	const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-	const belowTop = rect.bottom + 4;
-	const top = belowTop + height <= bottomLimit ? belowTop : Math.max(8, rect.top - height - 4);
-
-	menuEl.style.left = `${left}px`;
-	menuEl.style.top = `${top}px`;
-}
-
-function openMenu(): void {
-	if (!menuEl) return;
-	menuEl.showPopover();
-	positionMenu();
-	menuEl.querySelector<HTMLButtonElement>('button')?.focus();
-}
-
-function handleRemove(): void {
-	menuEl?.hidePopover();
-	onRemove();
-}
-
 export function focusOptions(): void {
 	triggerEl?.focus();
 }
@@ -164,35 +133,12 @@ export function focusOptions(): void {
 			bind:this={triggerEl}
 			type="button"
 			aria-label={w.setOptions(setNumber)}
-			aria-haspopup="menu"
-			popovertarget={menuId}
-			onclick={(event) => {
-				event.preventDefault();
-				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
-				else openMenu();
-			}}
+			aria-haspopup="dialog"
+			onclick={() => onOptions(triggerEl)}
 			class="set-num pressable inline-flex size-12 items-center justify-center rounded-control border border-line bg-fill text-base font-bold text-ink select-none"
 		>
 			{setNumber}
 		</button>
-
-		<div
-			bind:this={menuEl}
-			id={menuId}
-			popover="auto"
-			ontoggle={(event) => {
-				if (event.newState === 'open') positionMenu();
-			}}
-			class="menu-popover m-0 min-w-44 rounded-control border border-line bg-surface p-1 shadow-lg"
-		>
-			<button
-				type="button"
-				onclick={handleRemove}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-danger select-none"
-			>
-				{w.removeSet}
-			</button>
-		</div>
 
 		{#if entry.kind === 'weight'}
 			<div class="min-w-0">
@@ -305,18 +251,9 @@ export function focusOptions(): void {
 	color: var(--color-on-accent);
 }
 
-.menu-popover {
-	position: fixed;
-	inset: auto;
-}
-
 @media (hover: hover) and (pointer: fine) {
 	.set-num:hover {
 		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
-	}
-
-	.menu-item:hover {
-		background-color: var(--color-fill);
 	}
 
 	.done-btn:not(.done-checked):hover {

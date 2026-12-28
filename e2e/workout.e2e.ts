@@ -832,6 +832,7 @@ test('nothing that gets the focus hides behind the undo message', async ({ page 
 	await exercise(page, 'Plank').getByRole('button', { name: 'Options for Plank' }).tap();
 	await page.getByRole('button', { name: 'Remove exercise' }).tap();
 	await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+	await expect(page.locator('dialog:visible')).toHaveCount(0);
 	const { gap, hidden } = await page.evaluate(() => {
 		const toast = document.querySelector('main .glass') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;
@@ -897,6 +898,62 @@ test('sets and exercises can be removed, brought back and moved', async ({ page 
 	await page.reload();
 	await expect(names(page)).toHaveText(['Plank', 'Barbell Squat', 'Pullups']);
 	await expect(sets(page, 'Pullups')).toHaveCount(2);
+});
+
+test('a sheet opens from the bottom and closes by drag, tap outside or Escape', async ({
+	page,
+}) => {
+	await start(page);
+	await add(page, 'Pullups');
+	const opener = page.getByRole('button', { name: 'Options for Pullups' });
+	const sheet = page.getByRole('dialog', { name: 'Pullups' });
+	const height = page.viewportSize()?.height ?? 0;
+	const open = async () => {
+		await opener.tap();
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByRole('heading')).toBeFocused();
+		// On the bottom edge, once it has arrived.
+		await expect
+			.poll(async () => {
+				const box = await sheet.boundingBox();
+				return Math.round((box?.y ?? 0) + (box?.height ?? 0));
+			})
+			.toBe(height);
+	};
+	const closed = async () => {
+		await expect(sheet).toBeHidden();
+		await expect(opener).toBeFocused();
+		await expect(exercise(page, 'Pullups')).toBeVisible();
+	};
+	const drag = async (by: number) => {
+		// From a button, where a finger usually lands: it must not be pressed.
+		const box = await sheet.getByRole('button', { name: 'Remove exercise' }).boundingBox();
+		const y = (box?.y ?? 0) + 20;
+		await page.mouse.move(100, y);
+		await page.mouse.down();
+		await page.mouse.move(100, y + by, { steps: 8 });
+		await page.waitForTimeout(120); // Stops first, so it isn't a throw.
+		await page.mouse.up();
+	};
+
+	await open();
+	await page.keyboard.press('Escape');
+	await closed();
+	await open();
+	await page.touchscreen.tap(100, 60);
+	await closed();
+	await open();
+	await drag(40);
+	await expect
+		.poll(async () => {
+			const box = await sheet.boundingBox();
+			return Math.round((box?.y ?? 0) + (box?.height ?? 0));
+		})
+		.toBe(height);
+	await drag(300);
+	await closed();
+	// The page scrolls again.
+	expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
 });
 
 test('a workout with nothing done can only be continued or discarded', async ({ page }) => {

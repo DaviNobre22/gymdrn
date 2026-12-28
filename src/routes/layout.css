@@ -39,6 +39,11 @@
 	--color-glass-edge: light-dark(rgb(17 17 19 / 10%), rgb(255 255 255 / 14%));
 	--color-glass-fill: light-dark(rgb(17 17 19 / 9%), rgb(255 255 255 / 10%));
 
+	--color-scrim: light-dark(rgb(0 0 0 / 36%), rgb(0 0 0 / 60%));
+	--color-sheet-fill: light-dark(rgb(17 17 19 / 4%), rgb(255 255 255 / 7%));
+	--color-sheet-press: light-dark(rgb(17 17 19 / 12%), rgb(255 255 255 / 14%));
+	--color-sheet-shadow: light-dark(rgb(17 17 19 / 18%), rgb(0 0 0 / 60%));
+
 	/* Outer corner = inner corner + the padding between them. */
 	--radius-chip: 8px;
 	--radius-control: 12px;

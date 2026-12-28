@@ -6,6 +6,7 @@ import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
 import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -17,6 +18,8 @@ const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] 
 let finishBtnEl = $state<HTMLElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
 let undoBtnEl = $state<HTMLElement | undefined>(undefined);
+let optionsSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
+let optionsFor = $state<{ exerciseId: string; setId?: string } | null>(null);
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
 
@@ -24,6 +27,15 @@ function exerciseName(id: string): string {
 	const item = workoutStore.exercisesById[id];
 	return item ? item[i18n.language] : w.unknownExercise;
 }
+
+const optionsTitle = $derived.by(() => {
+	if (!optionsFor) return '';
+	const { exerciseId, setId } = optionsFor;
+	if (!setId) return exerciseName(exerciseId);
+	const index = (workoutStore.setsByExercise[exerciseId] ?? []).findIndex(({ id }) => id === setId);
+	return `${w.set(index + 1)} · ${exerciseName(exerciseId)}`;
+});
+const optionsAt = $derived(optionsFor ? exerciseIds.indexOf(optionsFor.exerciseId) : -1);
 
 const undoText = $derived.by(() => {
 	const item = workoutStore.undoItem;
@@ -56,6 +68,7 @@ $effect(() => {
 	if (workoutStore.actionError !== 'changedElsewhere') return;
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
+	optionsSheet?.close();
 });
 
 // Nothing that gets the focus may hide behind the undo message.
@@ -65,6 +78,28 @@ $effect(() => {
 	root.style.setProperty('--toast-space', '4rem');
 	return () => root.style.removeProperty('--toast-space');
 });
+
+function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
+	optionsFor = { exerciseId, setId };
+	optionsSheet?.open(opener);
+}
+
+async function handleMove(by: -1 | 1): Promise<void> {
+	if (!optionsFor) return;
+	const { exerciseId } = optionsFor;
+	optionsSheet?.close();
+	workoutStore.moveExercise(exerciseId, by);
+	await tick();
+	blockRefs[exerciseId]?.followOptions();
+}
+
+function handleRemove(): void {
+	if (!optionsFor) return;
+	const { exerciseId, setId } = optionsFor;
+	optionsSheet?.close();
+	if (setId) void handleRemoveSet(exerciseId, setId);
+	else void handleRemoveExercise(exerciseId);
+}
 
 async function handleRemoveSet(exerciseId: string, setId: string): Promise<void> {
 	workoutStore.removeSet(exerciseId, setId);
@@ -85,7 +120,7 @@ async function handleUndo(): Promise<void> {
 	if (target.focusSetId) {
 		blockRefs[target.focusExerciseId]?.focusSetOptions(target.focusSetId);
 	} else {
-		blockRefs[target.focusExerciseId]?.focusHeading();
+		blockRefs[target.focusExerciseId]?.focusOptions();
 	}
 }
 
@@ -145,18 +180,14 @@ async function focusStart(): Promise<void> {
 		<div class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}">
 			{@render alert('sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10')}
 
-			{#each exerciseIds as exerciseId, index (exerciseId)}
+			{#each exerciseIds as exerciseId (exerciseId)}
 				<ExerciseBlock
 					bind:this={blockRefs[exerciseId]}
 					{exerciseId}
 					name={exerciseName(exerciseId)}
 					sets={workoutStore.setsByExercise[exerciseId] ?? []}
-					canMoveUp={index > 0}
-					canMoveDown={index < exerciseIds.length - 1}
-					onMoveUp={() => workoutStore.moveExercise(exerciseId, -1)}
-					onMoveDown={() => workoutStore.moveExercise(exerciseId, 1)}
-					onRemoveExercise={() => handleRemoveExercise(exerciseId)}
-					onRemoveSet={(setId) => handleRemoveSet(exerciseId, setId)}
+					onOptions={(opener) => openOptions(opener, exerciseId)}
+					onSetOptions={(setId, opener) => openOptions(opener, exerciseId, setId)}
 				/>
 			{/each}
 
@@ -183,6 +214,39 @@ async function focusStart(): Promise<void> {
 				</div>
 			</div>
 		{/if}
+
+		<Sheet bind:this={optionsSheet} title={optionsTitle}>
+			<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
+				{#if !optionsFor?.setId}
+					<Button
+						variant="plain"
+						disabled={optionsAt <= 0}
+						onclick={() => handleMove(-1)}
+						class="min-h-14! justify-start! gap-3! rounded-none!"
+					>
+						<Icon name="arrow-up" />
+						{w.moveUp}
+					</Button>
+					<Button
+						variant="plain"
+						disabled={optionsAt === exerciseIds.length - 1}
+						onclick={() => handleMove(1)}
+						class="min-h-14! justify-start! gap-3! rounded-none!"
+					>
+						<Icon name="arrow-down" />
+						{w.moveDown}
+					</Button>
+				{/if}
+				<Button
+					variant="danger"
+					onclick={handleRemove}
+					class="min-h-14! justify-start! gap-3! rounded-none!"
+				>
+					<Icon name="trash" />
+					{optionsFor?.setId ? w.removeSet : w.removeExercise}
+				</Button>
+			</div>
+		</Sheet>
 
 		<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
 	{:else}
