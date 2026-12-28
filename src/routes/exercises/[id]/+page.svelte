@@ -59,26 +59,22 @@ $effect(() => {
 });
 </script>
 
-<Screen {title}>
-	<div class="-mt-2 flex flex-wrap items-center justify-between gap-2">
-		<a
-			href="/exercises"
-			class="pressable inline-flex min-h-12 items-center gap-1 rounded-lg pr-3 text-base font-medium text-action select-none"
-		>
-			<Icon name="back" class="size-5" />
-			<span>{ex.back}</span>
-		</a>
-
+<Screen {title} back={{ href: '/exercises', label: ex.back }}>
+	{#snippet action()}
 		{#if exercise.custom}
-			<Button variant="quiet" href={`/exercises/${encodeURIComponent(exercise.id)}/edit`}>
+			<Button
+				variant="quiet"
+				href={`/exercises/${encodeURIComponent(exercise.id)}/edit`}
+				class="px-3 whitespace-nowrap"
+			>
 				<Icon name="edit" class="size-5" />
 				<span>{ex.edit}</span>
 			</Button>
 		{/if}
-	</div>
+	{/snippet}
 
 	{#if metaLine}
-		<p class="-mt-4 text-base text-muted">{metaLine}</p>
+		<p class="-mt-5 text-base text-muted">{metaLine}</p>
 	{/if}
 
 	<MuscleMap primary={exercise.primary} secondary={exercise.secondary} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { untrack } from 'svelte';
 import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import type { Kind } from '#lib/db/types.ts';
@@ -6,8 +7,8 @@ import { EQUIPMENT, MUSCLES } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Choice, { type ChoiceOption } from '#lib/ui/Choice.svelte';
-import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import Select from '#lib/ui/Select.svelte';
 import { goto } from '$app/navigation';
 
 interface InitialValues {
@@ -40,8 +41,13 @@ const collator = $derived(new Intl.Collator(i18n.language, { sensitivity: 'base'
 const sortedMuscles = $derived(
 	[...MUSCLES].sort((a, b) => collator.compare(muscleNames[a], muscleNames[b])),
 );
-const sortedEquipment = $derived(
-	[...EQUIPMENT].sort((a, b) => collator.compare(equipmentNames[a], equipmentNames[b])),
+const muscleOptions = $derived(
+	sortedMuscles.map((value) => ({ value, label: muscleNames[value] })),
+);
+const equipmentOptions = $derived(
+	[...EQUIPMENT]
+		.sort((a, b) => collator.compare(equipmentNames[a], equipmentNames[b]))
+		.map((value) => ({ value, label: equipmentNames[value] })),
 );
 const kindOptions = $derived<readonly ChoiceOption<Kind>[]>([
 	{ value: 'weight', label: form.kinds.weight },
@@ -49,24 +55,12 @@ const kindOptions = $derived<readonly ChoiceOption<Kind>[]>([
 	{ value: 'time', label: form.kinds.time },
 ]);
 
-let name = $state('');
-let kind = $state<Kind>('weight');
-let equipment = $state('');
-let primaryMuscle = $state('');
-let secondaryMuscles = $state<string[]>([]);
-let notes = $state('');
-let initialized = $state(false);
-
-$effect.pre(() => {
-	if (initialized) return;
-	initialized = true;
-	name = initial.name;
-	kind = initial.kind;
-	equipment = initial.equipment;
-	primaryMuscle = initial.primaryMuscle;
-	secondaryMuscles = [...initial.secondaryMuscles];
-	notes = initial.notes;
-});
+let name = $state(untrack(() => initial.name));
+let kind = $state<Kind>(untrack(() => initial.kind));
+let equipment = $state(untrack(() => initial.equipment));
+let primaryMuscle = $state(untrack(() => initial.primaryMuscle));
+let secondaryMuscles = $state<string[]>(untrack(() => [...initial.secondaryMuscles]));
+let notes = $state(untrack(() => initial.notes));
 
 let nameError = $state(false);
 let saveFailed = $state(false);
@@ -76,8 +70,6 @@ let nameInput = $state<HTMLInputElement | undefined>(undefined);
 const uid = $props.id();
 const nameId = `${uid}-name`;
 const nameErrorId = `${uid}-name-error`;
-const equipmentId = `${uid}-equipment`;
-const primaryId = `${uid}-primary`;
 const notesId = `${uid}-notes`;
 
 function toggleSecondary(muscle: string) {
@@ -134,15 +126,7 @@ async function handleSubmit(event: SubmitEvent) {
 }
 </script>
 
-<Screen {title}>
-	<a
-		href={backHref}
-		class="pressable -mt-2 inline-flex min-h-12 w-fit items-center gap-1 rounded-lg pr-3 text-base font-medium text-action select-none"
-	>
-		<Icon name="back" class="size-5" />
-		<span>{backLabel}</span>
-	</a>
-
+<Screen {title} back={{ href: backHref, label: backLabel }}>
 	<form class="flex flex-col gap-6" novalidate onsubmit={handleSubmit}>
 		{#if saveFailed}
 			<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
@@ -173,33 +157,19 @@ async function handleSubmit(event: SubmitEvent) {
 
 		<Choice label={form.kind} options={kindOptions} bind:value={kind} />
 
-		<div class="flex flex-col gap-2">
-			<label for={equipmentId} class="text-sm font-semibold text-text">{form.equipment}</label>
-			<select
-				id={equipmentId}
-				bind:value={equipment}
-				class="min-h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-text"
-			>
-				<option value="">{form.noEquipment}</option>
-				{#each sortedEquipment as item (item)}
-					<option value={item}>{equipmentNames[item]}</option>
-				{/each}
-			</select>
-		</div>
+		<Select
+			label={form.equipment}
+			bind:value={equipment}
+			options={equipmentOptions}
+			emptyLabel={form.noEquipment}
+		/>
 
-		<div class="flex flex-col gap-2">
-			<label for={primaryId} class="text-sm font-semibold text-text">{form.mainMuscle}</label>
-			<select
-				id={primaryId}
-				bind:value={primaryMuscle}
-				class="min-h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-text"
-			>
-				<option value="">{form.noMuscle}</option>
-				{#each sortedMuscles as muscle (muscle)}
-					<option value={muscle}>{muscleNames[muscle]}</option>
-				{/each}
-			</select>
-		</div>
+		<Select
+			label={form.mainMuscle}
+			bind:value={primaryMuscle}
+			options={muscleOptions}
+			emptyLabel={form.noMuscle}
+		/>
 
 		<fieldset class="flex flex-col gap-2">
 			<legend class="mb-2 text-sm font-semibold text-text">{form.otherMuscles}</legend>

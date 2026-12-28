@@ -191,37 +191,47 @@ function muscleClass(muscle: Muscle): string {
 </figure>
 
 <style>
+figure {
+	--muscle-neutral: var(--color-surface);
+	--muscle-secondary: light-dark(
+		color-mix(in srgb, var(--color-action) 70%, var(--color-bg)),
+		color-mix(in srgb, var(--color-action) 58%, var(--color-surface))
+	);
+}
+
 .body-shell {
-	fill: var(--color-surface);
+	fill: var(--color-bg);
 	stroke: var(--color-line);
 	stroke-width: 1.25;
 	stroke-linejoin: round;
 }
 
 .muscle {
-	fill: color-mix(in srgb, var(--color-line) 55%, var(--color-surface));
-	stroke: var(--color-surface);
-	stroke-width: 1;
+	fill: var(--muscle-neutral);
+	stroke: var(--color-line);
+	stroke-width: 0.75;
 	stroke-linejoin: round;
 }
 
 .muscle.secondary {
-	fill: color-mix(in srgb, var(--color-action) 38%, var(--color-surface));
+	fill: var(--muscle-secondary);
+	stroke: var(--color-bg);
 }
 
 .muscle.primary {
 	fill: var(--color-action);
+	stroke: var(--color-bg);
 }
 
 .center-line {
-	stroke: var(--color-surface);
+	stroke: var(--color-bg);
 	stroke-width: 1.25;
 	stroke-linecap: round;
 }
 
 .ab-line {
 	fill: none;
-	stroke: var(--color-surface);
+	stroke: var(--color-bg);
 	stroke-width: 0.9;
 	stroke-linecap: round;
 }
@@ -231,7 +241,6 @@ function muscleClass(muscle: Muscle): string {
 }
 
 .swatch-secondary {
-	background-color: color-mix(in srgb, var(--color-action) 38%, var(--color-surface));
-	border: 1px solid var(--color-line);
+	background-color: var(--muscle-secondary);
 }
 </style>

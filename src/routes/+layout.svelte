@@ -25,5 +25,5 @@ $effect(() => {
 });
 </script>
 
-{@render children()}
 <TabBar />
+{@render children()}

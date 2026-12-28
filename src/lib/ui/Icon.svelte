@@ -1,5 +1,6 @@
 <script module lang="ts">
-export type IconName = 'workout' | 'exercises' | 'history' | 'settings' | 'back' | 'plus' | 'edit';
+export type IconName =
+	'workout' | 'exercises' | 'history' | 'settings' | 'back' | 'plus' | 'edit' | 'chevron-down';
 </script>
 
 <script lang="ts">
@@ -25,6 +26,8 @@ let { name, class: className = 'size-6' }: { name: IconName; class?: string } = 
 		<path d="M12 7v5l3 2" />
 	{:else if name === 'back'}
 		<path d="M15 5l-7 7 7 7" />
+	{:else if name === 'chevron-down'}
+		<path d="M6 9l6 6 6-6" />
 	{:else if name === 'plus'}
 		<path d="M12 5v14M5 12h14" />
 	{:else if name === 'edit'}

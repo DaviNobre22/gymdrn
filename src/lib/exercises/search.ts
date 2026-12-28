@@ -11,6 +11,7 @@ interface FoldedName {
 	spaced: string;
 	tight: string;
 	words: string[];
+	wordStarts: number[];
 }
 
 interface Entry {
@@ -28,12 +29,27 @@ function fold(text: string): FoldedName {
 		.replaceAll(/[^a-z0-9]+/g, ' ')
 		.trim();
 	const words = spaced ? spaced.split(' ') : [];
-	return { spaced, tight: words.join(''), words };
+	const wordStarts: number[] = [];
+	let offset = 0;
+	for (const word of words) {
+		wordStarts.push(offset);
+		offset += word.length;
+	}
+	return { spaced, tight: words.join(''), words, wordStarts };
+}
+
+function matchesTerm(name: FoldedName, term: string): boolean {
+	if (name.spaced.includes(term)) return true;
+	if (!name.tight.includes(term)) return false;
+	for (const start of name.wordStarts) {
+		if (name.tight.startsWith(term, start)) return true;
+	}
+	return false;
 }
 
 function matchesAll(name: FoldedName, terms: readonly string[]): boolean {
 	for (const term of terms) {
-		if (!name.tight.includes(term)) return false;
+		if (!matchesTerm(name, term)) return false;
 	}
 	return true;
 }
