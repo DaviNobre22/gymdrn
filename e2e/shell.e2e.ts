@@ -176,8 +176,9 @@ test.describe('before the app code runs', () => {
 				await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${own}`));
 				const code = (await Promise.all(bodies)).join('\n');
 				for (const tab of TABS.slice(1)) {
-					expect(code).toContain(tab[own]);
-					expect(code).not.toContain(tab[other]);
+					// As a whole text: the database has a table called customExercises.
+					expect(code).toMatch(new RegExp(`["'\`]${tab[own]}["'\`]`));
+					expect(code).not.toMatch(new RegExp(`["'\`]${tab[other]}["'\`]`));
 				}
 			});
 		});

@@ -21,7 +21,7 @@ const set = (page: Page, name: string, number: number) =>
 const sets = (page: Page, name: string) =>
 	exercise(page, name).getByRole('group', { name: /^Set \d+$/ });
 const field = (row: Locator, name: string) => row.getByRole('textbox', { name, exact: true });
-const done = (row: Locator) => row.getByRole('checkbox', { name: 'Done' });
+const done = (row: Locator) => row.getByRole('button', { name: 'Done', exact: true });
 const names = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
 
 async function start(page: Page) {
@@ -148,13 +148,13 @@ test('a whole workout with the three kinds of sets, with no signal', async ({ pa
 	await field(squat, 'Weight (kg)').fill('82,5');
 	await field(squat, 'Reps').fill('8');
 	await done(squat).tap();
-	await expect(done(squat)).toBeChecked();
+	await expect(done(squat)).toHaveAttribute('aria-pressed', 'true');
 
 	await add(page, 'Pullups');
 	await expect(field(set(page, 'Pullups', 1), 'Weight (kg)')).toHaveCount(0);
 	await field(set(page, 'Pullups', 1), 'Reps').fill('12');
 	await done(set(page, 'Pullups', 1)).tap();
-	await expect(done(set(page, 'Pullups', 1))).toBeChecked();
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
 
 	await add(page, 'Plank');
 	const plank = set(page, 'Plank', 1);
@@ -162,7 +162,7 @@ test('a whole workout with the three kinds of sets, with no signal', async ({ pa
 	await field(plank, 'Minutes').fill('1');
 	await field(plank, 'Seconds').fill('30');
 	await done(plank).tap();
-	await expect(done(plank)).toBeChecked();
+	await expect(done(plank)).toHaveAttribute('aria-pressed', 'true');
 
 	// With no last time, a new set offers the numbers of the one above.
 	await exercise(page, 'Barbell Squat').getByRole('button', { name: 'Add set' }).tap();
@@ -170,14 +170,14 @@ test('a whole workout with the three kinds of sets, with no signal', async ({ pa
 	await expect(field(second, 'Weight (kg)')).toHaveAttribute('placeholder', '82.5');
 	await field(second, 'Reps').fill('6');
 	await done(second).tap();
-	await expect(done(second)).toBeChecked();
+	await expect(done(second)).toHaveAttribute('aria-pressed', 'true');
 
 	// A done set can be corrected, and unmarked.
 	await field(squat, 'Reps').fill('9');
 	await done(plank).tap();
-	await expect(done(plank)).not.toBeChecked();
+	await expect(done(plank)).toHaveAttribute('aria-pressed', 'false');
 	await done(plank).tap();
-	await expect(done(plank)).toBeChecked();
+	await expect(done(plank)).toHaveAttribute('aria-pressed', 'true');
 	await exercise(page, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
 	await expect(sets(page, 'Pullups')).toHaveCount(2);
 
@@ -224,23 +224,26 @@ test('each set shows last time’s numbers, and takes them when nothing was type
 	await expect(sets(page, 'Barbell Squat')).toHaveCount(2);
 	const [first, second] = [set(page, 'Barbell Squat', 1), set(page, 'Barbell Squat', 2)];
 	await expect(first).toContainText('82.5 × 8');
+	// What each number is can be seen, not only heard.
+	await expect(exercise(page, 'Barbell Squat').getByText('kg', { exact: true })).toBeVisible();
+	await expect(exercise(page, 'Barbell Squat').getByText('reps', { exact: true })).toBeVisible();
 	await expect(second).toContainText('80 × 6');
 	await expect(field(first, 'Weight (kg)')).toHaveValue('');
 	await expect(field(first, 'Weight (kg)')).toHaveAttribute('placeholder', '82.5');
 	await expect(field(second, 'Reps')).toHaveAttribute('placeholder', '6');
 
 	await done(first).tap();
-	await expect(done(first)).toBeChecked();
+	await expect(done(first)).toHaveAttribute('aria-pressed', 'true');
 	await expect(field(first, 'Weight (kg)')).toHaveValue('82.5');
 	await field(second, 'Weight (kg)').fill('85');
 	await done(second).tap();
-	await expect(done(second)).toBeChecked();
+	await expect(done(second)).toHaveAttribute('aria-pressed', 'true');
 	// Past the end of last time, the last set of last time.
 	await exercise(page, 'Barbell Squat').getByRole('button', { name: 'Add set' }).tap();
 	const third = set(page, 'Barbell Squat', 3);
 	await expect(field(third, 'Weight (kg)')).toHaveAttribute('placeholder', '80');
 	await done(third).tap();
-	await expect(done(third)).toBeChecked();
+	await expect(done(third)).toHaveAttribute('aria-pressed', 'true');
 
 	await add(page, 'Pullups');
 	await expect(set(page, 'Pullups', 1)).toContainText('12');
@@ -248,7 +251,7 @@ test('each set shows last time’s numbers, and takes them when nothing was type
 	const plank = set(page, 'Plank', 1);
 	await expect(plank).toContainText('1:30');
 	await done(plank).tap();
-	await expect(done(plank)).toBeChecked();
+	await expect(done(plank)).toHaveAttribute('aria-pressed', 'true');
 
 	const phone = await saved(page);
 	const open = phone.workouts.find(({ finishedAt }) => finishedAt === 0);
@@ -273,23 +276,27 @@ test('a set with nothing to take, or a wrong number, is not marked done', async 
 	await done(squat).tap();
 	await expect(field(squat, 'Reps')).toBeFocused();
 	await expect(squat.getByRole('alert')).toHaveText('Fill in the numbers first.');
-	await expect(done(squat)).not.toBeChecked();
+	await expect(done(squat)).toHaveAttribute('aria-pressed', 'false');
 	await field(squat, 'Reps').fill('8,5');
 	await done(squat).tap();
 	await expect(field(squat, 'Reps')).toBeFocused();
-	await expect(done(squat)).not.toBeChecked();
+	await expect(done(squat)).toHaveAttribute('aria-pressed', 'false');
 	expect((await saved(page)).sets).toMatchObject([{ doneAt: null }]);
 	await field(squat, 'Reps').fill('8');
 	await expect(squat.getByRole('alert')).toHaveCount(0);
 	await done(squat).tap();
-	await expect(done(squat)).toBeChecked();
+	await expect(done(squat)).toHaveAttribute('aria-pressed', 'true');
 	// Emptying or breaking a field of a done set must not leave a done set without numbers.
 	await field(squat, 'Reps').fill('');
 	await field(squat, 'Weight (kg)').fill('x');
 	await page.waitForTimeout(300);
 	const [row] = (await saved(page)).sets;
 	if (row?.doneAt !== null) expect(row).toMatchObject({ weight: 80, reps: 8 });
-	expect(await done(squat).isChecked()).toBe(row?.doneAt !== null);
+	expect(await done(squat).getAttribute('aria-pressed')).toBe(String(row?.doneAt !== null));
+	// Leaving the field puts back what is saved, so the screen and the phone agree.
+	await field(squat, 'Weight (kg)').blur();
+	await expect(field(squat, 'Weight (kg)')).toHaveValue('80');
+	await expect(field(squat, 'Reps')).toHaveValue('8');
 });
 
 test('a set shows as done only after it is on the phone', async ({ page }) => {
@@ -304,11 +311,11 @@ test('a set shows as done only after it is on the phone', async ({ page }) => {
 	});
 	await done(pullups).tap();
 	await page.waitForTimeout(500);
-	await expect(done(pullups)).not.toBeChecked();
+	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'false');
 	await page.evaluate(() => {
 		window.writes = undefined;
 	});
-	await expect(done(pullups)).toBeChecked();
+	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'true');
 	expect((await saved(page)).sets[0]?.doneAt).toBeGreaterThan(0);
 });
 
@@ -324,14 +331,14 @@ test('a failed save is shown, never looks done, and can be tried again', async (
 	});
 	await done(pullups).tap();
 	await expect(pullups.getByRole('alert')).toHaveText('Couldn’t save this set. Try again.');
-	await expect(done(pullups)).not.toBeChecked();
+	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'false');
 	await expect(field(pullups, 'Reps')).toHaveValue('12');
 	expect((await saved(page)).sets[0]?.doneAt).toBeNull();
 	await page.evaluate(() => {
 		window.writes = undefined;
 	});
 	await done(pullups).tap();
-	await expect(done(pullups)).toBeChecked();
+	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'true');
 	await expect(pullups.getByRole('alert')).toHaveCount(0);
 
 	// What was typed while saving failed is kept, and saved with the next change.
@@ -369,8 +376,8 @@ test('changes made while another is being saved are all kept', async ({ page }) 
 	await page.evaluate(() => {
 		window.writes = undefined;
 	});
-	await expect(done(first)).toBeChecked();
-	await expect(done(second)).toBeChecked();
+	await expect(done(first)).toHaveAttribute('aria-pressed', 'true');
+	await expect(done(second)).toHaveAttribute('aria-pressed', 'true');
 	await expect(field(first, 'Reps')).toHaveValue('9');
 	await expect.poll(async () => (await saved(page)).sets.length).toBe(3);
 	const phone = await saved(page);
@@ -380,6 +387,139 @@ test('changes made while another is being saved are all kept', async ({ page }) 
 	]);
 	expect(phone.sets.map(({ doneAt }) => doneAt !== null)).toEqual([true, true, false]);
 	expect(phone.workouts).toHaveLength(1);
+});
+
+test('changes to the exercises made while another is being saved are all kept', async ({
+	page,
+}) => {
+	await controlWrites(page);
+	await start(page);
+	for (const name of ['Barbell Squat', 'Pullups', 'Plank']) await add(page, name);
+	const pullups = set(page, 'Pullups', 1);
+	await field(pullups, 'Reps').fill('12');
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await done(pullups).tap();
+	await page.getByRole('button', { name: 'Options for Barbell Squat' }).tap();
+	await page.getByRole('button', { name: 'Remove exercise' }).tap();
+	await page.getByRole('button', { name: 'Options for Plank' }).tap();
+	await page.getByRole('button', { name: 'Move up' }).tap();
+	await expect(names(page)).toHaveText(['Plank', 'Pullups']);
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'true');
+	await expect
+		.poll(async () => (await saved(page)).workouts[0]?.exerciseIds)
+		.toEqual(['Plank', 'Pullups']);
+	expect((await saved(page)).sets).toHaveLength(2);
+	await page.reload();
+	await expect(names(page)).toHaveText(['Plank', 'Pullups']);
+});
+
+test('an exercise that could not be added says so, and is really there after trying again', async ({
+	page,
+}) => {
+	await controlWrites(page);
+	await start(page);
+	await page.getByRole('link', { name: 'Add exercise' }).tap();
+	await page.getByRole('searchbox', { name: 'Search exercises' }).fill('Pullups');
+	const row = page.getByRole('main').getByRole('listitem').getByText('Pullups', { exact: true });
+	await expect(row).toBeVisible();
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	await row.tap();
+	await expect(page.getByRole('alert')).toHaveText('Couldn’t add this exercise. Try again.');
+	await expect(page.getByRole('alert')).toBeInViewport();
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await row.tap();
+	await expect(exercise(page, 'Pullups')).toBeVisible();
+	const phone = await saved(page);
+	expect(phone.workouts[0]?.exerciseIds).toEqual(['Pullups']);
+	expect(phone.sets).toHaveLength(1);
+	await page.reload();
+	await expect(sets(page, 'Pullups')).toHaveCount(1);
+});
+
+test('a removal that could not be saved is saved later, and never comes back', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Barbell Squat');
+	await add(page, 'Pullups');
+	await exercise(page, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
+	for (const number of [1, 2]) {
+		await field(set(page, 'Pullups', number), 'Reps').fill(String(number + 10));
+		await done(set(page, 'Pullups', number)).tap();
+		await expect(done(set(page, 'Pullups', number))).toHaveAttribute('aria-pressed', 'true');
+	}
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	await set(page, 'Pullups', 1).getByRole('button', { name: 'Options for set 1' }).tap();
+	await page.getByRole('button', { name: 'Remove set' }).tap();
+	await expect(page.getByRole('alert').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Options for Barbell Squat' }).tap();
+	await page.getByRole('button', { name: 'Remove exercise' }).tap();
+	await expect(names(page)).toHaveText(['Pullups']);
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).tap();
+	await expect(page.getByRole('status')).toHaveText('Workout saved.');
+	const phone = await saved(page);
+	expect(phone.workouts[0]?.exerciseIds).toEqual(['Pullups']);
+	expect(phone.sets).toMatchObject([{ exerciseId: 'Pullups', reps: 12 }]);
+});
+
+test('a workout that could not be finished stays open with everything in it', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	const pullups = set(page, 'Pullups', 1);
+	await field(pullups, 'Reps').fill('12');
+	await done(pullups).tap();
+	await expect(done(pullups)).toHaveAttribute('aria-pressed', 'true');
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
+	// The number keyboard must not jump up and cover the buttons.
+	await expect(dialog.getByRole('textbox')).not.toBeFocused();
+	await dialog.getByRole('textbox').fill('Back');
+	await dialog.getByRole('button', { name: 'Finish workout' }).tap();
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	expect((await saved(page)).workouts[0]?.finishedAt).toBe(0);
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await dialog.getByRole('button', { name: 'Finish workout' }).tap();
+	await expect(page.getByRole('status')).toHaveText('Workout saved.');
+	expect((await saved(page)).workouts[0]).toMatchObject({ name: 'Back' });
+	// Old news once the person has been somewhere else.
+	await page.getByRole('link', { name: 'Settings', exact: true }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
+	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+	await expect(page.getByText('Workout saved.')).toHaveCount(0);
+});
+
+test('there is never more than one open workout', async ({ page }) => {
+	await page.goto('/workout/add');
+	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+	expect(new URL(page.url()).pathname).toBe('/');
+	await page.getByRole('button', { name: 'Start workout' }).evaluate((button: HTMLElement) => {
+		button.click();
+		button.click();
+	});
+	await expect(page.getByRole('link', { name: 'Add exercise' })).toBeVisible();
+	await page.waitForTimeout(200);
+	expect((await saved(page)).workouts).toHaveLength(1);
 });
 
 test('closing the app in the middle of a workout loses nothing', async ({ baseURL }) => {
@@ -393,7 +533,7 @@ test('closing the app in the middle of a workout loses nothing', async ({ baseUR
 		await field(squat(), 'Weight (kg)').fill('82.5');
 		await field(squat(), 'Reps').fill('8');
 		await done(squat()).tap();
-		await expect(done(squat())).toBeChecked();
+		await expect(done(squat())).toHaveAttribute('aria-pressed', 'true');
 		await field(set(page, 'Pullups', 1), 'Reps').fill('11');
 		await expect
 			.poll(async () => (await saved(page)).sets.some(({ reps }) => reps === 11))
@@ -401,10 +541,10 @@ test('closing the app in the middle of a workout loses nothing', async ({ baseUR
 
 		const check = async () => {
 			await expect(names(page)).toHaveText(['Barbell Squat', 'Pullups']);
-			await expect(done(squat())).toBeChecked();
+			await expect(done(squat())).toHaveAttribute('aria-pressed', 'true');
 			await expect(field(squat(), 'Weight (kg)')).toHaveValue('82.5');
 			await expect(field(set(page, 'Pullups', 1), 'Reps')).toHaveValue('11');
-			await expect(done(set(page, 'Pullups', 1))).not.toBeChecked();
+			await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'false');
 		};
 		// Another tab and back, a reload, and the app really closed.
 		await page.getByRole('link', { name: 'Settings', exact: true }).tap();
@@ -454,7 +594,7 @@ test('sets and exercises can be removed, brought back and moved', async ({ page 
 
 	await field(set(page, 'Pullups', 1), 'Reps').fill('12');
 	await done(set(page, 'Pullups', 1)).tap();
-	await expect(done(set(page, 'Pullups', 1))).toBeChecked();
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
 	await exercise(page, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
 	await field(set(page, 'Pullups', 2), 'Reps').fill('9');
 
@@ -465,7 +605,7 @@ test('sets and exercises can be removed, brought back and moved', async ({ page 
 	await expect(field(set(page, 'Pullups', 1), 'Reps')).toHaveValue('9');
 	await undo.tap();
 	await expect(sets(page, 'Pullups')).toHaveCount(2);
-	await expect(done(set(page, 'Pullups', 1))).toBeChecked();
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
 	await expect(field(set(page, 'Pullups', 1), 'Reps')).toHaveValue('12');
 
 	const options = (name: string) => page.getByRole('button', { name: `Options for ${name}` });
@@ -475,7 +615,7 @@ test('sets and exercises can be removed, brought back and moved', async ({ page 
 	await expect.poll(async () => (await saved(page)).sets.length).toBe(2);
 	await undo.tap();
 	await expect(names(page)).toHaveText(['Barbell Squat', 'Pullups', 'Plank']);
-	await expect(done(set(page, 'Pullups', 1))).toBeChecked();
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
 	await expect(field(set(page, 'Pullups', 2), 'Reps')).toHaveValue('9');
 
 	await options('Plank').tap();
@@ -539,8 +679,11 @@ test.describe('in Portuguese', () => {
 		await page.getByRole('main').getByRole('listitem').first().tap();
 		const first = page.getByRole('group', { name: 'Série 1', exact: true });
 		await expect(first).toContainText('82,5 × 8');
-		await first.getByRole('checkbox', { name: 'Feita' }).tap();
-		await expect(first.getByRole('checkbox', { name: 'Feita' })).toBeChecked();
+		await first.getByRole('button', { name: 'Feita', exact: true }).tap();
+		await expect(first.getByRole('button', { name: 'Feita', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
 		await expect(first.getByRole('textbox', { name: 'Carga (kg)' })).toHaveValue('82,5');
 	});
 });
@@ -570,7 +713,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await add(page, 'Plank');
 		const squat = set(page, 'Barbell Squat', 1);
 		await done(squat).tap();
-		await expect(done(squat)).toBeChecked();
+		await expect(done(squat)).toHaveAttribute('aria-pressed', 'true');
 		await check('workout');
 		const targets = page.getByRole('main').locator('a, button, input');
 		for (const target of await targets.all()) {
@@ -586,7 +729,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await expect(weight).toHaveAttribute('inputmode', 'decimal');
 		await expect(field(squat, 'Reps')).toHaveAttribute('inputmode', 'numeric');
 		const size = await weight.evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize));
-		expect(size).toBeGreaterThanOrEqual(16);
+		expect(size).toBeGreaterThanOrEqual(20);
 		await weight.fill('1000.25');
 		const cut = await weight.evaluate((e) => e.scrollWidth > e.clientWidth);
 		expect(cut).toBe(false);
@@ -618,7 +761,7 @@ test('marking a set done answers in under 100 ms with 5 years of workouts', asyn
 					'click',
 					(event) => {
 						const check = () => {
-							if (element.getAttribute('aria-checked') !== 'true') return;
+							if (element.getAttribute('aria-pressed') !== 'true') return;
 							observer.disconnect();
 							requestAnimationFrame(() => {
 								// Runs right after this frame's layout and paint.
@@ -628,7 +771,7 @@ test('marking a set done answers in under 100 ms with 5 years of workouts', asyn
 							});
 						};
 						const observer = new MutationObserver(check);
-						observer.observe(element, { attributes: true, attributeFilter: ['aria-checked'] });
+						observer.observe(element, { attributes: true, attributeFilter: ['aria-pressed'] });
 					},
 					{ capture: true, once: true },
 				);
@@ -664,9 +807,7 @@ test('memory does not grow during a long workout', async ({ page, context }) => 
 	// Many more taps than 90 minutes need: every set marked, corrected and unmarked, 12 times.
 	const rounds = async (count: number) =>
 		page.evaluate(async (times) => {
-			const boxes = [
-				...document.querySelectorAll<HTMLElement>('main [role="group"] [role="checkbox"]'),
-			];
+			const boxes = [...document.querySelectorAll<HTMLElement>('main fieldset [aria-pressed]')];
 			if (boxes.length !== 15) throw new Error(`${boxes.length} sets`);
 			const until = async (check: () => boolean) => {
 				for (let tries = 0; !check(); tries++) {
@@ -678,8 +819,8 @@ test('memory does not grow during a long workout', async ({ page, context }) => 
 				for (const want of ['true', 'false']) {
 					for (const box of boxes) {
 						box.click();
-						await until(() => box.getAttribute('aria-checked') === want);
-						const input = box.closest('[role="group"]')?.querySelector('input');
+						await until(() => box.getAttribute('aria-pressed') === want);
+						const input = box.closest('fieldset')?.querySelector('input');
 						if (!input) throw new Error('no field');
 						input.value = String(10 + round);
 						input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -687,7 +828,8 @@ test('memory does not grow during a long workout', async ({ page, context }) => 
 				}
 			}
 		}, count);
-	await rounds(3);
+	// The first rounds also fill the browser's own caches, once.
+	await rounds(12);
 	const before = await heap();
 	await rounds(12);
 	const grown = (await heap()) - before;
