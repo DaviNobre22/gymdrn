@@ -14,12 +14,14 @@ let {
 	options,
 	emptyLabel,
 	labelInside = false,
+	onchange,
 }: {
 	label: string;
 	value: string;
 	options: readonly SelectOption[];
 	emptyLabel: string;
 	labelInside?: boolean;
+	onchange?: () => void;
 } = $props();
 
 const id = $props.id();
@@ -36,6 +38,7 @@ const id = $props.id();
 		<select
 			{id}
 			bind:value
+			{onchange}
 			class="h-[52px] w-full min-w-0 appearance-none truncate rounded-lg border border-line bg-surface pt-5 pr-10 pb-1 pl-3 text-base leading-tight text-text"
 		>
 			<option value="">{emptyLabel}</option>
@@ -55,6 +58,7 @@ const id = $props.id();
 			<select
 				{id}
 				bind:value
+				{onchange}
 				class="min-h-12 w-full appearance-none truncate rounded-lg border border-line bg-surface pr-10 pl-3 text-base text-text"
 			>
 				<option value="">{emptyLabel}</option>

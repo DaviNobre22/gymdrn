@@ -17,6 +17,7 @@ export const exercises = {
 	instructions: 'Instructions',
 	noInstructions: 'There are no instructions for this exercise.',
 	loadFailed: 'Couldn’t load the instructions. Connect once and try again.',
+	listFailed: 'Couldn’t load the exercises.',
 	map: (main: string, other: string) =>
 		`Muscle map. Main: ${main || 'none'}. Also works: ${other || 'none'}.`,
 	form: {

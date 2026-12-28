@@ -17,6 +17,7 @@ export const exercises: typeof import('../en/exercises').exercises = {
 	instructions: 'Como fazer',
 	noInstructions: 'Este exercício não tem instruções.',
 	loadFailed: 'Não foi possível carregar as instruções. Conecte-se uma vez e tente de novo.',
+	listFailed: 'Não foi possível carregar os exercícios.',
 	map: (main, other) =>
 		`Mapa dos músculos. Principais: ${main || 'nenhum'}. Também trabalha: ${other || 'nenhum'}.`,
 	form: {

@@ -61,6 +61,7 @@ let equipment = $state(untrack(() => initial.equipment));
 let primaryMuscle = $state(untrack(() => initial.primaryMuscle));
 let secondaryMuscles = $state<string[]>(untrack(() => [...initial.secondaryMuscles]));
 let notes = $state(untrack(() => initial.notes));
+const formId = untrack(() => initial.id ?? newId());
 
 let nameError = $state(false);
 let saveFailed = $state(false);
@@ -96,18 +97,18 @@ async function handleSubmit(event: SubmitEvent) {
 	saveFailed = false;
 	saving = true;
 
-	const id = initial.id ?? newId();
 	const primaryList = primaryMuscle ? [primaryMuscle] : [];
 	const secondaryList = $state
 		.snapshot(secondaryMuscles)
 		.filter((muscle) => muscle !== primaryMuscle);
 
+	let saved = false;
 	try {
 		const db = await database();
 		await db.save({
 			customExercises: [
 				{
-					id,
+					id: formId,
 					name: trimmedName,
 					kind: $state.snapshot(kind),
 					equipment: equipment || null,
@@ -117,11 +118,14 @@ async function handleSubmit(event: SubmitEvent) {
 				},
 			],
 		});
-		await goto(`/exercises/${encodeURIComponent(id)}`, { replaceState: true });
+		saved = true;
 	} catch {
 		saveFailed = true;
 	} finally {
 		saving = false;
+	}
+	if (saved) {
+		await goto(`/exercises/${encodeURIComponent(formId)}`, { replaceState: true });
 	}
 }
 </script>

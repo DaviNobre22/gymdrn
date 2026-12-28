@@ -1,4 +1,7 @@
 {
+	"Alternating_Hang_Clean": {
+		"name": "Clean Alternado a Partir da Suspensão"
+	},
 	"Aqua_Jogging": {
 		"name": "Corrida na Água",
 		"instructions": [
@@ -34,6 +37,12 @@
 	"Chain_Press": {
 		"name": "Supino com Correntes no Cabo"
 	},
+	"Clean_and_Jerk": {
+		"name": "Arremesso (Clean and Jerk)"
+	},
+	"Dumbbell_Clean": {
+		"name": "Clean com Halteres"
+	},
 	"Fan_Bike": {
 		"name": "Bicicleta de Ar (Fan Bike)",
 		"instructions": [
@@ -41,6 +50,21 @@
 			"Empurre e puxe as manoplas com os braços enquanto pedala com as pernas ao mesmo tempo, girando a hélice para gerar resistência do ar. Quanto mais forte e rápido você trabalhar, maior será a resistência.",
 			"Como a resistência aumenta com o esforço, a bicicleta de ar é popular para treinos intervalados de alta intensidade. Uma pessoa de 68 kg pode queimar mais de 400 calorias em 30 minutos de esforço contínuo, e mais em intervalos."
 		]
+	},
+	"Front_Squat_Clean_Grip": {
+		"name": "Agachamento Frontal (Pegada de Clean)"
+	},
+	"Hang_Clean": {
+		"name": "Clean em Suspensão (Hang Clean)"
+	},
+	"Hang_Clean_-_Below_the_Knees": {
+		"name": "Clean em Suspensão - Abaixo dos Joelhos"
+	},
+	"Hang_Snatch": {
+		"name": "Arranco em Suspensão (Hang Snatch)"
+	},
+	"Hang_Snatch_-_Below_Knees": {
+		"name": "Arranco em Suspensão - Abaixo dos Joelhos"
 	},
 	"High_Knees": {
 		"name": "Corrida com Joelhos Altos",
@@ -65,6 +89,12 @@
 			"Incline levemente o tronco na direção da subida e encurte a passada em comparação à corrida no plano. Caminhe de volta até a base para se recuperar totalmente antes de repetir.",
 			"A inclinação reduz o impacto nas articulações enquanto aumenta a demanda nos glúteos e posteriores de coxa. Tiros na subida são uma forma eficiente de desenvolver potência e condicionamento cardiovascular."
 		]
+	},
+	"Jerk_Balance": {
+		"name": "Balanceamento no Arremesso"
+	},
+	"Jerk_Dip_Squat": {
+		"name": "Agachamento no Fundo do Arremesso"
 	},
 	"Jogging_Treadmill": {
 		"name": "Trote na Esteira"
@@ -122,6 +152,9 @@
 			"Leve o kettlebell para trás entre as pernas e, em seguida, empurre o chão com os pés e estenda os quadris para lançá-lo para frente. Mantenha o braço estendido e deixe o peso subir até a altura do peito sem levantá-lo com o ombro.",
 			"Conforme o peso cair, flexione os quadris e guie-o de volta entre as pernas. Repita com controle e troque de mão após a série."
 		]
+	},
+	"Power_Clean": {
+		"name": "Clean de Força (Power Clean)"
 	},
 	"Power_Clean_from_Blocks": {
 		"name": "Power Clean a Partir de Blocos"
@@ -181,6 +214,9 @@
 			"Eleve os quadris até o corpo formar uma linha reta e sustente a posição sem deixar o quadril cair ou o tronco girar.",
 			"Desça os quadris com controle e repita do outro lado."
 		]
+	},
+	"Split_Clean": {
+		"name": "Clean com Divisão de Pernas"
 	},
 	"Split_Squat_with_Dumbbells": {
 		"name": "Agachamento Búlgaro com Halteres"

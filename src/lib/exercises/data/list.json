@@ -78,7 +78,7 @@
 		"kind": "time",
 		"equipment": "body-only",
 		"primary": ["quadriceps"],
-		"secondary": ["quadriceps"]
+		"secondary": []
 	},
 	{
 		"id": "Alternate_Hammer_Curl",
@@ -146,7 +146,7 @@
 	{
 		"id": "Alternating_Hang_Clean",
 		"en": "Alternating Hang Clean",
-		"pt": "Arranco Alternado a Partir da Suspensão",
+		"pt": "Clean Alternado a Partir da Suspensão",
 		"kind": "weight",
 		"equipment": "kettlebells",
 		"primary": ["hamstrings"],
@@ -719,7 +719,7 @@
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["lats"],
-		"secondary": ["chest", "lats", "shoulders", "triceps"]
+		"secondary": ["chest", "shoulders", "triceps"]
 	},
 	{
 		"id": "Bent-Arm_Dumbbell_Pullover",
@@ -1543,7 +1543,7 @@
 	{
 		"id": "Clean_and_Jerk",
 		"en": "Clean and Jerk",
-		"pt": "Clean e Arranco",
+		"pt": "Arremesso (Clean and Jerk)",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["shoulders"],
@@ -1572,7 +1572,6 @@
 			"lower-back",
 			"middle-back",
 			"quadriceps",
-			"shoulders",
 			"traps",
 			"triceps"
 		]
@@ -2084,7 +2083,7 @@
 	{
 		"id": "Dumbbell_Clean",
 		"en": "Dumbbell Clean",
-		"pt": "Arranco com Halteres",
+		"pt": "Clean com Halteres",
 		"kind": "weight",
 		"equipment": "dumbbell",
 		"primary": ["hamstrings"],
@@ -2723,7 +2722,7 @@
 	{
 		"id": "Front_Squat_Clean_Grip",
 		"en": "Front Squat (Clean Grip)",
-		"pt": "Agachamento Frontal (Pegada de Arranco)",
+		"pt": "Agachamento Frontal (Pegada de Clean)",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["quadriceps"],
@@ -2894,7 +2893,7 @@
 	{
 		"id": "Hang_Clean",
 		"en": "Hang Clean",
-		"pt": "Arranco Parado (Hang Clean)",
+		"pt": "Clean em Suspensão (Hang Clean)",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["quadriceps"],
@@ -2903,7 +2902,7 @@
 	{
 		"id": "Hang_Clean_-_Below_the_Knees",
 		"en": "Hang Clean - Below the Knees",
-		"pt": "Arranco Parado - Abaixo dos Joelhos",
+		"pt": "Clean em Suspensão - Abaixo dos Joelhos",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["quadriceps"],
@@ -2912,7 +2911,7 @@
 	{
 		"id": "Hang_Snatch",
 		"en": "Hang Snatch",
-		"pt": "Arremesso Parado (Hang Snatch)",
+		"pt": "Arranco em Suspensão (Hang Snatch)",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["hamstrings"],
@@ -2930,7 +2929,7 @@
 	{
 		"id": "Hang_Snatch_-_Below_Knees",
 		"en": "Hang Snatch - Below Knees",
-		"pt": "Arremesso Parado - Abaixo dos Joelhos",
+		"pt": "Arranco em Suspensão - Abaixo dos Joelhos",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["hamstrings"],
@@ -3087,7 +3086,7 @@
 		"kind": "reps",
 		"equipment": "other",
 		"primary": ["hamstrings"],
-		"secondary": ["abductors", "adductors", "calves", "glutes", "hamstrings"]
+		"secondary": ["abductors", "adductors", "calves", "glutes"]
 	},
 	{
 		"id": "Hyperextensions_Back_Extensions",
@@ -3425,7 +3424,7 @@
 	{
 		"id": "Jerk_Balance",
 		"en": "Jerk Balance",
-		"pt": "Balanceamento no Arranco",
+		"pt": "Balanceamento no Arremesso",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["shoulders"],
@@ -3434,7 +3433,7 @@
 	{
 		"id": "Jerk_Dip_Squat",
 		"en": "Jerk Dip Squat",
-		"pt": "Agachamento no Fundo do Arranco",
+		"pt": "Agachamento no Fundo do Arremesso",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["quadriceps"],
@@ -3754,7 +3753,7 @@
 		"kind": "time",
 		"equipment": "body-only",
 		"primary": ["quadriceps"],
-		"secondary": ["quadriceps"]
+		"secondary": []
 	},
 	{
 		"id": "Kneeling_Jump_Squat",
@@ -5126,7 +5125,7 @@
 	{
 		"id": "Power_Clean",
 		"en": "Power Clean",
-		"pt": "Arranco (Power Clean)",
+		"pt": "Clean de Força (Power Clean)",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["hamstrings"],
@@ -6873,7 +6872,7 @@
 	{
 		"id": "Split_Clean",
 		"en": "Split Clean",
-		"pt": "Arremesso com Divisão de Pernas",
+		"pt": "Clean com Divisão de Pernas",
 		"kind": "weight",
 		"equipment": "barbell",
 		"primary": ["quadriceps"],
@@ -6908,7 +6907,6 @@
 			"calves",
 			"forearms",
 			"glutes",
-			"hamstrings",
 			"lower-back",
 			"quadriceps",
 			"shoulders",
@@ -7939,7 +7937,7 @@
 		"kind": "time",
 		"equipment": "body-only",
 		"primary": ["middle-back"],
-		"secondary": ["middle-back"]
+		"secondary": []
 	},
 	{
 		"id": "Upright_Barbell_Row",

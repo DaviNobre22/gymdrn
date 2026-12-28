@@ -99,7 +99,14 @@ function toKind(raw: RawEn): Kind {
 }
 
 function cleanSteps(steps: readonly string[] | undefined): string[] {
-	return (steps ?? []).map((step) => step.trim()).filter(Boolean);
+	return (steps ?? [])
+		.map((step) =>
+			step
+				.replaceAll(/\p{Cc}/gu, ' ')
+				.replaceAll(/ {2,}/g, ' ')
+				.trim(),
+		)
+		.filter(Boolean);
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -134,14 +141,20 @@ async function main() {
 
 		if (!ptName) throw new Error(`Missing PT name for ${id}`);
 
+		const primary = entry.primaryMuscles.map(toMuscle);
+		const primarySet = new Set(primary);
+		const secondary = entry.secondaryMuscles
+			.map(toMuscle)
+			.filter((muscle) => !primarySet.has(muscle));
+
 		list.push({
 			id,
 			en: enName,
 			pt: ptName,
 			kind: toKind(entry),
 			equipment: toEquipment(entry.equipment),
-			primary: entry.primaryMuscles.map(toMuscle),
-			secondary: entry.secondaryMuscles.map(toMuscle),
+			primary,
+			secondary,
 		});
 
 		const enSteps = cleanSteps(entry.instructions);

@@ -1,6 +1,7 @@
 <script lang="ts">
 import { tick } from 'svelte';
 import { loadExercises } from '#lib/exercises/library.ts';
+import { type ListState, peekListState, saveListState } from '#lib/exercises/list-state.ts';
 import { createSearch } from '#lib/exercises/search.ts';
 import {
 	EQUIPMENT,
@@ -15,37 +16,57 @@ import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Select from '#lib/ui/Select.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
+import { afterNavigate, beforeNavigate } from '$app/navigation';
+import { navigating } from '$app/state';
 import type { Snapshot } from './$types';
 
 const ROW_HEIGHT = 64;
 
-let query = $state('');
-let muscle = $state<Muscle | ''>('');
-let equipment = $state<Equipment | ''>('');
+const remembered = navigating.from?.url.pathname.startsWith('/exercises/') ? peekListState() : null;
+
+let query = $state(remembered?.query ?? '');
+let muscle = $state<Muscle | ''>(remembered?.muscle ?? '');
+let equipment = $state<Equipment | ''>(remembered?.equipment ?? '');
 let exercises = $state.raw<Exercise[]>([]);
 let loaded = $state(false);
 let failed = $state(false);
-let pendingScrollY: number | null = null;
+let pendingScrollY: number | null = remembered?.scrollY ?? null;
+let loadRequest = 0;
 
-export const snapshot: Snapshot<{
-	query: string;
-	muscle: Muscle | '';
-	equipment: Equipment | '';
-	scrollY: number;
-}> = {
-	capture: () => ({
+let shieldEl = $state<HTMLDivElement | undefined>(undefined);
+let wrapperEl = $state<HTMLDivElement | undefined>(undefined);
+let controlsEl = $state<HTMLDivElement | undefined>(undefined);
+
+function captureState(): ListState {
+	return {
 		query,
 		muscle,
 		equipment,
 		scrollY: window.scrollY,
-	}),
-	restore: (saved) => {
-		query = saved.query;
-		muscle = saved.muscle;
-		equipment = saved.equipment;
-		pendingScrollY = saved.scrollY;
-	},
+	};
+}
+
+function applyState(state: ListState): void {
+	query = state.query;
+	muscle = state.muscle;
+	equipment = state.equipment;
+	pendingScrollY = state.scrollY;
+}
+
+export const snapshot: Snapshot<ListState> = {
+	capture: captureState,
+	restore: applyState,
 };
+
+beforeNavigate(({ to }) => {
+	saveListState(to?.url.pathname.startsWith('/exercises/') ? captureState() : null);
+});
+
+afterNavigate(({ from, type }) => {
+	if (type === 'link' && !from?.url.pathname.startsWith('/exercises/')) {
+		saveListState(null);
+	}
+});
 
 const ex = $derived(i18n.messages.exercises);
 const muscleNames = $derived(ex.muscleNames);
@@ -85,32 +106,74 @@ function rowMeta(item: Exercise): string {
 	return parts.join(' · ');
 }
 
-$effect(() => {
-	let active = true;
+function scrollToFirstRow() {
+	if (!wrapperEl) return;
+	const safeTop = shieldEl?.offsetHeight ?? 0;
+	const target = Math.max(0, wrapperEl.getBoundingClientRect().top + window.scrollY - safeTop);
+	if (window.scrollY > target) {
+		window.scrollTo({ top: target, behavior: 'instant' });
+	}
+}
+
+function loadList() {
+	const request = ++loadRequest;
+	failed = false;
 	loadExercises()
 		.then(async (list) => {
-			if (!active) return;
+			if (request !== loadRequest) return;
 			exercises = list;
 			loaded = true;
-			failed = false;
 			if (pendingScrollY !== null) {
 				const target = pendingScrollY;
 				pendingScrollY = null;
 				await tick();
-				if (active) window.scrollTo({ top: target, behavior: 'instant' });
+				if (request === loadRequest) {
+					window.scrollTo({ top: target, behavior: 'instant' });
+				}
 			}
 		})
 		.catch(() => {
-			if (!active) return;
+			if (request !== loadRequest) return;
 			failed = true;
 		});
+}
+
+$effect(() => {
+	loadList();
 	return () => {
-		active = false;
+		loadRequest++;
+	};
+});
+
+$effect(() => {
+	const root = document.documentElement;
+	const nav = document.querySelector('nav');
+	const updatePadding = () => {
+		const top = (controlsEl?.offsetHeight ?? 0) + (shieldEl?.offsetHeight ?? 0);
+		const bottom = nav?.offsetHeight ?? 0;
+		root.style.scrollPaddingTop = `${top}px`;
+		root.style.scrollPaddingBottom = `${bottom}px`;
+	};
+
+	updatePadding();
+	const observer = new ResizeObserver(updatePadding);
+	if (controlsEl) observer.observe(controlsEl);
+	if (shieldEl) observer.observe(shieldEl);
+	if (nav) observer.observe(nav);
+
+	return () => {
+		observer.disconnect();
+		root.style.scrollPaddingTop = '';
+		root.style.scrollPaddingBottom = '';
 	};
 });
 </script>
 
-<div class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-bg" aria-hidden="true"></div>
+<div
+	bind:this={shieldEl}
+	class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-bg"
+	aria-hidden="true"
+></div>
 
 <Screen title={i18n.messages.shell.tabs.exercises}>
 	{#snippet action()}
@@ -123,14 +186,18 @@ $effect(() => {
 		</a>
 	{/snippet}
 
-	<div class="-mt-6 flex flex-col">
-		<div class="sticky-controls sticky z-10 flex flex-col gap-2 border-b border-line bg-bg py-2">
+	<div bind:this={wrapperEl} class="-mt-6 flex flex-col">
+		<div
+			bind:this={controlsEl}
+			class="sticky-controls sticky z-10 flex flex-col gap-2 border-b border-line bg-bg py-2"
+		>
 			<div>
 				<label for={searchId} class="sr-only">{ex.search}</label>
 				<input
 					id={searchId}
 					type="search"
 					bind:value={query}
+					oninput={scrollToFirstRow}
 					placeholder={ex.search}
 					autocomplete="off"
 					autocapitalize="none"
@@ -143,6 +210,7 @@ $effect(() => {
 				<Select
 					label={ex.muscle}
 					bind:value={muscle}
+					onchange={scrollToFirstRow}
 					options={muscleOptions}
 					emptyLabel={ex.any}
 					labelInside
@@ -150,6 +218,7 @@ $effect(() => {
 				<Select
 					label={ex.equipment}
 					bind:value={equipment}
+					onchange={scrollToFirstRow}
 					options={equipmentOptions}
 					emptyLabel={ex.any}
 					labelInside
@@ -164,7 +233,10 @@ $effect(() => {
 		</div>
 
 		{#if failed}
-			<p class="py-4 text-base text-muted">{i18n.messages.shell.failed.text}</p>
+			<div class="flex flex-col items-start gap-4 py-4">
+				<p class="text-base text-muted">{ex.listFailed}</p>
+				<Button variant="quiet" onclick={loadList}>{i18n.messages.shell.failed.retry}</Button>
+			</div>
 		{:else if loaded && filtered.length === 0}
 			<div class="flex flex-col items-start gap-4 py-4">
 				<p class="text-base text-muted">{ex.none}</p>

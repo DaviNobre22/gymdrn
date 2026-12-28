@@ -24,14 +24,18 @@ let {
 		{#if back}
 			<a
 				href={back.href}
-				class="pressable inline-flex h-12 w-fit items-center gap-1 rounded-lg pr-3 text-base font-medium text-action select-none"
+				class="pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-lg pr-3 text-base font-medium text-action select-none"
 			>
-				<Icon name="back" class="size-5" />
-				<span>{back.label}</span>
+				<Icon name="back" class="size-5 shrink-0" />
+				<span class="truncate">{back.label}</span>
 			</a>
 		{/if}
-		<div class="flex min-h-12 items-center justify-between gap-3">
-			<h1 class="min-w-0 text-3xl leading-tight font-bold tracking-tight text-text">{title}</h1>
+		<div class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+			<h1
+				class="title min-w-0 max-w-full text-3xl leading-tight font-bold tracking-tight text-text"
+			>
+				{title}
+			</h1>
 			{#if action}
 				<div class="shrink-0">{@render action()}</div>
 			{/if}
@@ -50,5 +54,10 @@ let {
 
 .screen.has-back {
 	padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+}
+
+.title {
+	overflow-wrap: anywhere;
+	hyphens: auto;
 }
 </style>

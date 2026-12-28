@@ -26,12 +26,10 @@ const otherLabel = $derived(exercise.secondary.map((muscle) => ex.muscleNames[mu
 let instructions = $state.raw<Instructions | null>(null);
 let instructionsLoaded = $state(false);
 let instructionsFailed = $state(false);
+let instructionsRequest = 0;
 
-$effect(() => {
-	const id = exercise.id;
-	const language = i18n.language;
-	const isCustom = exercise.custom;
-
+function fetchSteps(id = exercise.id, language = i18n.language, isCustom = exercise.custom) {
+	const request = ++instructionsRequest;
 	instructions = null;
 	instructionsFailed = false;
 	if (isCustom) {
@@ -40,21 +38,23 @@ $effect(() => {
 	}
 
 	instructionsLoaded = false;
-	let active = true;
 	loadInstructions(id, language, fetchInstructionsFile)
 		.then((result) => {
-			if (!active) return;
+			if (request !== instructionsRequest) return;
 			instructions = result;
 			instructionsLoaded = true;
 		})
 		.catch(() => {
-			if (!active) return;
+			if (request !== instructionsRequest) return;
 			instructionsFailed = true;
 			instructionsLoaded = true;
 		});
+}
 
+$effect(() => {
+	fetchSteps(exercise.id, i18n.language, exercise.custom);
 	return () => {
-		active = false;
+		instructionsRequest++;
 	};
 });
 </script>
@@ -112,7 +112,12 @@ $effect(() => {
 		<section class="flex flex-col gap-3">
 			<h2 class="text-xl font-bold tracking-tight text-text">{ex.instructions}</h2>
 			{#if instructionsFailed}
-				<p class="text-base text-muted">{ex.loadFailed}</p>
+				<div class="flex flex-col items-start gap-4">
+					<p class="text-base text-muted">{ex.loadFailed}</p>
+					<Button variant="quiet" onclick={() => fetchSteps()}>
+						{i18n.messages.shell.failed.retry}
+					</Button>
+				</div>
 			{:else if instructionsLoaded && instructions}
 				<ol
 					lang={instructions.language}
