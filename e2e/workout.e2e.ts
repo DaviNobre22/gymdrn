@@ -869,7 +869,7 @@ test('moving an exercise keeps the focus on its options', async ({ page }) => {
 	for (const [name, action] of [
 		['Pullups', 'Move down'],
 		['Barbell Squat', 'Move down'],
-		['Plank', 'Move up'],
+		['Pullups', 'Move up'],
 	] as const) {
 		const options = page.getByRole('button', { name: `Options for ${name}` });
 		await options.tap();
