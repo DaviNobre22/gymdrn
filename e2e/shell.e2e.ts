@@ -117,7 +117,10 @@ test('the theme follows the phone, can be changed, and is remembered', async ({ 
 test('every colour works in both themes, chosen or from the phone', async ({ page }) => {
 	const colours = () =>
 		page.evaluate(() => {
-			const names = 'bg surface line text muted tab action on-action done record danger'.split(' ');
+			const names =
+				'ground surface fill ink ink-2 line line-control primary on-primary accent on-accent accent-soft danger glass'.split(
+					' ',
+				);
 			const probe = document.body.appendChild(document.createElement('i'));
 			return names.map((name) => {
 				// An invalid or missing colour falls back to the one inherited.
@@ -145,6 +148,40 @@ test('every colour works in both themes, chosen or from the phone', async ({ pag
 	await page.emulateMedia({ colorScheme: 'light' });
 	await choose(page, 'Theme', 'Dark');
 	expect(await colours()).toEqual(seen.dark);
+});
+
+test('the app font is there with no signal, and its digits line up', async ({ page, context }) => {
+	await page.goto('/');
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await title(page, 'Workout');
+	const cdp = await context.newCDPSession(page);
+	await cdp.send('Network.clearBrowserCache');
+	await context.setOffline(true);
+	await page.reload();
+	await title(page, 'Workout');
+
+	const { loaded, widths } = await page.evaluate(async () => {
+		await document.fonts.ready;
+		const probe = document.body.appendChild(document.createElement('span'));
+		return {
+			loaded: [...document.fonts].filter((font) => font.status === 'loaded').map((f) => f.family),
+			widths: ['1111', '0000', '8888'].map((digits) => {
+				probe.textContent = digits;
+				return probe.getBoundingClientRect().width;
+			}),
+		};
+	});
+	expect(loaded.map((family) => family.replaceAll('"', ''))).toEqual(['Geist']);
+	expect(new Set(widths).size).toBe(1);
+});
+
+test('the open tab has a filled icon, so it does not depend on colour', async ({ page }) => {
+	await page.goto('/history');
+	await title(page, 'History');
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	await expect(nav.locator('[data-filled]')).toHaveCount(1);
+	await expect(nav.locator('[aria-current="page"] [data-filled]')).toHaveCount(1);
 });
 
 test.describe('before the app code runs', () => {

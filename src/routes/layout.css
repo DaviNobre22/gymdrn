@@ -1,19 +1,52 @@
 @import "tailwindcss";
 
-@theme static {
-	--color-bg: light-dark(#fafafa, #0a0a0a);
-	--color-surface: light-dark(#efefef, #171717);
-	--color-line: light-dark(#d4d4d4, #2e2e2e);
-	--color-text: light-dark(#0a0a0a, #fafafa);
-	--color-muted: light-dark(#525252, #a3a3a3);
-	--color-tab: light-dark(#404040, #d0d0d0);
-	--color-action: light-dark(#1d4ed8, #60a5fa);
-	--color-on-action: light-dark(#fafafa, #0a0a0a);
-	--color-done: light-dark(#166534, #4ade80);
-	--color-record: light-dark(#854d0e, #facc15);
-	--color-danger: light-dark(#b91c1c, #f87171);
+/* Preloaded in app.html. A new font file needs a new name: the host caches it for a year. */
+@font-face {
+	font-family: "Geist";
+	src: url("/fonts/geist-latin-1.woff2") format("woff2");
+	font-weight: 100 900;
+	font-display: swap;
+}
 
-	--font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+/* The design system. Ink is what you press, a green outline is where you are, solid green is done. */
+@theme static {
+	/* Surfaces: the page, a flat group on it, a quiet control. */
+	--color-ground: light-dark(#f4f4f5, #0b0b0c);
+	--color-surface: light-dark(#ffffff, #18181a);
+	--color-fill: light-dark(#ececee, #29292c);
+	--color-fill-press: light-dark(#dcdce0, #37373b);
+
+	--color-ink: light-dark(#111113, #f5f5f6);
+	--color-ink-2: light-dark(#55555c, #adadb6);
+
+	/* A line only separates rows. The edge of a control uses line-control. */
+	--color-line: light-dark(#e2e2e5, #2c2c30);
+	--color-line-control: light-dark(#85858d, #77777f);
+
+	--color-primary: light-dark(#111113, #f5f5f6);
+	--color-on-primary: light-dark(#ffffff, #111113);
+	--color-accent: light-dark(#0f7a3d, #3ccf7a);
+	--color-on-accent: light-dark(#ffffff, #06210f);
+	--color-accent-soft: light-dark(#e4f5ea, #11291b);
+	--color-record: light-dark(#ffcf33, #ffcf33);
+	--color-on-record: light-dark(#2a1f00, #2a1f00);
+	--color-danger: light-dark(#c42b1c, #ff8375);
+
+	/* Glass is only for what stays while the page scrolls. On bars, only ink. */
+	--color-glass: light-dark(rgb(255 255 255 / 78%), rgb(38 38 42 / 80%));
+	--color-glass-thick: light-dark(rgb(255 255 255 / 94%), rgb(38 38 42 / 94%));
+	--color-glass-edge: light-dark(rgb(17 17 19 / 10%), rgb(255 255 255 / 14%));
+	--color-glass-fill: light-dark(rgb(17 17 19 / 9%), rgb(255 255 255 / 14%));
+
+	/* Outer corner = inner corner + the padding between them. */
+	--radius-chip: 8px;
+	--radius-control: 12px;
+	--radius-card: 16px;
+	--radius-float: 24px;
+	--radius-sheet: 28px;
+
+	--font-sans:
+		"Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 /* Also kept inline in app.html so there is no flash before this stylesheet arrives.
@@ -38,15 +71,15 @@ html[data-theme="dark"] {
 
 @layer base {
 	body {
-		background-color: var(--color-bg);
-		color: var(--color-text);
+		background-color: var(--color-ground);
+		color: var(--color-ink);
 		font-family: var(--font-sans);
 		font-variant-numeric: tabular-nums;
 		-webkit-tap-highlight-color: transparent;
 	}
 
 	:focus-visible {
-		outline: 2px solid var(--color-action);
+		outline: 2px solid var(--color-ink);
 		outline-offset: 2px;
 	}
 }

@@ -74,27 +74,27 @@ $effect(() => {
 	{/snippet}
 
 	{#if metaLine}
-		<p class="-mt-5 text-base text-muted">{metaLine}</p>
+		<p class="-mt-5 text-base text-ink-2">{metaLine}</p>
 	{/if}
 
 	<MuscleMap primary={exercise.primary} secondary={exercise.secondary} />
 
 	<section class="flex flex-col gap-3">
-		<h2 class="text-xl font-bold tracking-tight text-text">{ex.muscles}</h2>
+		<h2 class="text-xl font-bold tracking-tight text-ink">{ex.muscles}</h2>
 		{#if exercise.primary.length === 0 && exercise.secondary.length === 0}
-			<p class="text-base text-muted">{ex.noMuscles}</p>
+			<p class="text-base text-ink-2">{ex.noMuscles}</p>
 		{:else}
 			<dl class="flex flex-col gap-2 text-base">
 				{#if exercise.primary.length > 0}
 					<div>
-						<dt class="font-semibold text-text">{ex.mainMuscles}</dt>
-						<dd class="text-muted">{mainLabel}</dd>
+						<dt class="font-semibold text-ink">{ex.mainMuscles}</dt>
+						<dd class="text-ink-2">{mainLabel}</dd>
 					</div>
 				{/if}
 				{#if exercise.secondary.length > 0}
 					<div>
-						<dt class="font-semibold text-text">{ex.otherMuscles}</dt>
-						<dd class="text-muted">{otherLabel}</dd>
+						<dt class="font-semibold text-ink">{ex.otherMuscles}</dt>
+						<dd class="text-ink-2">{otherLabel}</dd>
 					</div>
 				{/if}
 			</dl>
@@ -103,8 +103,8 @@ $effect(() => {
 
 	{#if exercise.custom && data.notes.trim()}
 		<section class="flex flex-col gap-2">
-			<h2 class="text-xl font-bold tracking-tight text-text">{ex.form.notes}</h2>
-			<p class="wrap-anywhere whitespace-pre-line text-base leading-relaxed text-text">
+			<h2 class="text-xl font-bold tracking-tight text-ink">{ex.form.notes}</h2>
+			<p class="wrap-anywhere whitespace-pre-line text-base leading-relaxed text-ink">
 				{data.notes}
 			</p>
 		</section>
@@ -112,10 +112,10 @@ $effect(() => {
 
 	{#if !exercise.custom}
 		<section class="flex flex-col gap-3">
-			<h2 class="text-xl font-bold tracking-tight text-text">{ex.instructions}</h2>
+			<h2 class="text-xl font-bold tracking-tight text-ink">{ex.instructions}</h2>
 			{#if instructionsFailed}
 				<div class="flex flex-col items-start gap-4">
-					<p class="text-base text-muted">{ex.loadFailed}</p>
+					<p class="text-base text-ink-2">{ex.loadFailed}</p>
 					<Button variant="quiet" onclick={() => fetchSteps()}>
 						{i18n.messages.shell.failed.retry}
 					</Button>
@@ -123,14 +123,14 @@ $effect(() => {
 			{:else if instructionsLoaded && instructions}
 				<ol
 					lang={instructions.language}
-					class="flex list-decimal flex-col gap-3 pl-5 text-base leading-relaxed text-text"
+					class="flex list-decimal flex-col gap-3 pl-5 text-base leading-relaxed text-ink"
 				>
 					{#each instructions.steps as step, index (index)}
 						<li>{step}</li>
 					{/each}
 				</ol>
 			{:else if instructionsLoaded}
-				<p class="text-base text-muted">{ex.noInstructions}</p>
+				<p class="text-base text-ink-2">{ex.noInstructions}</p>
 			{/if}
 		</section>
 	{/if}

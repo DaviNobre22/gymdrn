@@ -105,7 +105,7 @@ export function focusSetOptions(setId: string): void {
 			bind:this={headingEl}
 			id={headingId}
 			tabindex="-1"
-			class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-text wrap-anywhere focus:outline-none"
+			class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-ink wrap-anywhere focus:outline-none"
 		>
 			{name}
 		</h2>
@@ -121,7 +121,7 @@ export function focusSetOptions(setId: string): void {
 				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
 				else openMenu();
 			}}
-			class="ex-opts pressable inline-flex size-12 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-text select-none"
+			class="ex-opts pressable inline-flex size-12 shrink-0 items-center justify-center rounded-control border border-line bg-fill text-ink select-none"
 		>
 			<Icon name="more" class="size-5" />
 		</button>
@@ -133,13 +133,13 @@ export function focusSetOptions(setId: string): void {
 			ontoggle={(event) => {
 				if (event.newState === 'open') positionMenu();
 			}}
-			class="menu-popover m-0 min-w-48 rounded-lg border border-line bg-bg p-1 shadow-lg"
+			class="menu-popover m-0 min-w-48 rounded-control border border-line bg-surface p-1 shadow-lg"
 		>
 			<button
 				type="button"
 				disabled={!canMoveUp}
 				onclick={() => runAndClose(onMoveUp, true)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-text select-none disabled:opacity-40"
+				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-ink select-none disabled:opacity-40"
 			>
 				{w.moveUp}
 			</button>
@@ -147,14 +147,14 @@ export function focusSetOptions(setId: string): void {
 				type="button"
 				disabled={!canMoveDown}
 				onclick={() => runAndClose(onMoveDown, true)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-text select-none disabled:opacity-40"
+				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-ink select-none disabled:opacity-40"
 			>
 				{w.moveDown}
 			</button>
 			<button
 				type="button"
 				onclick={() => runAndClose(onRemoveExercise, false)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-danger select-none"
+				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-danger select-none"
 			>
 				{w.removeExercise}
 			</button>
@@ -163,7 +163,7 @@ export function focusSetOptions(setId: string): void {
 
 	<div
 		aria-hidden="true"
-		class="grid items-center gap-1.5 text-xs font-medium text-muted {kind === 'reps'
+		class="grid items-center gap-1.5 text-xs font-medium text-ink-2 {kind === 'reps'
 			? 'grid-cols-[3rem_1fr_3rem]'
 			: kind === 'weight'
 				? 'grid-cols-[3rem_1.6fr_1fr_3rem]'
@@ -208,11 +208,11 @@ export function focusSetOptions(setId: string): void {
 
 @media (hover: hover) and (pointer: fine) {
 	.ex-opts:hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
 	}
 
 	.menu-item:not(:disabled):hover {
-		background-color: var(--color-surface);
+		background-color: var(--color-fill);
 	}
 }
 </style>

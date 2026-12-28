@@ -100,19 +100,19 @@ async function confirmDiscard(): Promise<void> {
 		event.preventDefault();
 		if (!busy) closeFinish();
 	}}
-	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-xl border border-line bg-bg p-5 text-text"
+	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-card border border-line bg-surface p-5 text-ink"
 >
 	<form class="flex flex-col gap-4" onsubmit={confirmFinish}>
 		<h2
 			bind:this={finishTitleEl}
 			id={finishTitleId}
 			tabindex="-1"
-			class="text-xl font-bold tracking-tight text-text focus:outline-none"
+			class="text-xl font-bold tracking-tight text-ink focus:outline-none"
 		>
 			{w.finishTitle}
 		</h2>
 
-		<div class="flex flex-col gap-1 text-base text-muted">
+		<div class="flex flex-col gap-1 text-base text-ink-2">
 			{#if doneCount === 0}
 				<p>{w.noneDone}</p>
 			{:else}
@@ -125,18 +125,18 @@ async function confirmDiscard(): Promise<void> {
 
 		{#if doneCount > 0}
 			<div class="flex flex-col gap-1.5">
-				<label for={nameId} class="text-sm font-semibold text-text">{w.name}</label>
+				<label for={nameId} class="text-sm font-semibold text-ink">{w.name}</label>
 				<input
 					id={nameId}
 					type="text"
 					bind:value={name}
-					class="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-text"
+					class="h-12 w-full rounded-control border border-line bg-fill px-3 text-base text-ink"
 				>
 			</div>
 		{/if}
 
 		{#if finishError}
-			<p role="alert" class="rounded-lg border border-danger px-3 py-2 text-sm text-danger">
+			<p role="alert" class="rounded-control border border-danger px-3 py-2 text-sm text-danger">
 				{w.finishFailed}
 			</p>
 		{/if}
@@ -152,7 +152,7 @@ async function confirmDiscard(): Promise<void> {
 				type="button"
 				disabled={busy}
 				onclick={openDiscard}
-				class="discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-lg px-4 text-base font-semibold text-danger select-none"
+				class="discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-control px-4 text-base font-semibold text-danger select-none"
 			>
 				{w.discard}
 			</button>
@@ -167,13 +167,13 @@ async function confirmDiscard(): Promise<void> {
 		event.preventDefault();
 		if (!busy) cancelDiscard();
 	}}
-	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-xl border border-line bg-bg p-5 text-text"
+	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-card border border-line bg-surface p-5 text-ink"
 >
 	<div class="flex flex-col gap-4">
-		<h2 id={discardTitleId} class="text-xl font-bold tracking-tight text-text">{w.discardTitle}</h2>
+		<h2 id={discardTitleId} class="text-xl font-bold tracking-tight text-ink">{w.discardTitle}</h2>
 
 		{#if discardError}
-			<p role="alert" class="rounded-lg border border-danger px-3 py-2 text-sm text-danger">
+			<p role="alert" class="rounded-control border border-danger px-3 py-2 text-sm text-danger">
 				{w.discardFailed}
 			</p>
 		{/if}
@@ -183,7 +183,7 @@ async function confirmDiscard(): Promise<void> {
 				type="button"
 				disabled={busy}
 				onclick={confirmDiscard}
-				class="confirm-discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-danger px-4 text-base font-semibold text-bg select-none"
+				class="confirm-discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-control bg-danger px-4 text-base font-semibold text-ground select-none"
 			>
 				{w.discardConfirm}
 			</button>
@@ -206,7 +206,7 @@ async function confirmDiscard(): Promise<void> {
 
 @media (hover: hover) and (pointer: fine) {
 	.discard-btn:hover {
-		background-color: var(--color-surface);
+		background-color: var(--color-fill);
 	}
 
 	.confirm-discard-btn:hover {

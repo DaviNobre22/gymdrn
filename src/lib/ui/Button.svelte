@@ -22,7 +22,7 @@ let {
 }: Props = $props();
 
 const classes = $derived(
-	`btn btn-${variant} pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-5 text-base font-semibold select-none ${className}`,
+	`btn btn-${variant} pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-control px-5 text-base font-semibold select-none ${className}`,
 );
 </script>
 
@@ -36,13 +36,13 @@ const classes = $derived(
 
 <style>
 .btn-primary {
-	background-color: var(--color-action);
-	color: var(--color-on-action);
+	background-color: var(--color-primary);
+	color: var(--color-on-primary);
 }
 
 .btn-quiet {
 	background-color: transparent;
-	color: var(--color-text);
+	color: var(--color-ink);
 	border: 1px solid var(--color-line);
 }
 
@@ -53,11 +53,11 @@ const classes = $derived(
 
 @media (hover: hover) and (pointer: fine) {
 	.btn-primary:hover {
-		background-color: color-mix(in srgb, var(--color-action) 88%, var(--color-text));
+		background-color: color-mix(in srgb, var(--color-primary) 88%, var(--color-ground));
 	}
 
 	.btn-quiet:hover {
-		background-color: var(--color-surface);
+		background-color: var(--color-fill);
 	}
 }
 </style>

@@ -4,5 +4,5 @@ import Screen from '#lib/ui/Screen.svelte';
 </script>
 
 <Screen title={i18n.messages.shell.tabs.history}>
-	<p class="text-base text-muted">{i18n.messages.history.empty}</p>
+	<p class="text-base text-ink-2">{i18n.messages.history.empty}</p>
 </Screen>

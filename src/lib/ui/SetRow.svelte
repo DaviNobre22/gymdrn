@@ -144,11 +144,11 @@ export function focusOptions(): void {
 }
 </script>
 
-<fieldset class="set-row flex flex-col gap-1 rounded-lg {isDone ? 'is-done' : ''}">
+<fieldset class="set-row flex flex-col gap-1 rounded-control {isDone ? 'is-done' : ''}">
 	<legend class="sr-only">{w.set(setNumber)}</legend>
 
 	{#if lastText}
-		<div class="pl-[3.375rem] text-xs leading-4 text-muted">
+		<div class="pl-[3.375rem] text-xs leading-4 text-ink-2">
 			{w.last} {lastText}
 		</div>
 	{/if}
@@ -171,7 +171,7 @@ export function focusOptions(): void {
 				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
 				else openMenu();
 			}}
-			class="set-num pressable inline-flex size-12 items-center justify-center rounded-lg border border-line bg-surface text-base font-bold text-text select-none"
+			class="set-num pressable inline-flex size-12 items-center justify-center rounded-control border border-line bg-fill text-base font-bold text-ink select-none"
 		>
 			{setNumber}
 		</button>
@@ -183,12 +183,12 @@ export function focusOptions(): void {
 			ontoggle={(event) => {
 				if (event.newState === 'open') positionMenu();
 			}}
-			class="menu-popover m-0 min-w-44 rounded-lg border border-line bg-bg p-1 shadow-lg"
+			class="menu-popover m-0 min-w-44 rounded-control border border-line bg-surface p-1 shadow-lg"
 		>
 			<button
 				type="button"
 				onclick={handleRemove}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-danger select-none"
+				class="menu-item pressable flex min-h-12 w-full items-center rounded-chip px-3 text-left text-base font-medium text-danger select-none"
 			>
 				{w.removeSet}
 			</button>
@@ -206,7 +206,7 @@ export function focusOptions(): void {
 					placeholder={weightPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'weight', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 			<div class="min-w-0">
@@ -220,7 +220,7 @@ export function focusOptions(): void {
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 		{:else if entry.kind === 'reps'}
@@ -235,7 +235,7 @@ export function focusOptions(): void {
 					placeholder={repsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'reps', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 		{:else}
@@ -250,7 +250,7 @@ export function focusOptions(): void {
 					placeholder={minutesPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'minutes', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 			<div class="min-w-0">
@@ -264,7 +264,7 @@ export function focusOptions(): void {
 					placeholder={secondsPlaceholder}
 					oninput={(event) => workoutStore.updateField(entry, 'seconds', event.currentTarget.value)}
 					onblur={handleBlur}
-					class="set-input h-12 w-full min-w-0 rounded-lg border border-line bg-surface px-1 text-center text-2xl font-semibold tabular-nums text-text placeholder:font-normal placeholder:text-muted"
+					class="set-input h-12 w-full min-w-0 rounded-control border border-line bg-fill px-1 text-center text-2xl font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-2"
 				>
 			</div>
 		{/if}
@@ -274,9 +274,9 @@ export function focusOptions(): void {
 			aria-pressed={isDone}
 			aria-label={w.done}
 			onclick={handleToggleDone}
-			class="done-btn pressable inline-flex size-12 shrink-0 items-center justify-center rounded-lg border-2 select-none {isDone
+			class="done-btn pressable inline-flex size-12 shrink-0 items-center justify-center rounded-control border-2 select-none {isDone
 				? 'done-checked'
-				: 'border-muted bg-bg text-muted'}"
+				: 'border-line-control bg-surface text-ink-2'}"
 		>
 			<Icon name="check" class="size-6" />
 		</button>
@@ -296,13 +296,13 @@ export function focusOptions(): void {
 }
 
 .set-row.is-done {
-	background-color: color-mix(in srgb, var(--color-done) 10%, transparent);
+	background-color: var(--color-accent-soft);
 }
 
 .done-checked {
-	background-color: var(--color-done);
-	border-color: var(--color-done);
-	color: var(--color-bg);
+	background-color: var(--color-accent);
+	border-color: var(--color-accent);
+	color: var(--color-on-accent);
 }
 
 .menu-popover {
@@ -312,15 +312,15 @@ export function focusOptions(): void {
 
 @media (hover: hover) and (pointer: fine) {
 	.set-num:hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
 	}
 
 	.menu-item:hover {
-		background-color: var(--color-surface);
+		background-color: var(--color-fill);
 	}
 
 	.done-btn:not(.done-checked):hover {
-		background-color: var(--color-surface);
+		background-color: var(--color-fill);
 	}
 }
 </style>

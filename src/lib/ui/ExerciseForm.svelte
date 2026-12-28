@@ -142,7 +142,7 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 <Screen {title} back={{ href: backHref, label: backLabel }}>
 	<form class="flex flex-col gap-6" novalidate onsubmit={handleSubmit}>
 		<div class="flex flex-col gap-2">
-			<label for={nameId} class="text-sm font-semibold text-text">{form.name}</label>
+			<label for={nameId} class="text-sm font-semibold text-ink">{form.name}</label>
 			<input
 				bind:this={nameInput}
 				id={nameId}
@@ -153,7 +153,7 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 				oninput={() => {
 					if (nameError && name.trim()) nameError = false;
 				}}
-				class="min-h-12 w-full rounded-lg border bg-surface px-3 text-base text-text {nameError
+				class="min-h-12 w-full rounded-control border bg-fill px-3 text-base text-ink {nameError
 					? 'border-danger'
 					: 'border-line'}"
 			>
@@ -179,11 +179,11 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 		/>
 
 		<fieldset class="flex flex-col gap-2">
-			<legend class="mb-2 text-sm font-semibold text-text">{form.otherMuscles}</legend>
+			<legend class="mb-2 text-sm font-semibold text-ink">{form.otherMuscles}</legend>
 			<div class="flex flex-wrap gap-2">
 				{#each sortedMuscles as muscle (muscle)}
 					<label
-						class="chip pressable inline-flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface px-3 text-base text-text select-none"
+						class="chip pressable inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control border border-line bg-fill px-3 text-base text-ink select-none"
 					>
 						<input
 							type="checkbox"
@@ -198,18 +198,21 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 		</fieldset>
 
 		<div class="flex flex-col gap-2">
-			<label for={notesId} class="text-sm font-semibold text-text">{form.notes}</label>
+			<label for={notesId} class="text-sm font-semibold text-ink">{form.notes}</label>
 			<textarea
 				id={notesId}
 				rows="3"
 				bind:value={notes}
-				class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-text"
+				class="w-full rounded-control border border-line bg-fill px-3 py-2 text-base text-ink"
 			></textarea>
 		</div>
 
 		<div bind:this={saveArea} class="flex flex-col gap-3">
 			{#if failure}
-				<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
+				<p
+					role="alert"
+					class="rounded-control border border-danger px-4 py-3 text-base text-danger"
+				>
 					{failure === 'save' ? form.failed : i18n.messages.workout.addFailed}
 				</p>
 			{/if}
@@ -220,20 +223,20 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 
 <style>
 .chip:has(input:checked) {
-	background-color: var(--color-action);
-	border-color: var(--color-action);
-	color: var(--color-on-action);
+	background-color: var(--color-primary);
+	border-color: var(--color-primary);
+	color: var(--color-on-primary);
 	font-weight: 600;
 }
 
 .chip:has(input:focus-visible) {
-	outline: 2px solid var(--color-action);
+	outline: 2px solid var(--color-ink);
 	outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
 	.chip:not(:has(input:checked)):hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
 	}
 }
 </style>

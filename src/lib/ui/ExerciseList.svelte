@@ -174,7 +174,7 @@ $effect(() => {
 
 <div
 	bind:this={shieldEl}
-	class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-bg"
+	class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-ground"
 	aria-hidden="true"
 ></div>
 
@@ -183,7 +183,7 @@ $effect(() => {
 		<a
 			href={createUrl()}
 			aria-label={ex.create}
-			class="new-link pressable inline-flex size-12 items-center justify-center rounded-lg border border-line bg-surface text-text select-none"
+			class="new-link pressable inline-flex size-12 items-center justify-center rounded-control border border-line bg-fill text-ink select-none"
 		>
 			<Icon name="plus" class="size-6" />
 		</a>
@@ -192,7 +192,7 @@ $effect(() => {
 	<div bind:this={wrapperEl} class="-mt-6 flex flex-col">
 		<div
 			bind:this={controlsEl}
-			class="sticky-controls sticky z-10 flex flex-col gap-2 border-b border-line bg-bg py-2"
+			class="sticky-controls sticky z-10 flex flex-col gap-2 border-b border-line bg-ground py-2"
 		>
 			<div>
 				<label for={searchId} class="sr-only">{ex.search}</label>
@@ -205,7 +205,7 @@ $effect(() => {
 					autocomplete="off"
 					autocapitalize="none"
 					spellcheck="false"
-					class="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-text placeholder:text-muted"
+					class="h-12 w-full rounded-control border border-line bg-fill px-3 text-base text-ink placeholder:text-ink-2"
 				>
 			</div>
 
@@ -233,7 +233,7 @@ $effect(() => {
 			{/if}
 
 			{#if loaded}
-				<p role="status" aria-live="polite" class="text-xs leading-4 text-muted">
+				<p role="status" aria-live="polite" class="text-xs leading-4 text-ink-2">
 					{ex.results(filtered.length)}
 				</p>
 			{/if}
@@ -241,12 +241,12 @@ $effect(() => {
 
 		{#if failed}
 			<div class="flex flex-col items-start gap-4 py-4">
-				<p class="text-base text-muted">{ex.listFailed}</p>
+				<p class="text-base text-ink-2">{ex.listFailed}</p>
 				<Button variant="quiet" onclick={loadList}>{i18n.messages.shell.failed.retry}</Button>
 			</div>
 		{:else if loaded && filtered.length === 0}
 			<div class="flex flex-col items-start gap-4 py-4">
-				<p class="text-base text-muted">{ex.none}</p>
+				<p class="text-base text-ink-2">{ex.none}</p>
 				{#if trimmedQuery}
 					<Button href={createUrl(trimmedQuery)} class="max-w-full py-2 text-center wrap-anywhere">
 						{ex.createNamed(trimmedQuery)}
@@ -263,11 +263,11 @@ $effect(() => {
 							class="exercise-row pressable flex h-full w-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
 						>
 							<span
-								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-text"
+								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-ink"
 							>
 								{item[i18n.language]}
 							</span>
-							<span class="truncate text-[13px] leading-4 text-muted">{rowMeta(item)}</span>
+							<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
 						</button>
 					{:else}
 						<a
@@ -275,11 +275,11 @@ $effect(() => {
 							class="exercise-row pressable flex h-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
 						>
 							<span
-								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-text"
+								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-ink"
 							>
 								{item[i18n.language]}
 							</span>
-							<span class="truncate text-[13px] leading-4 text-muted">{rowMeta(item)}</span>
+							<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
 						</a>
 					{/if}
 				{/snippet}
@@ -299,11 +299,11 @@ $effect(() => {
 
 @media (hover: hover) and (pointer: fine) {
 	.new-link:hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
 	}
 
 	.exercise-row:hover {
-		background-color: var(--color-surface);
+		background-color: var(--color-fill);
 	}
 }
 </style>

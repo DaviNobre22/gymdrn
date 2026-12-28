@@ -22,7 +22,7 @@ const tabs = $derived(
 
 <nav
 	aria-label={i18n.messages.shell.navigation}
-	class="tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg"
+	class="tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-line bg-ground"
 >
 	<ul class="mx-auto flex max-w-2xl">
 		{#each tabs as tab (tab.href)}
@@ -31,13 +31,13 @@ const tabs = $derived(
 					href={tab.href}
 					aria-current={tab.active ? 'page' : undefined}
 					class="tab-link pressable relative flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[13px] font-semibold select-none {tab.active
-						? 'text-action'
-						: 'text-tab'}"
+						? 'text-primary'
+						: 'text-ink-2'}"
 				>
 					{#if tab.active}
-						<span aria-hidden="true" class="absolute inset-x-4 top-0 h-0.5 bg-action"></span>
+						<span aria-hidden="true" class="absolute inset-x-4 top-0 h-0.5 bg-primary"></span>
 					{/if}
-					<Icon name={tab.icon} class="size-[26px]" />
+					<Icon name={tab.icon} filled={tab.active} class="size-[26px]" />
 					<span class="whitespace-nowrap">{tab.label}</span>
 				</a>
 			</li>
@@ -58,7 +58,7 @@ const tabs = $derived(
 
 @media (hover: hover) and (pointer: fine) {
 	.tab-link:not([aria-current="page"]):hover {
-		color: var(--color-text);
+		color: var(--color-ink);
 	}
 }
 </style>

@@ -40,7 +40,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 {#if workoutStore.status === 'failed'}
 	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
 		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-muted">{w.loadFailed}</p>
+			<p role="alert" class="text-base text-ink-2">{w.loadFailed}</p>
 			<Button variant="quiet" onclick={() => workoutStore.load()}>
 				{i18n.messages.shell.failed.retry}
 			</Button>
