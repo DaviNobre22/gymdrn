@@ -75,7 +75,9 @@ async function focusStart(): Promise<void> {
 				bind:this={finishBtnEl}
 				type="button"
 				onclick={() => finishDialogRef?.open(finishBtnEl)}
-				class="finish-btn pressable inline-flex min-h-12 items-center justify-center rounded-lg bg-action px-4 text-base font-semibold text-on-action select-none"
+				class="pressable inline-flex min-h-12 items-center justify-center rounded-lg border px-4 text-base font-semibold select-none {exerciseIds.length
+					? 'finish-primary border-action bg-action text-on-action'
+					: 'finish-quiet border-line text-text'}"
 			>
 				{w.finish}
 			</button>
@@ -92,7 +94,7 @@ async function focusStart(): Promise<void> {
 	{:else if workoutStore.status === 'none'}
 		<div bind:this={startWrapEl} class="flex flex-col items-start gap-4">
 			{#if workoutStore.savedNotice}
-				<p role="status" class="text-base font-medium text-done">{w.saved}</p>
+				<p role="status" class="text-base font-medium text-text">{w.saved}</p>
 			{/if}
 			{#if workoutStore.actionError === 'startFailed'}
 				<p role="alert" class="text-base text-danger">{w.startFailed}</p>
@@ -124,7 +126,9 @@ async function focusStart(): Promise<void> {
 				/>
 			{/each}
 
-			<Button href="/workout/add" variant="quiet" class="w-full">{w.addExercise}</Button>
+			<Button href="/workout/add" variant={exerciseIds.length ? 'quiet' : 'primary'} class="w-full">
+				{w.addExercise}
+			</Button>
 		</div>
 
 		{#if workoutStore.undoItem}
@@ -155,8 +159,12 @@ async function focusStart(): Promise<void> {
 }
 
 @media (hover: hover) and (pointer: fine) {
-	.finish-btn:hover {
+	.finish-primary:hover {
 		background-color: color-mix(in srgb, var(--color-action) 88%, var(--color-text));
+	}
+
+	.finish-quiet:hover {
+		background-color: var(--color-surface);
 	}
 
 	.undo-btn:hover {

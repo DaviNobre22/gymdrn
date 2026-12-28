@@ -140,10 +140,10 @@ export function focusSetOptions(setId: string): void {
 	<div
 		aria-hidden="true"
 		class="grid items-center gap-1.5 text-xs font-medium text-muted {kind === 'reps'
-			? 'grid-cols-[2.5rem_1fr_3rem]'
+			? 'grid-cols-[3rem_1fr_3rem]'
 			: kind === 'weight'
-				? 'grid-cols-[2.5rem_1.45fr_1fr_3rem]'
-				: 'grid-cols-[2.5rem_1fr_1fr_3rem]'}"
+				? 'grid-cols-[3rem_1.45fr_1fr_3rem]'
+				: 'grid-cols-[3rem_1fr_1fr_3rem]'}"
 	>
 		<span></span>
 		{#if kind === 'weight'}
