@@ -556,3 +556,67 @@ test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 		expect(sets.map(plain).sort()).toEqual(done.map(plain).sort());
 	},
 );
+
+/** A finished workout with one set of squats. Returns how to correct its weight. */
+async function past(weight: number) {
+	const workout = { id: 'past', name: '', startedAt: 1, finishedAt: 9, exerciseIds: ['squat'] };
+	const set = {
+		...{ id: 'past-set', workoutId: 'past', exerciseId: 'squat', order: 0, doneAt: 5 },
+		...{ kind: 'weight' as const, weight, reps: 5, seconds: null },
+	};
+	await real.save({ workouts: [workout], sets: [set] });
+	return (next: number) => real.save({ sets: [{ ...set, weight: next }] });
+}
+
+test('coming back to the workout shows a correction made in the history', async () => {
+	const correct = await past(100);
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	store.updateField(entry('squat', 1), 'reps', '9');
+	expect(store.lastSetFor('squat', 0)?.weight).toBe(100);
+	await settled();
+	await correct(60);
+	await store.load();
+	await vi.waitFor(() => expect(store.lastSetFor('squat', 0)?.weight).toBe(60));
+	expect(store.fallbackRowFor('squat', 0).weight).toBe(60);
+	// What was typed stays, and an empty field takes the corrected number.
+	expect(entry('squat', 1).repsText).toBe('9');
+	store.toggleDone(entry('squat', 1), 1);
+	await settled();
+	expect(entry('squat', 1)).toMatchObject({ weight: 60, reps: 9 });
+	expect(await kept()).toEqual(shown());
+});
+
+test('the numbers of last time survive a failed read, and an answer that comes too late', async () => {
+	await past(100);
+	await store.addExercise(exercise('squat'));
+	await settled();
+	const working = phone.database as Database;
+	phone.database = { ...working, lastSets: async () => Promise.reject(new Error('No')) };
+	await store.load();
+	await settled();
+	expect(store.lastSetFor('squat', 0)?.weight).toBe(100);
+	expect(store.status).toBe('open');
+
+	let answer: () => void = () => {};
+	const waiting = new Promise<void>((resolve) => {
+		answer = resolve;
+	});
+	phone.database = {
+		...working,
+		lastSets: async (id: string) => {
+			await waiting;
+			return working.lastSets(id);
+		},
+	};
+	await store.load();
+	await settled();
+	phone.database = working;
+	expect(await store.discard()).toBe(true);
+	await store.start();
+	answer();
+	await settled();
+	// The new workout has no exercises, so it has no last time either.
+	expect(store.lastSetFor('squat', 0)).toBeUndefined();
+	expect(store.workout?.exerciseIds).toEqual([]);
+});

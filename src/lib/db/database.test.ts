@@ -536,3 +536,43 @@ test('a write based on a workout that changed since is refused whole', async () 
 	expect(await db.get('workouts', open.id)).toMatchObject({ finishedAt: 5000, deletedAt: null });
 	expect(await db.setsOf(open.id)).toEqual([]);
 });
+
+test('finished workouts are listed last finished first, without open or deleted ones', async () => {
+	const [old, recent, open, gone] = [
+		workout({ startedAt: 9000, finishedAt: 10_000 }),
+		workout({ startedAt: 8000, finishedAt: 20_000 }),
+		workout({ startedAt: 30_000, finishedAt: OPEN }),
+		workout({ finishedAt: 40_000 }),
+	];
+	await db.save({ workouts: [recent, open, old, gone] });
+	await db.save({}, { workouts: [gone.id] });
+	expect((await db.finishedWorkouts()).map(({ id }) => id)).toEqual([recent.id, old.id]);
+});
+
+test('done sets are only those of one exercise, oldest first, the open workout included', async () => {
+	const [past, open, gone] = [
+		workout(),
+		workout({ finishedAt: OPEN }),
+		workout({ finishedAt: 3000 }),
+	];
+	const [second, first, now, undone, removed, other, lost] = [
+		set(past.id, { doneAt: 1600 }),
+		set(past.id, { doneAt: 1500 }),
+		set(open.id, { doneAt: 9000 }),
+		set(open.id, { doneAt: null }),
+		set(past.id, { doneAt: 1700 }),
+		set(past.id, { exerciseId: 'bench press', doneAt: 1800 }),
+		set(gone.id, { doneAt: 2500 }),
+	];
+	await db.save({
+		workouts: [past, open, gone],
+		sets: [now, undone, removed, second, other, lost, first],
+	});
+	await db.save({}, { sets: [removed.id], workouts: [gone.id] });
+	expect((await db.doneSets('bench')).map(({ id }) => id)).toEqual([first.id, second.id, now.id]);
+	expect(await db.doneSets('squat')).toEqual([]);
+	// A corrected set keeps its place, and one marked not done leaves.
+	await db.save({ sets: [{ ...first, weight: 60 }] });
+	await db.save({ sets: [{ ...second, doneAt: null }] });
+	expect((await db.doneSets('bench')).map(({ weight }) => weight)).toEqual([60, 82.5]);
+});
