@@ -2,7 +2,7 @@
 import { tick, untrack } from 'svelte';
 import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
-import type { Kind } from '#lib/db/types.ts';
+import type { CustomExercise, Kind, Unstamped } from '#lib/db/types.ts';
 import { EQUIPMENT, MUSCLES } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -26,11 +26,13 @@ let {
 	backHref,
 	backLabel,
 	initial,
+	onSaved,
 }: {
 	title: string;
 	backHref: string;
 	backLabel: string;
 	initial: InitialValues;
+	onSaved?: (exercise: Unstamped<CustomExercise>) => Promise<void> | void;
 } = $props();
 
 const form = $derived(i18n.messages.exercises.form);
@@ -103,22 +105,20 @@ async function handleSubmit(event: SubmitEvent) {
 		.snapshot(secondaryMuscles)
 		.filter((muscle) => muscle !== primaryMuscle);
 
+	const record: Unstamped<CustomExercise> = {
+		id: formId,
+		name: trimmedName,
+		kind: $state.snapshot(kind),
+		equipment: equipment || null,
+		primaryMuscles: primaryList,
+		secondaryMuscles: secondaryList,
+		notes: notes.trim(),
+	};
+
 	let saved = false;
 	try {
 		const db = await database();
-		await db.save({
-			customExercises: [
-				{
-					id: formId,
-					name: trimmedName,
-					kind: $state.snapshot(kind),
-					equipment: equipment || null,
-					primaryMuscles: primaryList,
-					secondaryMuscles: secondaryList,
-					notes: notes.trim(),
-				},
-			],
-		});
+		await db.save({ customExercises: [record] });
 		saved = true;
 	} catch {
 		saveFailed = true;
@@ -130,7 +130,11 @@ async function handleSubmit(event: SubmitEvent) {
 		saveArea?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 	}
 	if (saved) {
-		await goto(`/exercises/${encodeURIComponent(formId)}`, { replaceState: true });
+		if (onSaved) {
+			await onSaved(record);
+		} else {
+			await goto(`/exercises/${encodeURIComponent(formId)}`, { replaceState: true });
+		}
 	}
 }
 </script>

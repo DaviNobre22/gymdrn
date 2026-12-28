@@ -81,5 +81,10 @@ export interface Database {
 	openWorkout(): Promise<Workout | undefined>;
 	/** Live sets of a workout, by `order`. */
 	setsOf(workoutId: string): Promise<WorkoutSet[]>;
+	/**
+	 * Live done sets of `exerciseId` from the most recent finished, live workout
+	 * that has at least one done set of that exercise, by `order`.
+	 */
+	lastSets(exerciseId: string): Promise<WorkoutSet[]>;
 	close(): void;
 }

@@ -1,8 +1,159 @@
 <script lang="ts">
+import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import Button from '#lib/ui/Button.svelte';
+import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
+import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import { workoutStore } from '#lib/workout/store.svelte.ts';
+
+const w = $derived(i18n.messages.workout);
+const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
+
+let finishBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
+let undoBtnEl = $state<HTMLButtonElement | undefined>(undefined);
+let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
+const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
+
+function exerciseName(id: string): string {
+	const item = workoutStore.exercisesById[id];
+	return item ? item[i18n.language] : w.unknownExercise;
+}
+
+const undoText = $derived.by(() => {
+	const item = workoutStore.undoItem;
+	if (!item) return '';
+	if (item.kind === 'set') return w.removedSet;
+	return w.removedExercise(exerciseName(item.exerciseId));
+});
+
+onMount(() => {
+	void workoutStore.load();
+});
+
+async function handleRemoveSet(exerciseId: string, setId: string): Promise<void> {
+	workoutStore.removeSet(exerciseId, setId);
+	await tick();
+	undoBtnEl?.focus();
+}
+
+async function handleRemoveExercise(exerciseId: string): Promise<void> {
+	workoutStore.removeExercise(exerciseId);
+	await tick();
+	undoBtnEl?.focus();
+}
+
+async function handleUndo(): Promise<void> {
+	const target = workoutStore.undo();
+	if (!target) return;
+	await tick();
+	if (target.focusSetId) {
+		blockRefs[target.focusExerciseId]?.focusSetOptions(target.focusSetId);
+	} else {
+		blockRefs[target.focusExerciseId]?.focusHeading();
+	}
+}
+
+async function focusStart(): Promise<void> {
+	await tick();
+	startWrapEl?.querySelector<HTMLButtonElement>('button')?.focus();
+}
 </script>
 
 <Screen title={i18n.messages.shell.tabs.workout}>
-	<p class="text-base text-muted">{i18n.messages.workout.empty}</p>
+	{#snippet action()}
+		{#if workoutStore.status === 'open'}
+			<button
+				bind:this={finishBtnEl}
+				type="button"
+				onclick={() => finishDialogRef?.open(finishBtnEl)}
+				class="finish-btn pressable inline-flex min-h-12 items-center justify-center rounded-lg bg-action px-4 text-base font-semibold text-on-action select-none"
+			>
+				{w.finish}
+			</button>
+		{/if}
+	{/snippet}
+
+	{#if workoutStore.status === 'failed'}
+		<div class="flex flex-col items-start gap-4">
+			<p role="alert" class="text-base text-muted">{w.loadFailed}</p>
+			<Button variant="quiet" onclick={() => workoutStore.load()}>
+				{i18n.messages.shell.failed.retry}
+			</Button>
+		</div>
+	{:else if workoutStore.status === 'none'}
+		<div bind:this={startWrapEl} class="flex flex-col items-start gap-4">
+			{#if workoutStore.savedNotice}
+				<p role="status" class="text-base font-medium text-done">{w.saved}</p>
+			{/if}
+			{#if workoutStore.actionError === 'startFailed'}
+				<p role="alert" class="text-base text-danger">{w.startFailed}</p>
+			{/if}
+			<Button onclick={() => workoutStore.start()} class="min-h-14 w-full text-lg">
+				{w.start}
+			</Button>
+		</div>
+	{:else if workoutStore.status === 'open' && workoutStore.workout}
+		<div class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}">
+			{#if workoutStore.actionError === 'actionFailed'}
+				<p role="alert" class="rounded-lg border border-danger px-4 py-3 text-base text-danger">
+					{w.actionFailed}
+				</p>
+			{/if}
+
+			{#each exerciseIds as exerciseId, index (exerciseId)}
+				<ExerciseBlock
+					bind:this={blockRefs[exerciseId]}
+					{exerciseId}
+					name={exerciseName(exerciseId)}
+					sets={workoutStore.setsByExercise[exerciseId] ?? []}
+					canMoveUp={index > 0}
+					canMoveDown={index < exerciseIds.length - 1}
+					onMoveUp={() => workoutStore.moveExercise(exerciseId, -1)}
+					onMoveDown={() => workoutStore.moveExercise(exerciseId, 1)}
+					onRemoveExercise={() => handleRemoveExercise(exerciseId)}
+					onRemoveSet={(setId) => handleRemoveSet(exerciseId, setId)}
+				/>
+			{/each}
+
+			<Button href="/workout/add" variant="quiet" class="w-full">{w.addExercise}</Button>
+		</div>
+
+		{#if workoutStore.undoItem}
+			<div class="undo-wrap pointer-events-none fixed inset-x-0 z-10 px-5">
+				<div
+					class="pointer-events-auto mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-1.5 shadow-lg"
+				>
+					<p role="status" class="min-w-0 truncate text-sm font-medium text-text">{undoText}</p>
+					<button
+						bind:this={undoBtnEl}
+						type="button"
+						onclick={handleUndo}
+						class="undo-btn pressable inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg px-3 text-base font-semibold text-action select-none"
+					>
+						{w.undo}
+					</button>
+				</div>
+			</div>
+		{/if}
+
+		<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
+	{/if}
 </Screen>
+
+<style>
+.undo-wrap {
+	bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + 0.5rem);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.finish-btn:hover {
+		background-color: color-mix(in srgb, var(--color-action) 88%, var(--color-text));
+	}
+
+	.undo-btn:hover {
+		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+	}
+}
+</style>
