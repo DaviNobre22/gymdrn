@@ -323,8 +323,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await page.goto('/routines/new');
 				await expect(page.getByRole('textbox')).toBeFocused();
 				await check('name');
-				await page.getByRole('textbox').fill('Superior completo com foco em ombros e costas A');
+				const long = 'Superior completo com foco em ombros e costas A';
+				await page.getByRole('textbox').fill(long);
 				await button(page, go).tap();
+				await title(page, long);
 				await expect(button(page, discard)).toBeVisible();
 				await check('empty');
 				await page.goto('/routines/draft/add');
