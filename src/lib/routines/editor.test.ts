@@ -153,6 +153,30 @@ test('a failed change changes nothing, and works when tried again', async () => 
 	expect(await kept()).toEqual(PLAN);
 });
 
+test('a change saved but not read back is never called "not saved"', async () => {
+	const editor = await open();
+	const working = phone.database as Database;
+	let wrote = false;
+	phone.database = {
+		...working,
+		save: async (...args: Parameters<Database['save']>) => {
+			await real.save(...args);
+			wrote = true;
+		},
+		get: (async (...args: Parameters<Database['get']>) => {
+			if (wrote) throw new Error('broken');
+			return real.get(...args);
+		}) as Database['get'],
+	} satisfies Database;
+	expect(await editor.removeExercise('squat')).toBe('saved');
+	expect(editor.status).toBe('failed');
+	expect(editor.canUndo).toBe(false);
+	expect(await ids()).toEqual(['bench', 'row']);
+	phone.database = working;
+	await editor.load();
+	expect(editor.routine?.exercises).toEqual(await kept());
+});
+
 test('a routine changed or deleted elsewhere is never written over', async () => {
 	const editor = await open();
 	const other = await open();

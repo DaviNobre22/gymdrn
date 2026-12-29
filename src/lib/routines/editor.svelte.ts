@@ -293,6 +293,7 @@ export class RoutineEditor {
 
 	#mutate(build: (current: Routine) => Mutation | null | 'failed'): Promise<Result> {
 		const job = this.#queue.then(async (): Promise<Result> => {
+			let wrote = false;
 			try {
 				const last = this.#routine;
 				if (this.#status !== 'ready' || !last) return 'failed';
@@ -330,6 +331,7 @@ export class RoutineEditor {
 					exercises: plainExercises(mutation.exercises ?? fresh.exercises),
 				};
 				await db.save({ routines: [record] });
+				wrote = true;
 				const saved = await db.get('routines', this.id);
 				if (!saved) {
 					this.#routine = null;
@@ -341,7 +343,12 @@ export class RoutineEditor {
 				this.#removed = mutation.nextUndo ?? null;
 				return 'saved';
 			} catch {
-				return 'failed';
+				if (!wrote) return 'failed';
+				// On the phone, but not read back: the screen says so and can read it again.
+				this.#routine = null;
+				this.#removed = null;
+				this.#status = 'failed';
+				return 'saved';
 			}
 		});
 		this.#queue = job.then(

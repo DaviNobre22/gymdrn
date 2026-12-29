@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount } from 'svelte';
+import { onMount, tick } from 'svelte';
 import { database } from '#lib/db/index.ts';
 import type { Routine } from '#lib/db/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
@@ -17,7 +17,6 @@ const r = $derived(i18n.messages.routines);
 let loadState = $state<'loading' | 'failed' | 'ready'>('loading');
 let routines = $state.raw<Routine[]>([]);
 let pageError = $state(false);
-let moving = false;
 let loadRequest = 0;
 
 async function loadList(): Promise<void> {
@@ -37,21 +36,19 @@ async function loadList(): Promise<void> {
 	}
 }
 
-async function handleMove(id: string, by: -1 | 1): Promise<void> {
-	if (moving) return;
-	const index = routines.findIndex((item) => item.id === id);
-	const target = index + by;
-	if (index < 0 || target < 0 || target >= routines.length) return;
-	moving = true;
+async function handleMove(event: MouseEvent, id: string, by: -1 | 1): Promise<void> {
+	const pressed = event.currentTarget;
 	try {
-		const next = await moveRoutine(id, by);
-		routines = next;
+		// Quick taps wait for each other, and one past the end changes nothing.
+		routines = await moveRoutine(id, by);
 		pageError = false;
 	} catch {
 		pageError = true;
-	} finally {
-		moving = false;
+		return;
 	}
+	await tick();
+	// The row that goes down is taken out and put back, which drops the focus.
+	if (document.activeElement === document.body && pressed instanceof HTMLElement) pressed.focus();
 }
 
 function factsLine(item: Routine): string {
@@ -123,7 +120,7 @@ onMount(() => {
 							icon
 							aria-label={r.moveUp(item.name)}
 							aria-disabled={index === 0 || undefined}
-							onclick={() => handleMove(item.id, -1)}
+							onclick={(event) => handleMove(event, item.id, -1)}
 						>
 							<Icon name="arrow-up" />
 						</Button>
@@ -132,7 +129,7 @@ onMount(() => {
 							icon
 							aria-label={r.moveDown(item.name)}
 							aria-disabled={index === routines.length - 1 || undefined}
-							onclick={() => handleMove(item.id, 1)}
+							onclick={(event) => handleMove(event, item.id, 1)}
 						>
 							<Icon name="arrow-down" />
 						</Button>

@@ -7,7 +7,11 @@ import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { type Result, RoutineEditor } from '#lib/routines/editor.svelte.ts';
-import { markRoutineDeleted, takeRoutineAdded } from '#lib/routines/list-state.ts';
+import {
+	markRoutineDeleted,
+	markRoutineStarted,
+	takeRoutineAdded,
+} from '#lib/routines/list-state.ts';
 import RoutineOptionsSheet from '#lib/routines/RoutineOptionsSheet.svelte';
 import { setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -442,6 +446,7 @@ async function handleStart(): Promise<void> {
 	showStarting = false;
 	// Saved but not read back: that screen says so and can try again.
 	if (ok || workoutStore.status === 'failed') {
+		if (ok) markRoutineStarted();
 		await goto('/');
 	} else {
 		starting = false;

@@ -104,7 +104,19 @@ async function handleStart(routineId?: string): Promise<void> {
 	const ok = await onStart(routineId);
 	clearStartingTimer();
 	showStarting = false;
-	if (!ok) startingId = null;
+	startingId = null;
+	if (!ok) await refreshRoutines();
+}
+
+/** The one that didn't start may be gone. What is on screen stays until the new list is read. */
+async function refreshRoutines(): Promise<void> {
+	const request = ++loadRequest;
+	try {
+		const list = await (await database()).list('routines');
+		if (request === loadRequest) routines = list;
+	} catch {
+		// The failed start is already told.
+	}
 }
 
 onMount(() => {
@@ -173,6 +185,7 @@ onMount(() => {
 					<p class="text-sm text-ink-2">{factsLine(first)}</p>
 				</div>
 				<Button
+					data-start
 					aria-disabled={startingId !== null || undefined}
 					onclick={() => handleStart(first.id)}
 					class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
@@ -223,6 +236,7 @@ onMount(() => {
 		<!-- With no routines, an empty workout is the main thing to do. -->
 		<div class="flex flex-col gap-3">
 			<Button
+				data-start
 				variant={first ? 'quiet' : 'primary'}
 				aria-disabled={startingId !== null || undefined}
 				onclick={() => handleStart()}

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
-import { takeRoutineDeleted } from '#lib/routines/list-state.ts';
+import { takeRoutineDeleted, takeRoutineStarted } from '#lib/routines/list-state.ts';
 import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
@@ -61,15 +61,15 @@ onMount(() => {
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
-afterNavigate(async ({ from }) => {
+afterNavigate(async () => {
 	if (takeRoutineDeleted()) deletedNotice = true;
 	const added = workoutStore.takeAdded();
-	// Maybe just started on the screen of its routine.
-	const fromRoutine = from?.url.pathname.startsWith('/routines/') && workoutStore.status === 'open';
+	// On the screen of its routine.
+	const justStarted = takeRoutineStarted() && workoutStore.status === 'open';
 	if (added) {
 		await tick();
 		blockRefs[added]?.reveal();
-	} else if (fromRoutine) {
+	} else if (justStarted) {
 		await showStarted();
 	}
 });
@@ -163,7 +163,7 @@ async function handleStartReady(): Promise<void> {
 	if (!wantFocusStart) return;
 	wantFocusStart = false;
 	await tick();
-	startWrapEl?.querySelector<HTMLButtonElement>('button')?.focus();
+	startWrapEl?.querySelector<HTMLButtonElement>('[data-start]')?.focus();
 }
 
 function guard(at: number, event: MouseEvent): void {

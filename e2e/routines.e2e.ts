@@ -146,6 +146,16 @@ const setFull = (page: Page, full: boolean) =>
 		else delete document.documentElement.dataset.full;
 	}, full);
 
+/** Presses the first button of that name in the page as soon as it shows: faster than any finger. */
+const clickOnceThere = (page: Page, name: string) =>
+	page.waitForFunction((name) => {
+		const found = [...document.querySelectorAll<HTMLElement>('main button')].find(
+			(element) => (element.getAttribute('aria-label') ?? element.textContent?.trim()) === name,
+		);
+		found?.click();
+		return Boolean(found);
+	}, name);
+
 /** Another window keeps the database busy until it is told to let go: reads and writes wait. */
 async function holdDatabase(context: BrowserContext) {
 	const other = await context.newPage();
@@ -400,6 +410,20 @@ test('routines change order, and can be renamed and deleted', async ({ page }) =
 	await expect(button(page, 'Move Legs up')).toBeFocused();
 	await page.reload();
 	await expect(names).toHaveText([/Legs/, /Push A/, /Pull A/]);
+	// The row that goes down is the one the page takes out and puts back.
+	await button(page, 'Move Legs down').tap();
+	await expect(names).toHaveText([/Push A/, /Legs/, /Pull A/]);
+	await expect(button(page, 'Move Legs down')).toBeFocused();
+	await button(page, 'Move Legs down').tap();
+	await expect(names).toHaveText([/Push A/, /Pull A/, /Legs/]);
+	await expect(button(page, 'Move Legs down')).toHaveAttribute('aria-disabled', 'true');
+	await expect(button(page, 'Move Legs down')).toBeFocused();
+	// Two quick taps are two moves.
+	await button(page, 'Move Legs up').evaluate((element: HTMLElement) => {
+		element.click();
+		element.click();
+	});
+	await expect(names).toHaveText([/Legs/, /Push A/, /Pull A/]);
 	await names.nth(0).tap();
 	await title(page, 'Legs');
 
@@ -448,6 +472,7 @@ test('an exercise that does not exist yet is created and goes into the routine',
 	await main(page).getByRole('listitem').getByText('Pullups', { exact: true }).tap();
 	await expect(headings(page)).toHaveCount(4);
 	await expect(region(page, 'Pullups')).toBeInViewport();
+	await expect(region(page, 'Pullups').getByRole('heading')).toBeFocused();
 });
 
 test('a double tap on Start never logs a set, wherever the button was', async ({ page }) => {
@@ -502,6 +527,78 @@ test('a double tap on Start in the routine itself never logs a set', async ({ pa
 	await page.touchscreen.tap(check.x + check.width / 2, check.y + check.height / 2);
 	await page.waitForTimeout(500);
 	expect((await saved(page)).sets.every(({ doneAt }) => doneAt === null)).toBe(true);
+});
+
+test('a quick tap after leaving a workout starts nothing, and the first Start gets the focus', async ({
+	page,
+}) => {
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	for (const how of ['discard', 'finish']) {
+		await page.goto('/');
+		await button(page, 'Start Push A').tap();
+		await expect(region(page, 'Barbell Squat')).toBeVisible();
+		await page.waitForTimeout(500);
+		if (how === 'finish') {
+			await workoutSet(page, 'Pullups', 1).getByRole('button', { name: 'Done', exact: true }).tap();
+			await expect
+				.poll(async () => (await saved(page)).sets.filter((s) => s.doneAt).length)
+				.toBe(1);
+		}
+		await button(page, 'Finish').tap();
+		if (how === 'discard') {
+			await press(page, 'Discard workout');
+			await expect(page.getByRole('dialog', { name: 'Discard this workout?' })).toBeVisible();
+		}
+		const tapped = clickOnceThere(page, 'Start Push A');
+		await press(page, how === 'finish' ? 'Finish workout' : 'Yes, discard it');
+		await tapped;
+		await expect(button(page, 'Start Push A')).toBeFocused();
+		await page.waitForTimeout(500);
+		await expect(button(page, 'Start Push A')).toBeVisible();
+		expect((await saved(page)).open).toBeUndefined();
+	}
+});
+
+test('coming back from a routine to a workout under way ignores no tap', async ({ page }) => {
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/');
+	await button(page, 'Start Push A').tap();
+	await expect(region(page, 'Barbell Squat')).toBeVisible();
+	await page.goto('/routines/push');
+	const tapped = clickOnceThere(page, 'Done');
+	await link(page, 'Go to your workout').tap();
+	await tapped;
+	await expect.poll(async () => (await saved(page)).sets.filter((s) => s.doneAt).length).toBe(1);
+});
+
+test('a start that failed is not told again elsewhere, and a deleted routine goes away', async ({
+	page,
+}) => {
+	await addRoutines(page, [
+		{ id: 'push', name: 'Push A' },
+		{ id: 'pull', name: 'Pull A' },
+	]);
+	await limitDatabase(page);
+	await page.goto('/routines/push');
+	await setFull(page, true);
+	await button(page, 'Start Push A').tap();
+	await expect(main(page).getByRole('alert')).toHaveText('Couldn’t start a workout. Try again.');
+	await setFull(page, false);
+	await link(page, 'Workout').tap();
+	await expect(button(page, 'Start Push A')).toBeVisible();
+	await expect(main(page).getByRole('alert')).toHaveCount(0);
+
+	await addDatabase(page);
+	await page.evaluate(async () => {
+		const db = await gymdrnDatabase.openDatabase();
+		await db.save({}, { routines: ['push'] });
+		db.close();
+	});
+	await button(page, 'Start Push A').tap();
+	await expect(main(page).getByRole('alert')).toHaveText('Couldn’t start a workout. Try again.');
+	await expect(button(page, 'Start Push A')).toHaveCount(0);
+	await button(page, 'Start Pull A').tap();
+	await expect(region(page, 'Barbell Squat')).toBeVisible();
 });
 
 test('starting says it is under way, and a failed start can be tried again', async ({
