@@ -44,6 +44,7 @@ let showStarting = $state(false);
 let startingTimer: ReturnType<typeof setTimeout> | null = null;
 let loadRequest = 0;
 let movedAt = -Infinity;
+let rootEl = $state<HTMLDivElement | undefined>(undefined);
 
 const ordered = $derived(rotation(routines, finished));
 const first = $derived(ordered[0] ?? null);
@@ -51,6 +52,7 @@ const others = $derived(ordered.slice(1));
 const heading = $derived(routines.length === 1 ? r.singleHeading : r.nextHeading);
 const savedNotice = $derived(workoutStore.savedNotice);
 const busy = $derived(startingId !== null || undefined);
+const startingEmpty = $derived(startingId === '' && showStarting);
 const make = $derived(
 	draftName
 		? { href: '/routines/draft', icon: 'edit' as const }
@@ -131,11 +133,20 @@ async function refreshRoutines(arrived?: Event): Promise<void> {
 		const [list, past] = await Promise.all([db.list('routines'), db.finishedWorkouts()]);
 		if (request !== loadRequest) return;
 		const before = ordered.map(({ id }) => id).join();
+		// "Start workout" is replaced when the first routines arrive.
+		const focusStart =
+			!first && list.length > 0 && document.activeElement === rootEl?.querySelector('[data-start]');
 		routines = list;
 		finished = past;
 		loadState = 'ready';
 		// After a failed start the next tap is meant.
 		if (arrived && ordered.map(({ id }) => id).join() !== before) movedAt = performance.now();
+		if (focusStart) {
+			await tick();
+			if (request === loadRequest) {
+				rootEl?.querySelector<HTMLButtonElement>('[data-start]')?.focus({ preventScroll: true });
+			}
+		}
 	} catch {
 		// The old list is still good, and a failed start is told by itself.
 	}
@@ -184,7 +195,7 @@ onMount(() => {
 		</div>
 	</Skeleton>
 {:else}
-	<div class="flex w-full flex-col gap-6">
+	<div bind:this={rootEl} class="flex w-full flex-col gap-6">
 		{#if routineNotice}
 			<p role="status" class="text-base font-medium text-ink">
 				{routineNotice === 'saved' ? r.saved : r.deleted}
@@ -255,8 +266,15 @@ onMount(() => {
 					class="min-w-0 flex-col items-start gap-3 p-4 text-left leading-snug wrap-anywhere"
 				>
 					<Icon name="workout" class="size-6 shrink-0" />
-					<span class="max-w-full wrap-anywhere">
-						{startingId === '' && showStarting ? r.starting : r.startEmpty}
+					<span class="grid max-w-full wrap-anywhere">
+						<span
+							aria-hidden={startingEmpty || undefined}
+							class={['col-start-1 row-start-1', startingEmpty && 'invisible']}
+							>{r.startEmpty}</span
+						>
+						{#if startingEmpty}
+							<span class="col-start-1 row-start-1">{r.starting}</span>
+						{/if}
 					</span>
 				</Button>
 			</div>
@@ -328,18 +346,21 @@ onMount(() => {
 				onclick={() => handleStart()}
 				class="min-h-14 w-full text-lg"
 			>
-				{startingId === '' && showStarting ? r.starting : w.start}
+				{startingEmpty ? r.starting : w.start}
 			</Button>
 		{/if}
 	</div>
 {/if}
 
 <style>
+.tiles {
+	--color-fill: var(--color-tile);
+}
+
 .tiles :global(.quiet) {
 	min-height: 6rem;
 	justify-content: space-between;
 	border-radius: var(--radius-card);
-	background-color: var(--color-tile);
 	box-shadow: inset 0 0 0 1px var(--color-tile-edge);
 }
 
