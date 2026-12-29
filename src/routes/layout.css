@@ -187,7 +187,9 @@ html[data-theme="dark"] {
 	visibility: hidden;
 	pointer-events: none;
 	translate: 0 calc(-1 * (var(--tab-bar-space) + var(--under, 0rem) + 0.5rem));
-	transition: visibility 0s 150ms;
+	transition:
+		visibility 0s 150ms,
+		translate 0s 150ms;
 }
 
 .message.open {
@@ -207,9 +209,9 @@ html[data-theme="dark"] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.message {
+	.message.open {
 		transition:
-			visibility 0s 150ms,
+			visibility 0s,
 			translate 220ms cubic-bezier(0.23, 1, 0.32, 1);
 	}
 
