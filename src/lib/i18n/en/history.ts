@@ -1,5 +1,6 @@
 export const history = {
 	empty: 'Finished workouts will show up here.',
+	gettingWorkouts: 'Getting your workouts…',
 	unnamed: 'Workout',
 	exercises: (count: number) => (count === 1 ? '1 exercise' : `${count} exercises`),
 	listFailed: 'Couldn’t open your history.',

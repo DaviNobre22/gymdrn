@@ -1,6 +1,7 @@
 <script lang="ts">
 import './layout.css';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { startSync } from '#lib/sync/start.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import RestAlert from '#lib/ui/RestAlert.svelte';
 import TabBar from '#lib/ui/TabBar.svelte';
@@ -37,8 +38,10 @@ $effect(() => {
 	theme.sync();
 	scheme.addEventListener('change', onSchemeChange);
 	window.addEventListener('languagechange', onLanguageChange);
+	const stopSync = startSync();
 
 	return () => {
+		stopSync();
 		scheme.removeEventListener('change', onSchemeChange);
 		window.removeEventListener('languagechange', onLanguageChange);
 	};
