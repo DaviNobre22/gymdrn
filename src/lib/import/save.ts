@@ -224,16 +224,16 @@ export async function saveImport(
 				}
 			}
 
-			const now = Date.now();
 			const writes: Promise<unknown>[] = [];
 			const outboxStore = tx.objectStore('outbox');
 
 			for (const [id, name] of neededOwn) {
 				const prev = customById.get(id);
 				if (prev && prev.deletedAt === null) continue;
-				// New own exercises start at 1 so later edits or deletions on another phone always win.
+				// New own exercises start at 1 so later edits or deletions on another phone win;
+				// bringing a deleted one back steps just past its deletion so later edits still win.
 				const row: CustomExercise = prev
-					? { ...prev, deletedAt: null, updatedAt: Math.max(now, prev.updatedAt + 1) }
+					? { ...prev, deletedAt: null, updatedAt: prev.updatedAt + 1 }
 					: {
 							id,
 							name,
