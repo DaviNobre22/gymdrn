@@ -176,7 +176,6 @@ $effect(() => {
 			bind:value={selectedIndex}
 			aria-label={label}
 			aria-valuetext={chosen ? `${chosenText}, ${chosenDate}` : ''}
-			class="sr-only"
 		>
 
 		<svg
@@ -276,6 +275,17 @@ $effect(() => {
 <style>
 .chart {
 	touch-action: pan-y;
+}
+
+/* As big as the chart, so the keyboard focus scrolls all of it into view. */
+.chart input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	pointer-events: none;
 }
 
 .chart:has(input:focus-visible) {

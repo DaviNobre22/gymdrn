@@ -1,7 +1,7 @@
 # gymdrn
 
-- `/ship <task>` replaces `/bigfix` here: Neon orchestrates, Helium (or Sonnet 5.6) writes, a fresh Opus reviews. `/fix` stays the same.
-- `/autopilot` works through the issues alone and may merge once its gate passes. `main` also needs a `review` status on the exact commit; only the gate in `.claude/commands/autopilot.md` sets it. For a `/fix` PR, a fresh `reviewer` subagent's APPROVE is the gate, and I merge.
+- `/ship <task>` is `/bigfix` with this repo's differences, listed in `.claude/commands/ship.md`. Use it instead of `/bigfix`. `/fix` stays the same.
+- `/autopilot` works through the issues alone and may merge once its gate passes. `main` also needs a `review` status on the exact commit; only `gate.ps1` sets it, as `.claude/commands/autopilot.md` says. For a `/fix` PR, a fresh `reviewer` subagent's APPROVE is the gate: save its review, run `gate.ps1 -NoWriter`, and I merge.
 - Speed is the product: Hevy is the app to beat. `bun run perf` enforces first-load code, first download, storage, heap and offline opening; the PR that adds a feature adds the test for its README limit. Never raise one to make a check pass; ask me.
 - A new runtime dependency needs its gzipped size in the PR and a reason not to write it ourselves.
 - The screen reads and writes the phone's database only. Nothing on screen may wait for the network.
