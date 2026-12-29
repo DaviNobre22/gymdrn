@@ -421,6 +421,23 @@ test('a tap meant for the tab bar never lands on the Dock that replaces it', asy
 	await start(page);
 	await add(page, 'Pullups', 2);
 	await field(set(page, 'Pullups', 1), 'Reps').fill('10');
+	// On the phone before the reload, or there would be nothing to mark.
+	const isSaved = () =>
+		page.evaluate(
+			() =>
+				new Promise<boolean>((resolve) => {
+					const opening = indexedDB.open('gymdrn');
+					opening.onsuccess = () => {
+						const db = opening.result;
+						const rows = db.transaction('sets').objectStore('sets').getAll();
+						rows.onsuccess = () => {
+							db.close();
+							resolve(rows.result.some(({ reps }) => reps === 10));
+						};
+					};
+				}),
+		);
+	await expect.poll(isSaved).toBe(true);
 	await page.addInitScript(() => {
 		const observer = new MutationObserver(() => {
 			const buttons = document.querySelectorAll<HTMLElement>('section.glass button');
