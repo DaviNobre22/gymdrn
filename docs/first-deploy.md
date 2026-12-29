@@ -34,7 +34,7 @@ You need a Cloudflare account on the free plan, and `main` with everything merge
 1. On the computer, run `bunx wrangler tail --format json` and leave it running until the workout in part 3 is backed up.
 2. Sign in on the second phone.
 3. In the output, find the event for `/api/sign-in` and note its `cpuTime` in milliseconds. If the field isn't there, look at the Worker's logs in the Cloudflare dashboard.
-4. Do the same for `/api/sync` after a workout. Look again when there are weeks of workouts and a new phone signs in: that is the heaviest case.
+4. Do the same for `/api/sync` after a workout. Look again when a phone that already has weeks of workouts signs in, and note the highest value: it uploads everything, up to 30 records at a time, and that is the heaviest case. Signing out and in again does the same, but needs a new code.
 
 | Request        | CPU time | Limit |
 | -------------- | -------- | ----- |
