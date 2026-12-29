@@ -1,0 +1,117 @@
+import type { CustomExercise, Routine, Workout, WorkoutSet } from '../db/types';
+
+/** What the phone and the server say to each other. Both sides are deployed together. */
+
+/** A record as it travels: only what is the same on every phone. */
+type Shared<T> = Omit<T, 'deletedAt' | 'withWorkout'> & {
+	/** Removed by itself. A set removed with its workout is not. */
+	deleted: boolean;
+};
+
+export type SharedSet = Omit<Shared<WorkoutSet>, 'workoutId'>;
+export type SharedWorkout = Shared<Workout> & { sets: SharedSet[] };
+
+export interface Documents {
+	/** Finished ones only, with every set there ever was, sorted by id. */
+	workouts: SharedWorkout;
+	routines: Shared<Routine>;
+	customExercises: Shared<CustomExercise>;
+}
+
+export type DocumentKind = keyof Documents;
+export type SyncDocument = {
+	[K in DocumentKind]: { kind: K; data: Documents[K] };
+}[DocumentKind];
+
+export const MAX_DOCUMENTS = 100;
+export const MAX_REQUEST_BYTES = 1_000_000;
+export const MAX_DOCUMENT_BYTES = 200_000;
+/** Documents in one answer. */
+export const PAGE = 50;
+
+/** `POST /api/sync` */
+export interface SyncRequest {
+	/** Where the last answer ended. 0 for everything. */
+	cursor: number;
+	documents: SyncDocument[];
+}
+
+export interface SyncResult {
+	kind: DocumentKind;
+	id: string;
+	/** Not valid, so not saved. The phone keeps it. */
+	refused?: true;
+	/** What the server has now, when it is not exactly what was sent. */
+	document?: SyncDocument;
+}
+
+export interface SyncResponse {
+	/** One per document sent, in the same order. */
+	results: SyncResult[];
+	documents: SyncDocument[];
+	cursor: number;
+	more: boolean;
+}
+
+/** `POST /api/sign-in`. The same code and token again give the same answer. */
+export interface SignInRequest {
+	code: string;
+	/** 32 random bytes in base64url, made by the phone. */
+	token: string;
+	/** What the owner sees in the list, such as "iPhone". */
+	phone: string;
+	/** The person whose data this phone already has. */
+	userId?: string;
+}
+
+export interface Account {
+	userId: string;
+	name: string;
+	isOwner: boolean;
+}
+
+/**
+ * The `error` of every answer that is not 2xx.
+ * - `invalid` 400: the request makes no sense
+ * - `code` 401: wrong, used, cancelled or expired. Never says which
+ * - `session` 401: signed out, or ended by the owner
+ * - `forbidden` 403: only for the owner
+ * - `other-account` 409: the code is for someone else than `userId`
+ * - `too-many` 429: too many tries
+ */
+export type ApiError =
+	| 'invalid'
+	| 'code'
+	| 'session'
+	| 'forbidden'
+	| 'missing'
+	| 'other-account'
+	| 'too-large'
+	| 'too-many';
+
+/** `GET /api/people`, for the owner. */
+export interface Person {
+	id: string;
+	name: string;
+	isOwner: boolean;
+	phones: Phone[];
+	/** When their unused code stops working, if they have one. */
+	codeExpiresAt: number | null;
+}
+
+export interface Phone {
+	id: string;
+	phone: string;
+	createdAt: number;
+	lastSeenAt: number;
+	/** The phone that asked. */
+	current: boolean;
+}
+
+/** `POST /api/people` with `{ id, name }`, and `POST /api/people/:id/codes`. The only time the code is seen. */
+export interface NewCode {
+	code: string;
+	expiresAt: number;
+}
+
+// Also: `DELETE /api/session` signs this phone out and `DELETE /api/phones/:id` ends another one. Both 204.
