@@ -33,7 +33,6 @@ test('reads a workout with its times, exercises and sets', () => {
 			finishedAt: at(2026, 3, 9, 9, 10),
 			sets: [
 				{
-					row: 0,
 					name: 'Bench Press (Barbell)',
 					kind: 'weight',
 					weight: 82.5,
@@ -41,15 +40,14 @@ test('reads a workout with its times, exercises and sets', () => {
 					seconds: null,
 				},
 				{
-					row: 1,
 					name: 'Bench Press (Barbell)',
 					kind: 'weight',
 					weight: 80,
 					reps: 6,
 					seconds: null,
 				},
-				{ row: 0, name: 'Plank', kind: 'time', weight: null, reps: null, seconds: 90 },
-				{ row: 0, name: 'Push Up', kind: 'reps', weight: null, reps: 20, seconds: null },
+				{ name: 'Plank', kind: 'time', weight: null, reps: null, seconds: 90 },
+				{ name: 'Push Up', kind: 'reps', weight: null, reps: 20, seconds: null },
 			],
 		},
 	]);
@@ -159,11 +157,7 @@ test('leaves warm-ups out, keeps the other types, and says so', () => {
 			row({ set_index: '3', set_type: 'dropset', reps: '6' }),
 		]),
 	);
-	expect(file.workouts[0]?.sets.map(({ row, reps }) => [row, reps])).toEqual([
-		[1, 8],
-		[2, 7],
-		[3, 6],
-	]);
+	expect(file.workouts[0]?.sets.map(({ reps }) => reps)).toEqual([8, 7, 6]);
 	expect(file.left.warmups).toBe(1);
 });
 
@@ -204,7 +198,7 @@ test('counts everything that stays in Hevy', () => {
 		times: 0,
 	});
 	expect(file.workouts[1]?.sets).toEqual([
-		{ row: 0, name: 'Running', kind: 'time', weight: null, reps: null, seconds: 1800 },
+		{ name: 'Running', kind: 'time', weight: null, reps: null, seconds: 1800 },
 	]);
 	expect(file.exercises.map((exercise) => exercise.name)).not.toContain('Sled');
 });
@@ -219,7 +213,7 @@ test('leaves out a workout with nothing to keep', () => {
 	expect(file.workouts.map((workout) => workout.id)).toEqual(['hevy-20260310-0800']);
 });
 
-test('puts an exercise done twice in a workout together counting its rows on', () => {
+test('puts an exercise done twice in a workout together', () => {
 	const file = parseHevy(
 		hevyFile([
 			row({ exercise_title: 'Curl', reps: '10' }),
@@ -229,11 +223,7 @@ test('puts an exercise done twice in a workout together counting its rows on', (
 	);
 	const sets = file.workouts[0]?.sets ?? [];
 	expect(sets.filter((set) => set.name === 'Curl').map((set) => set.reps)).toEqual([10, 8]);
-	expect(sets.map((set) => [set.name, set.row])).toEqual([
-		['Curl', 0],
-		['Curl', 1],
-		['Row', 0],
-	]);
+	expect(sets).toHaveLength(3);
 });
 
 test('counts a weight or a time that a set has no room for', () => {
@@ -280,6 +270,29 @@ test('accepts a time that a clock change skipped', () => {
 	}
 });
 
+test('joins only titles that say something', () => {
+	const file = parseHevy(hevyFile([row({ title: '' }), row({ title: 'A' }), row({ title: 'A' })]));
+	expect(file.workouts[0]?.name).toBe('A');
+	expect(parseHevy(hevyFile([row({ title: '' })])).workouts[0]?.name).toBe('');
+});
+
+test('does not mind empty lines at the end, only in the middle', () => {
+	const text = hevyFile([row(), row()]);
+	for (const end of ['\n\n', '\r\n\r\n', '\n \n']) {
+		expect(parseHevy(text + end).workouts[0]?.sets).toHaveLength(2);
+	}
+	expect(reason(text.replace(/\n(?=[^\n]*$)/, '\n\n'))).toBe('broken');
+});
+
+test('refuses two columns for the same thing, because one would be lost', () => {
+	const both = (other: string) => {
+		const [header, ...rows] = hevyFile([row()]).split('\n');
+		return reason([`${header},"${other}"`, ...rows.map((line) => `${line},5`)].join('\n'));
+	};
+	expect(both('weight_lbs')).toBe('broken');
+	expect(both('distance_miles')).toBe('broken');
+});
+
 test('a workout always ends after it starts', () => {
 	const file = parseHevy(
 		hevyFile([row({ start_time: '9 Mar 2026, 08:05', end_time: '9 Mar 2026, 08:05' })]),
@@ -310,6 +323,8 @@ test('refuses the whole file when a row cannot be trusted', () => {
 	expect(reason(hevyFile([good, row({ reps: '1e400' })]))).toBe('broken');
 	expect(reason(hevyFile([good, row({ weight_kg: '1e307' })]))).toBe('broken');
 	expect(reason(hevyFile([good, row({ weight_kg: '0x10' })]))).toBe('broken');
+	expect(reason(hevyFile([good, row({ reps: '7.5' })]))).toBe('broken');
+	expect(reason(hevyFile([good, row({ exercise_title: 'x'.repeat(1001) })]))).toBe('broken');
 	expect(reason(hevyFile([good, row({ reps: '10000000' })]))).toBe('broken');
 	expect(reason(hevyFile([good, row({ title: 'x'.repeat(1001) })]))).toBe('broken');
 	expect(reason(hevyFile([good, row({ exercise_title: '' })]))).toBe('broken');

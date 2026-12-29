@@ -4,7 +4,7 @@ import { openDatabase } from '../db/database';
 import { type Database, OPEN, type WorkoutSet } from '../db/types';
 import type { SyncDocument } from '../sync/protocol';
 import { applyDocument, type OutboxEntry, readDocument } from '../sync/records';
-import { parseHevy } from './hevy';
+import { type HevyFile, parseHevy } from './hevy';
 import { checkImport, saveImport } from './save';
 import { hevyFile, type Row, row } from './test/hevy-file';
 
@@ -193,6 +193,52 @@ test('brings back a deleted own exercise only when new workouts need it', async 
 	expect((await db.list('customExercises')).map((exercise) => exercise.id)).toEqual([own?.id]);
 });
 
+test('an own exercise comes back as the person left it', async () => {
+	await saveImport(db, file(sled()), matches);
+	const [own] = await db.list('customExercises');
+	if (!own) throw new Error('No own exercise');
+	const { updatedAt: _, deletedAt: __, ...plain } = own;
+	await db.save({
+		customExercises: [{ ...plain, name: 'My sled', notes: 'seat 4', primaryMuscles: ['chest'] }],
+	});
+	await db.save({}, { customExercises: [own.id] });
+	const deletedAt = Date.now();
+	await saveImport(db, file(sled(), sled({ ...second })), matches);
+	const [back] = await db.list('customExercises');
+	expect(back).toMatchObject({ name: 'My sled', notes: 'seat 4', primaryMuscles: ['chest'] });
+	expect(back?.updatedAt).toBeGreaterThanOrEqual(deletedAt);
+});
+
+test('knows the equipment from the last brackets', async () => {
+	const names = {
+		Cable: 'cable',
+		Kettlebell: 'kettlebells',
+		Band: 'bands',
+		'Smith Machine': 'machine',
+		Barbell: 'barbell',
+		Dumbbell: 'dumbbell',
+		Weighted: null,
+	};
+	const rows = Object.keys(names).map((label) => sled({ exercise_title: `Odd one (${label})` }));
+	await saveImport(db, file(...rows), matches);
+	const own = await db.list('customExercises');
+	expect(
+		Object.fromEntries(own.map(({ name, equipment }) => [name.slice(9, -1), equipment])),
+	).toEqual(names);
+});
+
+test('stamps an import with the time of the workout, not of the import', async () => {
+	await saveImport(db, file(bench(), sled()), matches);
+	const [workout] = await db.finishedWorkouts();
+	if (!workout) throw new Error('No workout');
+	const past = workout.updatedAt - workout.finishedAt;
+	expect(past).toBeGreaterThanOrEqual(1);
+	expect(past).toBeLessThanOrEqual(60_000);
+	expect(workout.namedAt).toBe(workout.updatedAt);
+	const sets = await db.setsOf(workout.id);
+	expect(new Set(sets.map((set) => set.updatedAt))).toEqual(new Set([workout.updatedAt]));
+});
+
 test('an own exercise found by an earlier import still comes back when it was deleted', async () => {
 	await saveImport(db, file(sled()), matches);
 	const [own] = await db.list('customExercises');
@@ -209,7 +255,7 @@ test('an own exercise always gets the same id, on every phone', async () => {
 	expect((await db.list('customExercises'))[0]?.id).toBe('hevy-79cd025d40232acff2507149bb451277');
 	expect((await db.finishedWorkouts())[0]?.id).toBe('hevy-20260309-0805');
 	expect((await db.setsOf('hevy-20260309-0805'))[0]?.id).toBe(
-		'hevy-20260309-0805-79cd025d40232acf-0',
+		'hevy-20260309-0805-79cd025d40232acf-80x8x0-0',
 	);
 });
 
@@ -268,6 +314,50 @@ test('importing on a second phone never undoes what was changed on the first', a
 		}
 	} finally {
 		other.close();
+	}
+});
+
+test('two phones with different exports of a workout keep every set of both', async () => {
+	// Which phone wins depends on the content, so one workout could pass by luck.
+	const days = Array.from({ length: 12 }, (_, i) => `${i + 1} Mar 2026`);
+	const log = (...sets: [weight: string, reps: number][]) =>
+		file(
+			...days.flatMap((day) =>
+				sets.map(([weight_kg, reps], i) =>
+					bench({
+						start_time: `${day}, 08:00`,
+						end_time: `${day}, 09:00`,
+						set_index: String(i),
+						weight_kg,
+						reps: String(reps),
+					}),
+				),
+			),
+		);
+	const cases: [HevyFile, HevyFile, number[]][] = [
+		[log(['80', 10], ['80', 9]), log(['80', 11], ['80', 10], ['80', 9]), [9, 10, 11]],
+		[log(['80', 8], ['80', 6], ['80', 4]), log(['80', 6], ['80', 4]), [4, 6, 8]],
+		[log(['80', 8], ['80', 8]), log(['80', 8], ['80', 8], ['80', 8]), [8, 8, 8]],
+		// The new weighted set makes the old one count as 0 kg.
+		[log(['', 7]), log(['', 7], ['10', 5]), [5, 7]],
+	];
+	for (const [i, [older, newer, expected]] of cases.entries()) {
+		const one = await openDatabase(`import-one-${count}-${i}`);
+		const other = await openDatabase(`import-two-${count}-${i}`);
+		try {
+			await saveImport(one, older, matches);
+			await saveImport(other, newer, matches);
+			await syncPhones(one, other);
+			for (const phone of [one, other]) {
+				for (const workout of await phone.finishedWorkouts()) {
+					const sets = await phone.setsOf(workout.id);
+					expect(sets.map((set) => set.reps ?? 0).sort((a, b) => a - b)).toEqual(expected);
+				}
+			}
+		} finally {
+			one.close();
+			other.close();
+		}
 	}
 });
 

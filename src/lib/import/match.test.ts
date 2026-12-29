@@ -77,3 +77,9 @@ test('keeps the marks that make another word in other alphabets', () => {
 	expect(match('バー', [custom('other', 'ハー')])).toBeUndefined();
 	expect(match('Elevação (Pélvica)', [custom('same', 'pelvica elevacao')])).toBe('same');
 });
+
+test('names made only of emoji are never the same', () => {
+	expect(match('🏋️', [custom('other', '❤️')])).toBeUndefined();
+	expect(match('🏋️', [custom('other', '🏋️')])).toBeUndefined();
+	expect(match('Sled ❤️', [custom('same', 'sled')])).toBe('same');
+});
