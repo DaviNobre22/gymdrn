@@ -560,7 +560,8 @@ test('a quick tap after leaving a workout starts nothing, and the first Start ge
 });
 
 test('coming back from a routine to a workout under way ignores no tap', async ({ page }) => {
-	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	// Done before, so its weight is known and one tap marks it done.
+	await addRoutines(page, [{ id: 'push', name: 'Push A', daysAgo: 1 }]);
 	await page.goto('/');
 	await button(page, 'Start Push A').tap();
 	await expect(region(page, 'Barbell Squat')).toBeVisible();
@@ -585,7 +586,8 @@ test('a start that failed is not told again elsewhere, and a deleted routine goe
 	await expect(main(page).getByRole('alert')).toHaveText('Couldn’t start a workout. Try again.');
 	await setFull(page, false);
 	await link(page, 'Workout').tap();
-	await expect(button(page, 'Start Push A')).toBeVisible();
+	// Only on the start screen: the one before has the same Start.
+	await expect(button(page, 'Start empty workout')).toBeVisible();
 	await expect(main(page).getByRole('alert')).toHaveCount(0);
 
 	await addDatabase(page);

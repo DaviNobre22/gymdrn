@@ -442,6 +442,11 @@ export const workoutStore = {
 		savedNotice = null;
 	},
 
+	/** For a screen that tells it itself. */
+	dismissStartError(): void {
+		if (actionError === 'startFailed') actionError = null;
+	},
+
 	dismissChangeNotice(): void {
 		if (actionError === 'changedElsewhere') actionError = null;
 	},

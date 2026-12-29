@@ -451,6 +451,7 @@ async function handleStart(): Promise<void> {
 	} else {
 		starting = false;
 		startError = workoutStore.actionError === 'startFailed';
+		workoutStore.dismissStartError();
 	}
 }
 </script>
