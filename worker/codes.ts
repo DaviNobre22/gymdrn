@@ -1,6 +1,7 @@
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_LENGTH = 16;
 const CODE_PATTERN = /^[0-9A-HJKMNP-TV-Z]{16}$/;
+const AGENT_TOKEN_ID = 'test-token';
 const encoder = new TextEncoder();
 
 export const CODE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -52,4 +53,23 @@ export async function ownerCode(): Promise<{ code: string; statements: string[] 
 		`INSERT INTO invites (code_hash, user_id, created_at, expires_at, used_at, session_id) VALUES ('${codeHash}', 'owner', ${now}, ${expiresAt}, NULL, NULL);`,
 	];
 	return { code, statements };
+}
+
+/** For the owner to try an agent before there is a sign-in for them. A new one replaces the last. */
+export async function agentToken(): Promise<{ token: string; statements: string[] }> {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	const token = btoa(String.fromCharCode(...bytes))
+		.replaceAll('+', '-')
+		.replaceAll('/', '_')
+		.replaceAll('=', '');
+	const now = Date.now();
+	const statements = [
+		...endAgentToken(),
+		`INSERT INTO agents (id, user_id, name, token_hash, created_at, last_seen_at) VALUES ('${AGENT_TOKEN_ID}', 'owner', 'Test token', '${await sha256Hex(token)}', ${now}, ${now});`,
+	];
+	return { token, statements };
+}
+
+export function endAgentToken(): string[] {
+	return [`DELETE FROM agents WHERE id = '${AGENT_TOKEN_ID}';`];
 }
