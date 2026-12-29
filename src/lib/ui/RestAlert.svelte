@@ -97,34 +97,31 @@ beforeNavigate(() => {
 	rest.dismiss();
 });
 
-// Keep focused elements clear of the toast message.
+// Keep focused elements clear of the toast message; page room stays until the screen is left.
 $effect(() => {
 	if (!showToast) return;
 	const root = document.documentElement;
 	root.style.setProperty('--rest-space', '4rem');
+	document.querySelector('main')?.style.setProperty('--rest-room', '4rem');
 	return () => root.style.removeProperty('--rest-space');
 });
 </script>
 
 <div aria-live="polite" class="sr-only">{rest.over ? w.dock.over : ''}</div>
 
-{#if showToast}
-	<aside aria-label={w.dock.over} class="alert-wrap pointer-events-none fixed inset-x-0 z-10 px-3">
-		<div
-			class="glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4"
-		>
-			<p class="min-w-0 truncate text-sm font-medium text-ink">{w.dock.over}</p>
-			<Button variant="plain" href="/" class="shrink-0 rounded-[20px]!">
-				{i18n.messages.shell.notFound.home}
-			</Button>
-		</div>
-	</aside>
-{/if}
+<aside aria-label={w.dock.over} class={['message alert-wrap fixed', showToast && 'open']}>
+	<div class="glass mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4">
+		<p class="min-w-0 truncate text-sm font-medium text-ink">{w.dock.over}</p>
+		<Button variant="plain" href="/" class="shrink-0 rounded-[20px]!">
+			{i18n.messages.shell.notFound.home}
+		</Button>
+	</div>
+</aside>
 
 <style>
 .alert-wrap {
 	--color-fill: var(--color-glass-fill);
 	/* Above another message, if there is one. */
-	bottom: calc(var(--tab-bar-space) + var(--toast-space, 0rem) + 0.5rem);
+	--under: var(--toast-space, 0rem);
 }
 </style>

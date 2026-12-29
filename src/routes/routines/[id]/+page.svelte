@@ -16,6 +16,7 @@ import RoutineOptionsSheet from '#lib/routines/RoutineOptionsSheet.svelte';
 import { setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
+import { LEAVE_MS } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -99,9 +100,11 @@ function showUndo(
 	undoInfo = info;
 	undoVisible = true;
 	undoTimer = setTimeout(() => {
-		undoTimer = null;
 		undoVisible = false;
-		editor?.dismissUndo();
+		undoTimer = setTimeout(() => {
+			undoTimer = null;
+			editor?.dismissUndo();
+		}, LEAVE_MS);
 	}, UNDO_MS);
 }
 
@@ -367,9 +370,10 @@ async function handleUndo(): Promise<void> {
 	const current = editor;
 	const info = undoInfo;
 	const run = generation;
-	if (!current || !info || undoBusy) return;
+	if (!current || !info || !current.canUndo || undoBusy) return;
 	undoBusy = true;
 	clearUndoTimer();
+	undoVisible = true;
 	const result = await current.undo();
 	undoBusy = false;
 	if (run !== generation) return;
@@ -497,7 +501,7 @@ async function handleStart(): Promise<void> {
 			<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
 		</div>
 	{:else if editor.status === 'ready' && editor.routine}
-		<div class="flex flex-col gap-6 {undoVisible && editor.canUndo ? 'pb-16' : ''}">
+		<div class="flex flex-col gap-6">
 			<p class="-mt-5 text-base text-ink-2">{facts}</p>
 
 			{#if startError}
@@ -618,22 +622,20 @@ async function handleStart(): Promise<void> {
 				</Button>
 			{/if}
 		</div>
-
-		{#if undoVisible && editor.canUndo}
-			<Toast text={undoText}>
-				{#snippet action()}
-					<Button
-						variant="plain"
-						bind:element={undoBtnEl}
-						onclick={handleUndo}
-						class="shrink-0 rounded-[20px]!"
-					>
-						{w.undo}
-					</Button>
-				{/snippet}
-			</Toast>
-		{/if}
 	{/if}
+
+	<Toast open={Boolean(undoVisible && editor?.canUndo)} text={undoText}>
+		{#snippet action()}
+			<Button
+				variant="plain"
+				bind:element={undoBtnEl}
+				onclick={handleUndo}
+				class="shrink-0 rounded-[20px]!"
+			>
+				{w.undo}
+			</Button>
+		{/snippet}
+	</Toast>
 
 	<SetEditSheet
 		bind:this={setSheet}

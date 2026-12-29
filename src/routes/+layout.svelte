@@ -4,6 +4,7 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import { startSync } from '#lib/sync/start.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import { leave } from '#lib/ui/enter.ts';
+import { leaveBehind } from '#lib/ui/message.ts';
 import RestAlert from '#lib/ui/RestAlert.svelte';
 import TabBar from '#lib/ui/TabBar.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
@@ -17,9 +18,13 @@ const onWorkoutScreen = $derived(page.url.pathname === '/');
 const showDock = $derived(onWorkoutScreen && workoutStore.status === 'open');
 let waitDone = $state(false);
 
-// Wait briefly on the first read so the tab bar doesn't flash before the Dock replaces it.
+// Wait briefly only on opening at `/`, so the tab bar doesn't flash before the Dock replaces it.
 $effect(() => {
-	if (!onWorkoutScreen || workoutStore.loaded || waitDone) return;
+	if (!onWorkoutScreen) {
+		waitDone = true;
+		return;
+	}
+	if (workoutStore.loaded || waitDone) return;
 	const timer = setTimeout(() => {
 		waitDone = true;
 	}, 150);
@@ -32,6 +37,13 @@ const showTabBar = $derived(
 
 onNavigate((navigation) => {
 	if (
+		navigation.from &&
+		navigation.to &&
+		navigation.from.url.pathname === navigation.to.url.pathname
+	) {
+		return;
+	}
+	if (
 		!navigation.from ||
 		!navigation.to ||
 		// A swipe back on an iPhone already moves the screen, and older browsers don't say if they did.
@@ -40,6 +52,7 @@ onNavigate((navigation) => {
 		leave(null);
 		return;
 	}
+	leaveBehind();
 	leave({
 		from: navigation.from.url.pathname,
 		to: navigation.to.url.pathname,
