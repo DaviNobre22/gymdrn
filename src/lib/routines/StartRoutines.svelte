@@ -50,6 +50,7 @@ const first = $derived(ordered[0] ?? null);
 const others = $derived(ordered.slice(1));
 const heading = $derived(routines.length === 1 ? r.singleHeading : r.nextHeading);
 const savedNotice = $derived(workoutStore.savedNotice);
+const busy = $derived(startingId !== null || undefined);
 const make = $derived(
 	draftName
 		? { href: '/routines/draft', icon: 'edit' as const }
@@ -151,29 +152,14 @@ onMount(() => {
 });
 </script>
 
-{#snippet statusLines()}
-	{#if routineNotice}
-		<p role="status" class="text-base font-medium text-ink">
-			{routineNotice === 'saved' ? r.saved : r.deleted}
-		</p>
-	{/if}
-	{#if savedNotice}
-		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-			<p role="status" class="text-base font-medium text-ink">{w.saved}</p>
-			{#if canSaveAsRoutine}
-				<Button variant="plain" href={`/routines/new?from=${encodeURIComponent(savedNotice.id)}`}>
-					{r.saveAs}
-				</Button>
-			{/if}
-		</div>
-	{/if}
-{/snippet}
-
-{#snippet makeLabel(secondary: string, label = '')}
+{#snippet makeLabel(inCard = false)}
 	{#if draftName}
-		<span class={label ? 'min-w-0 text-left' : 'w-full min-w-0'}>
-			<span class={['block', label]}>{r.continueNew}</span>{' '}<span
-				class={['block truncate text-[13px] leading-4 font-normal', secondary]}
+		<span class={['min-w-0', inCard ? 'text-left' : 'w-full']}>
+			<span class={['block', inCard && 'leading-tight']}>{r.continueNew}</span>{' '}<span
+				class={[
+					'block truncate text-[13px] leading-4 font-normal',
+					inCard ? 'opacity-80' : 'text-ink-2',
+				]}
 				>{draftName}</span
 			>
 		</span>
@@ -187,10 +173,8 @@ onMount(() => {
 		<div class="flex flex-col gap-6">
 			<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
 				<div class="h-5 w-2/5 rounded-chip bg-fill"></div>
-				<div class="flex flex-col gap-1">
-					<div class="my-3 h-6 w-3/5 rounded-chip bg-fill"></div>
-					<div class="h-5 w-1/2 rounded-chip bg-fill"></div>
-				</div>
+				<div class="my-3 h-6 w-3/5 rounded-chip bg-fill"></div>
+				<div class="-mt-2 h-5 w-1/2 rounded-chip bg-fill"></div>
 				<div class="h-14 w-full rounded-control bg-fill"></div>
 			</div>
 			<div class="grid grid-cols-2 gap-3">
@@ -201,7 +185,21 @@ onMount(() => {
 	</Skeleton>
 {:else}
 	<div class="flex w-full flex-col gap-6">
-		{@render statusLines()}
+		{#if routineNotice}
+			<p role="status" class="text-base font-medium text-ink">
+				{routineNotice === 'saved' ? r.saved : r.deleted}
+			</p>
+		{/if}
+		{#if savedNotice}
+			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+				<p role="status" class="text-base font-medium text-ink">{w.saved}</p>
+				{#if canSaveAsRoutine}
+					<Button variant="plain" href={`/routines/new?from=${encodeURIComponent(savedNotice.id)}`}>
+						{r.saveAs}
+					</Button>
+				{/if}
+			</div>
+		{/if}
 		{#if loadState === 'failed'}
 			<div
 				class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
@@ -232,7 +230,7 @@ onMount(() => {
 				</div>
 				<Button
 					data-start
-					aria-disabled={startingId !== null || undefined}
+					aria-disabled={busy}
 					onclick={() => handleStart(first.id)}
 					class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
 				>
@@ -240,23 +238,27 @@ onMount(() => {
 				</Button>
 			</section>
 
-			<div class="grid grid-cols-2 gap-3">
-				<a href={make.href} class="tile pressable">
+			<div class="tiles grid grid-cols-2 gap-3">
+				<Button
+					variant="quiet"
+					href={make.href}
+					class="min-w-0 flex-col items-start gap-3 p-4 text-left leading-snug wrap-anywhere"
+				>
 					<Icon name={make.icon} class="size-6 shrink-0" />
-					{@render makeLabel('text-ink-2')}
-				</a>
-				<button
-					type="button"
+					{@render makeLabel()}
+				</Button>
+				<Button
+					variant="quiet"
 					data-start
-					aria-disabled={startingId !== null || undefined}
+					aria-disabled={busy}
 					onclick={() => handleStart()}
-					class="tile pressable"
+					class="min-w-0 flex-col items-start gap-3 p-4 text-left leading-snug wrap-anywhere"
 				>
 					<Icon name="workout" class="size-6 shrink-0" />
 					<span class="max-w-full wrap-anywhere">
 						{startingId === '' && showStarting ? r.starting : r.startEmpty}
 					</span>
-				</button>
+				</Button>
 			</div>
 
 			{#if others.length > 0}
@@ -270,13 +272,8 @@ onMount(() => {
 						>
 					</div>
 					<ul class="overflow-hidden rounded-card bg-surface">
-						{#each others as item, index (item.id)}
-							<li
-								class={[
-									'routine-row flex min-w-0 items-center gap-3 px-4 py-3',
-									index > 0 && 'divided',
-								]}
-							>
+						{#each others as item (item.id)}
+							<li class="relative flex min-w-0 items-center gap-3 px-4 py-3">
 								<a
 									href={`/routines/${encodeURIComponent(item.id)}`}
 									class="pressable flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-control underline-offset-4 hover:underline"
@@ -292,7 +289,7 @@ onMount(() => {
 								<Button
 									variant="quiet"
 									aria-label={r.start(item.name)}
-									aria-disabled={startingId !== null || undefined}
+									aria-disabled={busy}
 									onclick={() => handleStart(item.id)}
 									class="shrink-0"
 								>
@@ -320,14 +317,14 @@ onMount(() => {
 						class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
 					>
 						<Icon name={make.icon} class="size-6 shrink-0" />
-						{@render makeLabel('opacity-80', 'leading-tight')}
+						{@render makeLabel(true)}
 					</Button>
 				</section>
 			{/if}
 			<Button
 				data-start
 				variant={loadState === 'failed' ? 'primary' : 'quiet'}
-				aria-disabled={startingId !== null || undefined}
+				aria-disabled={busy}
 				onclick={() => handleStart()}
 				class="min-h-14 w-full text-lg"
 			>
@@ -338,51 +335,19 @@ onMount(() => {
 {/if}
 
 <style>
-.tile {
-	display: flex;
-	min-width: 0;
+.tiles :global(.quiet) {
 	min-height: 6rem;
-	flex-direction: column;
-	align-items: flex-start;
 	justify-content: space-between;
-	gap: 0.75rem;
 	border-radius: var(--radius-card);
 	background-color: var(--color-tile);
 	box-shadow: inset 0 0 0 1px var(--color-tile-edge);
-	padding: 1rem;
-	color: var(--color-ink);
-	font-size: 1rem;
-	font-weight: 560;
-	line-height: 1.375;
-	text-align: left;
-	overflow-wrap: anywhere;
-	user-select: none;
 }
 
-.tile:active {
-	background-color: var(--color-fill-press);
-}
-
-.tile[aria-disabled="true"] {
-	opacity: 0.5;
-	pointer-events: none;
-}
-
-.routine-row {
-	position: relative;
-}
-
-.routine-row.divided::before {
+li + li::before {
 	position: absolute;
 	inset: 0 0 auto 1rem;
 	height: 1px;
 	background-color: var(--color-line);
 	content: "";
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.tile:hover {
-		background-color: var(--color-fill-press);
-	}
 }
 </style>
