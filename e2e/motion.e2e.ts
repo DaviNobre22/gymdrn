@@ -11,6 +11,9 @@ type Frame = {
 	title: string;
 	left: number;
 	opacity: number;
+	/** What the screen is made of, top to bottom, without what floats on it. */
+	parts: { left: number; opacity: number }[];
+	skeleton: boolean;
 	bar: string;
 	toast: number | null;
 	tooWide: boolean;
@@ -19,7 +22,9 @@ type Frame = {
 declare global {
 	interface Window {
 		watched: Promise<Frame[]>;
-		entrances: number;
+		faintest: number;
+		/** Reads from the phone's storage take this long. */
+		slowBy: number;
 	}
 }
 
@@ -46,6 +51,11 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 						title: heading.textContent?.trim() ?? '',
 						left: heading.getBoundingClientRect().left,
 						opacity,
+						parts: [...document.querySelectorAll('main > :not(.fixed, dialog)')].map((part) => {
+							const { transform, opacity } = getComputedStyle(part);
+							return { left: new DOMMatrixReadOnly(transform).m41, opacity: Number(opacity) };
+						}),
+						skeleton: !!document.querySelector('[data-skeleton]'),
 						bar: `${bar?.left} ${bar?.top}`,
 						toast: document.querySelector('.toast')?.getBoundingClientRect().bottom ?? null,
 						tooWide: root.scrollWidth > root.clientWidth,
@@ -76,6 +86,11 @@ function expectCalm(frames: Frame[]) {
 	const last = frames.at(-1);
 	expect(last?.opacity).toBe(1);
 	for (const frame of frames) {
+		// Also what arrives late: it joins the others where they are.
+		for (const part of frame.parts) {
+			expect(part.left, 'the screen moves as one').toBeCloseTo(frame.parts[0]?.left ?? 0, 1);
+			expect(part.opacity, 'the screen fades as one').toBeCloseTo(frame.parts[0]?.opacity ?? 0, 1);
+		}
 		expect(frame.bar, 'the tab bar stays where it is').toBe(last?.bar);
 		expect(frame.tooWide, 'the page never scrolls sideways').toBe(false);
 		if (frame.at > MOST_MS) {
@@ -166,20 +181,80 @@ test.describe('with motion', () => {
 		expect(faded(frames)).toBe(true);
 	});
 
+	// Before the grey shapes, just after they are there, and after the entrance.
+	for (const slowBy of [60, 100, 200, 260]) {
+		test(`content that takes ${slowBy} ms per read joins the screen`, async ({ page }) => {
+			await page.addInitScript(() => {
+				window.slowBy = 0;
+				const { addEventListener } = IDBRequest.prototype;
+				IDBRequest.prototype.addEventListener = function (type: string, listener: unknown) {
+					const call = listener as (event: Event) => void;
+					const later = (event: Event) => {
+						if (window.slowBy) setTimeout(() => call(event), window.slowBy);
+						else call(event);
+					};
+					addEventListener.call(this, type, type === 'success' ? later : call);
+				};
+			});
+			await openHistory(page);
+			await page.evaluate((ms) => {
+				window.slowBy = ms;
+			}, slowBy);
+			const frames = await watch(page, () => pastRow(page).tap());
+			await expect(page.getByRole('main').getByText('Barbell Squat')).toBeVisible();
+			expect(cameFrom(frames)).toBeGreaterThan(2);
+			expect(frames[0]?.parts.length).toBeLessThan(frames.at(-1)?.parts.length ?? 0);
+			if (slowBy >= 200) expect(frames.some(({ skeleton }) => skeleton)).toBe(true);
+			expectCalm(frames);
+		});
+	}
+
+	test('a sheet opened while the screen comes in slides up as always', async ({ page }) => {
+		await openHistory(page);
+		await page.evaluate(() => {
+			window.watched = new Promise((done) => {
+				const frames: Frame[] = [];
+				const look = () => {
+					const options = document.querySelector<HTMLElement>(
+						'main [aria-label="Workout options"]',
+					);
+					const sheet = document.querySelector('dialog[open]');
+					if (sheet) {
+						const { transform, opacity } = getComputedStyle(sheet);
+						const { m41: left, m42: at } = new DOMMatrixReadOnly(transform);
+						frames.push({ left, at, opacity: Number(opacity) } as Frame);
+					} else if (location.pathname !== '/history') options?.click();
+					if (frames.length > 5) done(frames);
+					else requestAnimationFrame(look);
+				};
+				requestAnimationFrame(look);
+			});
+		});
+		await pastRow(page).tap();
+		const frames = await page.evaluate(() => window.watched);
+		expect(frames[0]?.at).toBeGreaterThan(20);
+		for (const { left, opacity } of frames) expect([left, opacity]).toEqual([0, 1]);
+	});
+
 	test('opening the app shows the screen at once', async ({ page }) => {
 		await page.addInitScript(() => {
-			window.entrances = 0;
-			document.addEventListener('animationstart', ({ target }) => {
-				if ((target as Element).closest('main')) window.entrances++;
-			});
+			window.faintest = 1;
+			const look = () => {
+				for (const part of document.querySelectorAll('main > *')) {
+					if (part.matches('dialog')) continue;
+					window.faintest = Math.min(window.faintest, Number(getComputedStyle(part).opacity));
+				}
+				requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
 		});
 		await page.goto('/settings');
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await page.waitForTimeout(MOST_MS);
-		expect(await page.evaluate(() => window.entrances)).toBe(0);
-		// The counter does count: a change of screen has one.
+		expect(await page.evaluate(() => window.faintest)).toBe(1);
+		// It does see one: a change of screen has it.
 		await tab(page, 'Exercises').tap();
-		await expect.poll(() => page.evaluate(() => window.entrances)).toBeGreaterThan(0);
+		await expect.poll(() => page.evaluate(() => window.faintest)).toBeLessThan(1);
 	});
 
 	// A swipe back on an iPhone already moves the screen. Older browsers don't say if they did.
