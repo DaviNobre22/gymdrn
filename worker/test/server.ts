@@ -6,8 +6,9 @@ import type {
 	SyncRequest,
 	SyncResponse,
 } from '../../src/lib/sync/protocol';
-import { ownerCode } from '../codes';
+import { ownerCode, sha256Hex } from '../codes';
 import app from '../index';
+import type { Agent } from './agent';
 
 declare global {
 	interface ImportMeta {
@@ -104,6 +105,20 @@ export async function startServer() {
 		return (await response.json()) as SyncResponse;
 	}
 
+	/** Straight in the database: the sign-in for agents is tested by itself. */
+	async function connectAgent(userId: string, name = 'Claude'): Promise<Agent> {
+		const id = crypto.randomUUID();
+		const token = newToken();
+		const now = Date.now();
+		await DB.prepare(
+			`INSERT INTO agents (id, user_id, name, token_hash, created_at, last_seen_at)
+			 VALUES (?, ?, ?, ?, ?, ?)`,
+		)
+			.bind(id, userId, name, await sha256Hex(token), now, now)
+			.run();
+		return { id, token };
+	}
+
 	return {
 		env,
 		DB,
@@ -114,6 +129,7 @@ export async function startServer() {
 		invite,
 		newCode,
 		sync,
+		connectAgent,
 		stop: () => proxy.dispose(),
 	};
 }

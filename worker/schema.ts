@@ -45,6 +45,21 @@ export const sessions = sqliteTable(
 	(table) => [index('sessions_user_idx').on(table.userId)],
 );
 
+export const agents = sqliteTable(
+	'agents',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		tokenHash: text('token_hash').notNull().unique(),
+		createdAt: integer('created_at').notNull(),
+		lastSeenAt: integer('last_seen_at').notNull(),
+	},
+	(table) => [index('agents_user_idx').on(table.userId)],
+);
+
 export const records = sqliteTable(
 	'records',
 	{
