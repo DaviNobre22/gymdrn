@@ -12,6 +12,7 @@
 		{
 			"binding": "DB",
 			"database_name": "gymdrn",
+			"database_id": "bfd47e09-6534-4e71-9bec-033eda0c7f60",
 			"migrations_dir": "worker/migrations"
 		}
 	]
