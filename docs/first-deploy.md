@@ -15,7 +15,7 @@ You need a Cloudflare account on the free plan, and `main` with everything merge
 7. `bunx wrangler deploy`. The first time it may ask for a workers.dev name. It ends with the app's address.
 8. Open `<address>/api/health`. It must answer `{"ok":true}`.
 
-**Later deploys:** steps 5 to 7, always the migrations first.
+**Later deploys:** step 1, then steps 5 to 7, always the migrations first.
 
 **If a deploy goes wrong:** `bunx wrangler rollback` brings back the previous version of the app. It doesn't touch the database. What is logged on the phones is safe either way.
 
@@ -26,40 +26,48 @@ You need a Cloudflare account on the free plan, and `main` with everything merge
 1. On your phone, open the address and add it to the Home Screen: Share → Add to Home Screen in Safari, menu → Install app in Chrome. Open it from there.
 2. On the computer, run `bun run owner-code`, then the command it prints. The code lasts 7 days.
 3. On the phone: Settings → Backup and sync, type the code, Sign in.
-4. For everybody else, and for your second phone: Settings → Backup and sync → People and phones.
+4. For other people: Settings → Backup and sync → People and phones → Invite someone.
+5. For your own second phone: do the check below first, because it needs that sign-in. Use **Code for another phone** under your own name. Inviting yourself would make a second person, with separate workouts.
 
 ### Does sign-in fit in 10 ms?
 
-1. On the computer, run `bunx wrangler tail --format json` and leave it running.
+1. On the computer, run `bunx wrangler tail --format json` and leave it running until the workout in part 3 is backed up.
 2. Sign in on the second phone.
 3. In the output, find the event for `/api/sign-in` and note its `cpuTime` in milliseconds. If the field isn't there, look at the Worker's logs in the Cloudflare dashboard.
-4. Do the same for the first `/api/sync` after a workout.
+4. Do the same for `/api/sync` after a workout. Look again when there are weeks of workouts and a new phone signs in: that is the heaviest case.
 
 | Request        | CPU time | Limit |
 | -------------- | -------- | ----- |
 | `/api/sign-in` |          | 10 ms |
 | `/api/sync`    |          | 10 ms |
 
-An `outcome` of `exceededCpu`, or error 1102 on the phone, means it didn't fit.
+An `outcome` of `exceededCpu` in that output is the proof that it didn't fit. The phone only shows a general message ("Something went wrong on the server" when signing in, "Couldn’t reach the server" when syncing), which has other causes too.
 
 ## 3. Phone checklist
 
 Do it once on each phone. "iPhone" and "Android" mark the checks for only one of them.
 
+The guide uses the English texts: set Settings → Language to English while you check.
+
 ### A full workout with no signal
 
-| Check                                                                                                                                     | iPhone | Android |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------- |
-| Turn on airplane mode, close the app, open it from the Home Screen: it opens                                                              |        |         |
-| Make a routine with 3 exercises and start it with one tap                                                                                 |        |         |
-| Mark 3 sets done, close the app completely, open it: the sets are there                                                                   |        |         |
-| Finish the workout: it is in History, and Settings says changes are waiting                                                               |        |         |
-| Turn the signal back on: Settings says "Everything is backed up"                                                                          |        |         |
-| The other phone, signed in as the same person, shows the workout and the routine                                                          |        |         |
-| With both phones in airplane mode, change a different set of that workout on each, then turn the signal on: both phones show both changes |        |         |
-| Leave the app in the background overnight, then open it: everything is still there                                                        |        |         |
+"No signal" means airplane mode **and** Wi-Fi off. A phone looks for news when the app opens, is shown again or gets its signal back, not all the time.
+
+| Check                                                                                                                                                                                                                               | iPhone | Android |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------- |
+| Turn the signal off, close the app, open it from the Home Screen: it opens                                                                                                                                                          |        |         |
+| Make a routine with 3 exercises and start it with one tap                                                                                                                                                                           |        |         |
+| Mark 3 sets done, close the app completely, open it: the sets are there                                                                                                                                                             |        |         |
+| Finish the workout: it is in History, and Settings says changes are waiting                                                                                                                                                         |        |         |
+| Turn the signal back on: Settings → Backup and sync says "Everything is backed up"                                                                                                                                                  |        |         |
+| On the other phone, signed in as the same person, leave the app and come back: the workout and the routine are there                                                                                                                |        |         |
+| With no signal on both phones, change a different set of that workout on each. Turn the signal on, wait for "Everything is backed up" on both, tap "Back up now" on both, and open the workout again: both phones show both changes |        |         |
+| With signal, finish a short workout and go to the Home Screen at once. Leave the other phone's app and come back: the workout is there                                                                                              |        |         |
+| Leave the app in the background overnight, then open it: everything is still there                                                                                                                                                  |        |         |
 
 ### Rest timer
+
+First set the rest to 1:00 in Settings, and the phone's own auto-lock to 2 minutes or more. Otherwise the phone locks before the rest ends, and a locked phone gets no alert.
 
 | Check                                                                                     | iPhone | Android |
 | ----------------------------------------------------------------------------------------- | ------ | ------- |
@@ -74,18 +82,22 @@ Do it once on each phone. "iPhone" and "Android" mark the checks for only one of
 
 ### Touch and screen
 
-| Check                                                                                      | iPhone | Android |
-| ------------------------------------------------------------------------------------------ | ------ | ------- |
-| Drag a sheet down with a finger: it follows, and closes                                    |        |         |
-| Android: the back gesture closes an open sheet and stays on the screen                     | –      |         |
-| Finish a workout and type its name: the keyboard doesn't cover the field or the button     |        |         |
-| Change a past set with the keyboard open: the field and Save stay in reach                 |        |         |
-| Tap a weight during a workout: the keyboard closes and the bottom bar is back in its place |        |         |
-| The bottom bars sit above the phone's own bar                                              |        |         |
-| Scroll a long list under the glass bar: it stays smooth and the text stays readable        |        |         |
-| Drag along a progress chart: it shows the values, and the page still scrolls up and down   |        |         |
-| iPhone: Reduce Transparency and Increase Contrast on: the bars turn solid                  |        | –       |
-| iPhone: VoiceOver reads the chart's values and "Workout deleted."                          |        | –       |
+First finish three short test workouts with the same exercise and different weights: the chart needs more than one point.
+
+| Check                                                                                                             | iPhone | Android |
+| ----------------------------------------------------------------------------------------------------------------- | ------ | ------- |
+| Drag a sheet down with a finger: it follows, and closes                                                           |        |         |
+| Close a sheet by tapping outside it: it slides down smoothly                                                      |        |         |
+| Android: the back gesture closes an open sheet and stays on the screen                                            | –      |         |
+| Finish a workout and type its name: the keyboard doesn't cover the field or the button                            |        |         |
+| Change a past set with the keyboard open: the field and Save stay in reach                                        |        |         |
+| Tap a weight during a workout, then close the keyboard: the bottom bar is back in its place                       |        |         |
+| The bottom bars sit above the phone's own bar                                                                     |        |         |
+| Scroll a long list under the glass bar: it stays smooth and the text stays readable                               |        |         |
+| Drag along a progress chart: it shows the values, and the page still scrolls up and down                          |        |         |
+| iPhone: turn on only Increase Contrast: the bars turn solid                                                       |        | –       |
+| iPhone: turn on only Reduce Transparency: the bars turn solid. Safari may not support this one; note what happens |        | –       |
+| iPhone: VoiceOver reads the chart's values, and "Workout deleted." after deleting one of the test workouts        |        | –       |
 
 ## 4. gymdrn against Hevy
 
@@ -93,16 +105,16 @@ The target: opening, search and marking a set done take at most **half** of Hevy
 
 **How to time it**
 
-1. Use the same phone for both, charged, with no battery saver and other apps closed. Open each app once before starting.
+1. Use the same phone for both, charged, with no battery saver and other apps closed. Open each app once before starting. Use the same signal for both, and have no workout under way when you time opening. Write down how much history each app has: years in Hevy against almost nothing here favours gymdrn.
 2. Record the screen at 60 frames per second or more. On the iPhone, a second phone filming in slow motion is easier to count.
 3. Step through the video frame by frame, and count from the first frame that shows the tap to the first frame that shows the result. On Android, "Show taps" in the developer options makes the tap visible.
-4. Milliseconds = frames × 1000 ÷ frames per second. At 60 per second, one frame is 17 ms.
+4. Milliseconds = frames × 1000 ÷ frames per second. At 60 per second, one frame is 17 ms. For slow motion, use the speed it was recorded at, such as 240, not the speed it plays at.
 5. Do each one 5 times, alternating the apps, and write down the middle value.
 
 **What to time**
 
 - **Opening:** from the tap on the icon to the first screen you can use. Swipe the app away before each try.
-- **Search:** from the last letter of "bench" to the list that matches it.
+- **Search:** open the exercise list and let it load first. Then from the last letter of "bench" to the list that matches it.
 - **Set done:** from the tap to the set shown as done.
 
 | iPhone, model: | Hevy: 5 tries | Middle | gymdrn: 5 tries | Middle | At most half? |
@@ -117,7 +129,7 @@ The target: opening, search and marking a set done take at most **half** of Hevy
 | Search          |               |        |                 |        |               |
 | Set done        |               |        |                 |        |               |
 
-If Hevy answers within 2 or 3 frames, a video can't show half of that. Then note both numbers and check gymdrn's own limits instead: opens in under 1 second, taps under 100 ms, search under 50 ms per letter.
+If Hevy answers within 2 or 3 frames, film in slow motion to tell the two apart. If that still can't show half, note both numbers and check gymdrn's own limits: opens in under 1 second, taps under 100 ms, search under 50 ms per letter. That isn't the same target, so whether it is enough is your decision.
 
 ## Done
 
