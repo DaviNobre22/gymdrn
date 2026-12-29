@@ -46,7 +46,7 @@ let {
 .screen {
 	padding-top: calc(env(safe-area-inset-top) + 1rem);
 	padding-right: calc(env(safe-area-inset-right) + 1rem);
-	padding-bottom: calc(var(--tab-bar-space) + 1.5rem);
+	padding-bottom: calc(var(--tab-bar-space) + var(--rest-space, 0rem) + 1.5rem);
 	padding-left: calc(env(safe-area-inset-left) + 1rem);
 }
 

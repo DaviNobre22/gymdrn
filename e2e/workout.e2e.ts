@@ -1006,6 +1006,26 @@ test('the finish sheet counts a set as soon as it is saved', async ({ page }) =>
 	await expect(sheet.getByRole('button', { name: 'Finish workout' })).toBeVisible();
 });
 
+test('a set saved while discarding is asked about takes the question back', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await done(set(page, 'Pullups', 1)).tap();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Discard workout' }).tap();
+	const sure = page.getByRole('button', { name: 'Yes, discard it' });
+	await expect(sure).toBeVisible();
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await expect(sure).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toContainText('1 set done.');
+});
+
 test('a sheet keeps its title while it leaves', async ({ page }) => {
 	await start(page);
 	await add(page, 'Pullups');

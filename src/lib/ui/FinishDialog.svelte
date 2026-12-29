@@ -29,6 +29,7 @@ const nameId = `${uid}-name`;
 
 let sheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 let isDiscarding = $state(false);
+let doneWhenAsked = 0;
 let name = $state('');
 let busy = $state(false);
 let finishError = $state(false);
@@ -39,6 +40,13 @@ $effect(() => {
 	if (workoutStore.actionError === 'changedElsewhere') {
 		sheet?.close();
 	}
+});
+
+// A set was saved after the question: ask again, now with that set counted.
+$effect(() => {
+	if (!isDiscarding || busy || doneCount <= doneWhenAsked) return;
+	isDiscarding = false;
+	void tick().then(() => sheet?.focusTitle());
 });
 
 export function open(trigger?: HTMLElement | null): void {
@@ -52,6 +60,7 @@ export function open(trigger?: HTMLElement | null): void {
 
 async function askDiscard(): Promise<void> {
 	discardError = false;
+	doneWhenAsked = doneCount;
 	isDiscarding = true;
 	// The button that had the focus is gone.
 	await tick();

@@ -296,13 +296,18 @@ test('the end of the rest never covers another message', async ({ page }) => {
 	await resting(page);
 	await page.goto('/history');
 	await page.getByRole('main').getByRole('listitem').getByRole('link').first().tap();
-	await nearEnd(page);
 	await page.getByRole('button', { name: 'Workout options' }).tap();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Delete workout' }).tap();
 	await dialog.getByRole('button', { name: 'Yes, delete it' }).tap();
 	const deleted = page.getByRole('status').filter({ hasText: 'Workout deleted.' });
 	await expect(deleted).toBeVisible();
+	// The rest now ends while that message is still there, however slow the steps above were.
+	await page.evaluate(() => {
+		const rest = JSON.parse(localStorage.getItem('rest') ?? '');
+		localStorage.setItem('rest', JSON.stringify({ ...rest, endsAt: Date.now() + 2000 }));
+	});
+	await visibility(page, 'visible');
 	const over = page.getByRole('complementary', { name: 'Rest over' });
 	await expect(over).toBeVisible(SOON);
 	await expect(deleted).toBeInViewport({ ratio: 1 });

@@ -2,6 +2,7 @@
 import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import Dock from '#lib/ui/Dock.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
 import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Icon from '#lib/ui/Icon.svelte';
@@ -314,14 +315,11 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 </Screen>
 
 {#if workoutStore.status === 'open' && workoutStore.workout}
-	<!-- Loaded with the first workout, to keep the first visit small. -->
-	{#await import('#lib/ui/Dock.svelte') then { default: Dock }}
-		<Dock
-			onFinish={(opener) => finishDialogRef?.open(opener)}
-			onRevealCurrent={revealCurrent}
-			onFocusField={focusSetField}
-		/>
-	{/await}
+	<Dock
+		onFinish={(opener) => finishDialogRef?.open(opener)}
+		onRevealCurrent={revealCurrent}
+		onFocusField={focusSetField}
+	/>
 {/if}
 
 <style>
