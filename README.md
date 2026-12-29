@@ -95,6 +95,8 @@ To sign in on this computer, run `bun run owner-code`, run the command it prints
 | `bun run db:migrate`  | Applies the migrations to the database on this computer                  |
 | `bun run owner-code`  | Makes a sign-in code for the owner                                       |
 
+For the live version, follow [the first deploy guide](docs/first-deploy.md). It also has the phone checklist and the timing sheet against Hevy.
+
 ## Sync
 
 Signing in is optional. Without it, everything stays on the phone and nothing is sent.
