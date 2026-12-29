@@ -44,6 +44,7 @@ export async function startServer() {
 		ASSETS: { fetch: async () => new Response('shell') } as unknown as Fetcher,
 	};
 	let addresses = 0;
+	const nextAddress = () => `10.0.${addresses >> 8}.${addresses++ & 255}`;
 
 	async function call(
 		method: string,
@@ -60,10 +61,17 @@ export async function startServer() {
 		);
 	}
 
+	/** What a phone uses as `fetch`. */
+	async function fetchApi(path: string, init: RequestInit = {}): Promise<Response> {
+		const headers = new Headers(init.headers as HeadersInit);
+		headers.set('CF-Connecting-IP', nextAddress());
+		return app.request(path, { ...init, headers }, env);
+	}
+
 	async function signIn(code: string, phone = 'iPhone') {
 		const token = newToken();
 		// Its own address, so that no test runs into the limit of tries by accident.
-		const address = `10.0.${addresses >> 8}.${addresses++ & 255}`;
+		const address = nextAddress();
 		const response = await call('POST', '/api/sign-in', { body: { code, token, phone }, address });
 		if (response.status !== 200) throw new Error(`Sign-in failed: ${response.status}`);
 		return { token, ...((await response.json()) as Account) };
@@ -96,7 +104,18 @@ export async function startServer() {
 		return (await response.json()) as SyncResponse;
 	}
 
-	return { env, DB, call, signIn, owner, invite, newCode, sync, stop: () => proxy.dispose() };
+	return {
+		env,
+		DB,
+		call,
+		fetchApi,
+		signIn,
+		owner,
+		invite,
+		newCode,
+		sync,
+		stop: () => proxy.dispose(),
+	};
 }
 
 export type Server = Awaited<ReturnType<typeof startServer>>;

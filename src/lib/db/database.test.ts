@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newId, openDatabase } from './database';
 import { MIGRATIONS, type Migration } from './migrations';
@@ -575,4 +576,94 @@ test('done sets are only those of one exercise, oldest first, the open workout i
 	await db.save({ sets: [{ ...first, weight: 60 }] });
 	await db.save({ sets: [{ ...second, doneAt: null }] });
 	expect((await db.doneSets('bench')).map(({ weight }) => weight)).toEqual([60, 82.5]);
+});
+
+type Waiting = { kind: string; id: string };
+const waiting = async () =>
+	(await raw<Waiting>('outbox')).map(({ kind, id }) => `${kind} ${id}`).sort();
+
+test('every change puts its document in the outbox, in the same write', async () => {
+	const w = workout();
+	const [s, r, c] = [set(w.id), routine(), custom()];
+	await db.save({ workouts: [w] });
+	expect(await waiting()).toEqual([`workouts ${w.id}`]);
+	await db.save({ routines: [r], customExercises: [c] });
+	const all = [`customExercises ${c.id}`, `routines ${r.id}`, `workouts ${w.id}`];
+	expect(await waiting()).toEqual(all);
+	const before = await raw('outbox');
+	// Of the same workout, so there is nothing more to send, but it is told apart from before.
+	await db.save({ sets: [s] });
+	await db.save({}, { routines: [r.id], customExercises: [c.id] });
+	expect(await waiting()).toEqual(all);
+	const after = await raw('outbox');
+	for (const [index, entry] of after.entries()) expect(entry).not.toEqual(before[index]);
+	await db.save({}, { sets: [s.id] });
+	expect(await raw('outbox')).not.toEqual(after);
+});
+
+test('a write that fails leaves the outbox as it was', async () => {
+	const w = workout();
+	const bad = { ...set(w.id), id: null as unknown as string };
+	await expect(db.save({ workouts: [w], sets: [bad] })).rejects.toThrow();
+	expect(await waiting()).toEqual([]);
+});
+
+test('sets removed with their workout remember when they were last changed', async () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: 5000 });
+	const w = workout();
+	const [alone, kept] = [set(w.id), set(w.id)];
+	await db.save({ workouts: [w], sets: [alone, kept] });
+	vi.setSystemTime(6000);
+	await db.save({}, { sets: [alone.id] });
+	vi.setSystemTime(7000);
+	await db.save({}, { workouts: [w.id] });
+	const rows = await raw<WorkoutSet & { withWorkout?: true }>('sets');
+	const [first, second] = [alone, kept].map(({ id }) => rows.find((row) => row.id === id));
+	expect(first).toMatchObject({ updatedAt: 6000, deletedAt: 6000 });
+	expect(first).not.toHaveProperty('withWorkout');
+	expect(second).toMatchObject({ updatedAt: 5000, withWorkout: true });
+	expect(second?.deletedAt).not.toBeNull();
+	// They come back with it, except the one removed by itself.
+	await db.save({ workouts: [w] });
+	expect((await db.setsOf(w.id)).map(({ id }) => id)).toEqual([kept.id]);
+	expect(await db.get('sets', kept.id)).not.toHaveProperty('withWorkout');
+});
+
+test('the upgrade to sync keeps everything and puts it all in the outbox', async () => {
+	db.close();
+	name = `old-${name}`;
+	const stamps = { updatedAt: 5000, deletedAt: null };
+	const w = { ...workout(), ...stamps };
+	const gone = { ...workout(), updatedAt: 6000, deletedAt: 6000 };
+	const open = { ...workout({ finishedAt: OPEN }), ...stamps };
+	const old = {
+		workouts: [w, gone, open],
+		sets: [w, gone, open].map(({ id }) => ({ ...set(id), ...stamps })),
+		routines: [{ ...routine(), ...stamps }],
+		customExercises: [{ ...custom(), ...stamps }],
+	};
+	const connection = await openDB(name, 1, {
+		upgrade: (upgrade, _old, _new, tx) =>
+			void MIGRATIONS[0]?.(
+				upgrade as Parameters<Migration>[0],
+				tx as unknown as Parameters<Migration>[1],
+			),
+	});
+	for (const [table, rows] of Object.entries(old)) {
+		for (const row of rows) await connection.put(table, row);
+	}
+	connection.close();
+
+	db = await openDatabase(name);
+	const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+	for (const [table, rows] of Object.entries(old)) {
+		expect(await raw(table), table).toEqual([...rows].sort(byId));
+	}
+	expect(await waiting()).toEqual(
+		[
+			...old.workouts.map(({ id }) => `workouts ${id}`),
+			...old.routines.map(({ id }) => `routines ${id}`),
+			...old.customExercises.map(({ id }) => `customExercises ${id}`),
+		].sort(),
+	);
 });
