@@ -60,9 +60,10 @@ export const HEVY_NAMES: Readonly<Record<string, string>> = {
 function normalize(text: string): string {
 	const cleaned = text
 		.normalize('NFD')
-		.replaceAll(/\p{M}/gu, '')
+		.replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+		.normalize('NFC')
 		.toLowerCase()
-		.replaceAll(/[^\p{L}\p{N}]+/gu, ' ')
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
 		.trim();
 	if (!cleaned) return '';
 	return cleaned.split(' ').sort().join(' ');
