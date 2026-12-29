@@ -253,7 +253,7 @@ export async function readDocument(
 
 /**
  * Merges an incoming document into the store within an open transaction.
- * Leaves a live open workout untouched. When only sets changed and the workout's
+ * Leaves a live open workout untouched. When only sets or the name changed and the workout's
  * own `updatedAt` stays the same, bumps it by 1 and queues it so `seen` notices.
  */
 export async function applyDocument(
@@ -289,8 +289,13 @@ export async function applyDocument(
 		}
 
 		const workoutChanged = !localW || !sameWorkout(localW, next.workout);
-		// Bump workout updatedAt so a screen holding `seen` detects set-only merges and phones agree.
-		if (localW && changedSets.length > 0 && next.workout.updatedAt === localW.updatedAt) {
+		// Bump workout updatedAt so a screen holding `seen` notices sets or a name that arrived
+		// under the same time, and phones agree.
+		if (
+			localW &&
+			(changedSets.length > 0 || next.workout.name !== localW.name) &&
+			next.workout.updatedAt === localW.updatedAt
+		) {
 			next.workout.updatedAt = localW.updatedAt + 1;
 			if (next.workout.deletedAt !== null) {
 				next.workout.deletedAt = next.workout.updatedAt;

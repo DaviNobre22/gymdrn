@@ -88,6 +88,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const CHUNK_SIZE = 5;
 const REQUEST_OVERHEAD_BYTES = 1024;
 const MAX_BATCH_BYTES = MAX_REQUEST_BYTES - REQUEST_OVERHEAD_BYTES;
+const MIN_BATCH_BYTES = 16 * 1024;
 const WRITE_STORES: Store[] = ['meta', 'outbox', 'workouts', 'sets', 'routines', 'customExercises'];
 const READ_STORES: Store[] = ['outbox', 'workouts', 'sets', 'routines', 'customExercises'];
 const RELAXED: IDBTransactionOptions = { durability: 'relaxed' };
@@ -210,6 +211,8 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 	const send: Send = options.send ?? ((path, init) => fetch(path, init));
 	const onReceived = options.onReceived;
 	let running: Promise<RunResult> | null = null;
+	// Halved each time a request doesn't get through, so a weak signal still sends something.
+	let batchBytes = MAX_BATCH_BYTES;
 
 	async function postJson(
 		path: string,
@@ -317,10 +320,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				}
 
 				const cost = docBytes + (batch.length > 0 ? 1 : 0);
-				if (
-					batch.length >= MAX_DOCUMENTS ||
-					(batch.length > 0 && totalBytes + cost > MAX_BATCH_BYTES)
-				) {
+				if (batch.length >= MAX_DOCUMENTS || (batch.length > 0 && totalBytes + cost > batchBytes)) {
 					full = true;
 					break;
 				}
@@ -449,7 +449,9 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 						await done;
 						return true;
 					});
-					return ok ? 'synced' : 'signed-out';
+					if (!ok) return 'signed-out';
+					batchBytes = MAX_BATCH_BYTES;
+					return 'synced';
 				} catch {
 					return 'failed';
 				}
@@ -460,7 +462,10 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				documents: batch.map((item) => item.doc),
 			};
 			const fetched = await postJson('/api/sync', request, token);
-			if (!fetched.ok) return 'offline';
+			if (!fetched.ok) {
+				batchBytes = Math.max(MIN_BATCH_BYTES, batchBytes / 2);
+				return 'offline';
+			}
 			const { response } = fetched;
 
 			if (response.status === 401) {
@@ -558,7 +563,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 					return 'failed';
 				}
 
-				const payload: SignInRequest = { code, token: prep.token, phone };
+				const payload: SignInRequest = { code: typed, token: prep.token, phone };
 				if (prep.lastUserId !== undefined) payload.userId = prep.lastUserId;
 
 				const fetched = await postJson('/api/sign-in', payload);

@@ -371,6 +371,32 @@ test.each<[string, Past, Past, string, number[]]>([
 	}
 });
 
+test('a name that arrives while a past workout is open is not undone from that screen', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const w = await saveWorkout(a.db, 1);
+	const other = set(w.id, { exerciseId: 'squat', order: 1 });
+	await a.db.save({ workouts: [{ ...w, exerciseIds: ['bench', 'squat'] }], sets: [other] });
+	await settle(a, b);
+	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+	inHand.db = a.db;
+	const first = new PastWorkout(w.id);
+	await first.load();
+	expect(await first.rename('Renamed')).toBe('saved');
+	vi.setSystemTime(Date.now() + 1000);
+	inHand.db = b.db;
+	const second = new PastWorkout(w.id);
+	await second.load();
+	expect(await second.correct(w.sets[0]?.id ?? '', { weight: 99, reps: 8, seconds: null })).toBe(
+		'saved',
+	);
+	await settle(a, b);
+	vi.setSystemTime(Date.now() + 1000);
+	expect(await second.removeSet(other.id)).toBe('changed');
+	await settle(a, b);
+	for (const { db } of [a, b]) expect((await db.get('workouts', w.id))?.name).toBe('Renamed');
+	expect(await visible(a)).toEqual(await visible(b));
+});
+
 test.each([
 	['deletion', [0, 1]],
 	['correction', [1, 0]],
@@ -718,6 +744,11 @@ test('a code typed again with O for 0 is the same code', async () => {
 	expect(await phone.engine.signIn(code, 'x')).toBe('ok');
 });
 
+test('a code pasted with the full stop that ended the message works', async () => {
+	const phone = await newPhone();
+	expect(await phone.engine.signIn(`“${await server.newCode(owner, ana)}”.`, 'x')).toBe('ok');
+});
+
 test('says why a sign-in did not work', async () => {
 	const phone = await newPhone();
 	expect(await phone.engine.signIn('0000-0000-0000-0000', 'iPhone')).toBe('code');
@@ -775,6 +806,34 @@ test('every request gives up after 30 seconds at most', async () => {
 	timeout.mockRestore();
 	a.signal.send = () => Promise.reject(new DOMException('Too slow', 'TimeoutError'));
 	expect(await a.engine.run()).toBe('offline');
+});
+
+test('a signal too weak for a full upload still gets everything through', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const name = 'x'.repeat(20_000);
+	await a.db.save({ routines: Array.from({ length: 12 }, () => routine({ name })) });
+	const sizes: number[] = [];
+	const upTo =
+		(limit: number): Send =>
+		async (path, init) => {
+			const size = String(init?.body ?? '').length;
+			sizes.push(size);
+			if (size > limit) throw new DOMException('Too slow', 'TimeoutError');
+			return server.fetchApi(path, init);
+		};
+	a.signal.send = upTo(50_000);
+	for (let tries = 0; tries < 20 && (await a.engine.run()) !== 'synced'; tries++);
+	expect((await a.engine.status()).waiting).toBe(0);
+	expect(sizes.length).toBeLessThan(20);
+
+	// With a good signal the uploads are large again.
+	sizes.length = 0;
+	a.signal.send = upTo(Number.POSITIVE_INFINITY);
+	await a.db.save({ routines: Array.from({ length: 24 }, () => routine({ name })) });
+	await a.engine.run();
+	expect(Math.max(...sizes)).toBeGreaterThan(150_000);
+	await settle(a, b);
+	expect((await visible(b)).routines).toHaveLength(36);
 });
 
 test('two copies of the app that sync at once do no harm', async () => {
