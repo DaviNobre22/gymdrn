@@ -2,6 +2,7 @@
 import { database } from '#lib/db/index.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { markRoutineAdded } from '#lib/routines/list-state.ts';
 import { exercisesFrom } from '#lib/routines/routines.ts';
@@ -15,6 +16,7 @@ import { page } from '$app/state';
 const w = $derived(i18n.messages.workout);
 const r = $derived(i18n.messages.routines);
 const routineId = $derived(page.params.id ?? '');
+const isDraft = $derived(routineId === DRAFT_ID);
 
 let editor = $state.raw<RoutineEditor | null>(null);
 let selectError = $state('');
@@ -26,6 +28,12 @@ $effect(() => {
 	const instance = new RoutineEditor(id);
 	editor = instance;
 	void instance.load();
+});
+
+$effect(() => {
+	if (isDraft && editor?.status === 'missing') {
+		void goto('/', { replaceState: true });
+	}
 });
 
 async function handleSelect(exercise: Exercise): Promise<void> {
@@ -52,17 +60,23 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 }
 </script>
 
-{#if !editor || editor.status === 'loading'}
+{#if !editor || editor.status === 'loading' || (isDraft && editor.status === 'missing')}
 	<Screen
 		title={w.addExerciseTitle}
-		back={{ href: `/routines/${encodeURIComponent(routineId)}`, label: r.title }}
+		back={{
+			href: `/routines/${encodeURIComponent(routineId)}`,
+			label: isDraft ? r.newRoutine : r.title,
+		}}
 	>
 		<Skeleton><div class="h-64 rounded-card bg-surface"></div></Skeleton>
 	</Screen>
 {:else if editor.status === 'failed'}
 	<Screen
 		title={w.addExerciseTitle}
-		back={{ href: `/routines/${encodeURIComponent(routineId)}`, label: r.title }}
+		back={{
+			href: `/routines/${encodeURIComponent(routineId)}`,
+			label: isDraft ? r.newRoutine : r.title,
+		}}
 	>
 		<div class="flex flex-col items-start gap-4">
 			<p role="alert" class="text-base text-danger">{r.loadFailed}</p>

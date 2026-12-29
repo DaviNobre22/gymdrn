@@ -4,6 +4,7 @@ import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import { OPEN, type RoutineExercise } from '#lib/db/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { readDraft, startDraft } from '#lib/routines/draft.ts';
 import { createRoutine } from '#lib/routines/editor.svelte.ts';
 import { exercisesFrom, setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -12,15 +13,12 @@ import Skeleton from '#lib/ui/Skeleton.svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
-const w = $derived(i18n.messages.workout);
 const h = $derived(i18n.messages.history);
 const r = $derived(i18n.messages.routines);
 
 const fromId = $derived(page.url.searchParams.get('from') ?? '');
 const back = $derived(
-	fromId
-		? { href: `/history/${encodeURIComponent(fromId)}`, label: h.back }
-		: { href: '/', label: w.back },
+	fromId ? { href: `/history/${encodeURIComponent(fromId)}`, label: h.back } : undefined,
 );
 
 const routineId = newId();
@@ -39,12 +37,23 @@ let loadRequest = 0;
 
 async function loadSource(id: string): Promise<void> {
 	const request = ++loadRequest;
+	sourceState = 'loading';
 	if (!id) {
 		sourceExercises = [];
-		sourceState = 'ready';
+		try {
+			const draft = await readDraft();
+			if (request !== loadRequest) return;
+			if (draft) {
+				await goto('/routines/draft', { replaceState: true });
+				return;
+			}
+			sourceState = 'ready';
+		} catch {
+			if (request !== loadRequest) return;
+			sourceState = 'failed';
+		}
 		return;
 	}
-	sourceState = 'loading';
 	try {
 		const db = await database();
 		const workout = await db.get('workouts', id);
@@ -93,6 +102,11 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 	saveError = false;
 	saving = true;
 	try {
+		if (!fromId) {
+			await startDraft(trimmed);
+			await goto('/routines/draft', { replaceState: true });
+			return;
+		}
 		await createRoutine(routineId, trimmed, sourceExercises);
 		await goto(`/routines/${encodeURIComponent(routineId)}`, { replaceState: true });
 	} catch {
@@ -114,7 +128,7 @@ const facts = $derived(
 		</Skeleton>
 	{:else if sourceState === 'failed'}
 		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-danger">{h.loadFailed}</p>
+			<p role="alert" class="text-base text-danger">{fromId ? h.loadFailed : r.loadFailed}</p>
 			<Button variant="quiet" onclick={() => loadSource(fromId)}>
 				{i18n.messages.shell.failed.retry}
 			</Button>
@@ -163,7 +177,16 @@ const facts = $derived(
 				</p>
 			{/if}
 
-			<Button type="submit" disabled={saving} class="w-full">{r.save}</Button>
+			{#if fromId}
+				<Button type="submit" disabled={saving} class="w-full">{r.save}</Button>
+			{:else}
+				<div class="flex flex-col gap-2">
+					<Button type="submit" disabled={saving} class="min-h-14 w-full text-lg">{r.next}</Button>
+					<Button variant="plain" disabled={saving} onclick={() => goto('/')} class="w-full">
+						{r.discard}
+					</Button>
+				</div>
+			{/if}
 		</form>
 	{/if}
 </Screen>

@@ -1,4 +1,5 @@
 let deletedNotice = false;
+let savedNotice = false;
 let addedExerciseId: string | null = null;
 let started = false;
 
@@ -9,6 +10,16 @@ export function markRoutineDeleted(): void {
 export function takeRoutineDeleted(): boolean {
 	const value = deletedNotice;
 	deletedNotice = false;
+	return value;
+}
+
+export function markRoutineSaved(): void {
+	savedNotice = true;
+}
+
+export function takeRoutineSaved(): boolean {
+	const value = savedNotice;
+	savedNotice = false;
 	return value;
 }
 
