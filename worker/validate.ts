@@ -112,6 +112,7 @@ function isRoutine(data: Record<string, unknown>): boolean {
 		isId(own(data, 'id')) &&
 		isString(own(data, 'name')) &&
 		isFiniteNum(own(data, 'order')) &&
+		isTime(own(data, 'orderedAt')) &&
 		Array.isArray(exercises) &&
 		exercises.every(isRoutineExercise) &&
 		isTime(own(data, 'updatedAt')) &&

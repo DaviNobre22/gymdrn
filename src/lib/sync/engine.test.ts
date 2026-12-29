@@ -10,9 +10,14 @@ import {
 	type Workout,
 	type WorkoutSet,
 } from '#lib/db/types.ts';
+import { moveRoutine, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { createEngine } from './engine';
 import { MAX_DOCUMENT_BYTES, type SyncDocument, type SyncResponse } from './protocol';
 import { sharedSet, workoutDocument } from './test/documents';
+
+// The routine screens use the app's one database: whichever phone is in hand.
+const inHand = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock('#lib/db/index.ts', () => ({ database: async () => inHand.db }));
 
 type Send = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -349,6 +354,61 @@ test('a phone whose clock is years off loses nothing and blocks nothing', async 
 	await settle(ahead, behind);
 	expect((await visible(ahead)).workouts).toHaveLength(1);
 	expect(await visible(ahead)).toEqual(await visible(behind));
+});
+
+test('a routine edited on one phone and moved on another keeps both', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const [push, pull] = [routine(), routine({ name: 'Pull A', order: 1 })];
+	await a.db.save({ routines: [push, pull] });
+	await settle(a, b);
+
+	inHand.db = a.db;
+	const editor = new RoutineEditor(push.id);
+	await editor.load();
+	expect(await editor.rename('Push B')).toBe('saved');
+	inHand.db = b.db;
+	await moveRoutine(push.id, 1);
+	await settle(a, b);
+	for (const phone of [a, b]) {
+		expect((await phone.db.list('routines')).map(({ name }) => name)).toEqual(['Pull A', 'Push B']);
+	}
+});
+
+test('two phones that move routines at the same time end up with the same order', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const all = ['A', 'B', 'C', 'D'].map((name, order) => routine({ name, order }));
+	await a.db.save({ routines: all });
+	await settle(a, b);
+	inHand.db = a.db;
+	await moveRoutine(all[0]?.id ?? '', 1);
+	await moveRoutine(all[0]?.id ?? '', 1);
+	inHand.db = b.db;
+	await moveRoutine(all[3]?.id ?? '', -1);
+	await settle(a, b);
+	const names = async ({ db }: TestPhone) => (await db.list('routines')).map(({ name }) => name);
+	const first = await names(a);
+	expect(first.toSorted()).toEqual(['A', 'B', 'C', 'D']);
+	expect(await names(b)).toEqual(first);
+	// And it can still be changed from there.
+	await moveRoutine(all[1]?.id ?? '', 1);
+	await settle(b, a);
+	expect(await names(a)).toEqual(await names(b));
+});
+
+test('a routine deleted on another phone while its screen is open is not brought back', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const push = routine();
+	await a.db.save({ routines: [push] });
+	await settle(a, b);
+	inHand.db = b.db;
+	const editor = new RoutineEditor(push.id);
+	await editor.load();
+	await a.db.save({}, { routines: [push.id] });
+	await settle(a, b);
+	expect(await editor.rename('Mine')).toBe('changed');
+	expect(editor.status).toBe('missing');
+	await settle(b, a);
+	expect(await a.db.list('routines')).toEqual([]);
 });
 
 test('a workout under way stays on its phone, untouched, until it is finished', async () => {

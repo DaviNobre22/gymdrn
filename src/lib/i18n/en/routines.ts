@@ -25,7 +25,7 @@ export const routines = {
 	delete: 'Delete routine',
 	deleteTitle: 'Delete this routine?',
 	deleteText: 'Your past workouts stay. This can’t be undone.',
-	changed: 'This routine was changed in another window. Check your last change.',
+	changed: 'This routine was changed in another window or phone. Check your last change.',
 	workoutOpen: 'Go to your workout',
 	likeLastTime: 'Like last time',
 	weightEmpty: (reps: number) => `Last weight${NBSP}×${NBSP}${reps}`,

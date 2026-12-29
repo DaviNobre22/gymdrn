@@ -688,7 +688,7 @@ test('a routine changed in another window is shown as it is now', async ({ page,
 	await page.bringToFront();
 	await region(page, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
 	await expect(main(page).getByRole('alert')).toContainText(
-		'This routine was changed in another window. Check your last change.',
+		'This routine was changed in another window or phone. Check your last change.',
 	);
 	await expect(headings(page)).toHaveText(['Barbell Squat', 'Pullups']);
 	await button(page, 'Dismiss').tap();

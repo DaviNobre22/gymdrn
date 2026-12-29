@@ -21,7 +21,7 @@ export const history: typeof import('../en/history').history = {
 	deleteCancel: 'Manter',
 	invalid: 'Preencha os números para salvar.',
 	failed: 'Não foi possível salvar. Nada se perdeu: tente de novo.',
-	changed: 'Este treino foi alterado em outra janela. Confira sua última alteração.',
+	changed: 'Este treino foi alterado em outra janela ou celular. Confira sua última alteração.',
 	progressLink: 'Progresso e recordes',
 	records: 'Recordes',
 	progress: 'Progresso',

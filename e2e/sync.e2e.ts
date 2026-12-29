@@ -1,5 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type BrowserContext, devices, expect, type Page, test } from '@playwright/test';
+import {
+	type APIRequestContext,
+	type Browser,
+	type BrowserContext,
+	devices,
+	expect,
+	type Page,
+	test,
+} from '@playwright/test';
 import { addDatabase, seedFiveYears } from './support/database';
 import { timeToMark } from './support/mark';
 import { newOwnerCode, ownerApi } from './support/server';
@@ -282,6 +290,168 @@ test('signing out asks first, and keeps the workouts', async ({ page, request })
 	await expect(page.getByRole('link', { name: /Still here/ })).toBeVisible();
 });
 
+/** Two phones of one person, both signed in. The first one already has these routines. */
+async function twoPhones(
+	page: Page,
+	browser: Browser,
+	request: APIRequestContext,
+	baseURL: string | undefined,
+	names: string[],
+) {
+	await page.goto('/settings');
+	await addDatabase(page);
+	await page.evaluate(async (all) => {
+		const db = await gymdrnDatabase.openDatabase();
+		await db.save({
+			routines: all.map((name, order) => ({
+				id: gymdrnDatabase.newId(),
+				name,
+				order,
+				exercises: ['Barbell_Squat', 'Pullups'].map((exerciseId, index) => ({
+					exerciseId,
+					sets: [{ kind: index ? 'reps' : 'weight', weight: null, reps: 8, seconds: null }],
+				})),
+			})),
+		});
+		db.close();
+	}, names);
+	const owner = await ownerApi(request);
+	const { id, code } = await owner.invite('Ana');
+	await signIn(page, code);
+	await expect(status(page)).toContainText('Everything is backed up');
+	const context = await browser.newContext({ ...devices['Pixel 7'], baseURL });
+	const second = await context.newPage();
+	await signIn(second, await owner.newCode(id));
+	await expect(status(second)).toContainText('Everything is backed up');
+	const backedUp = async (one: Page) => {
+		await one.goto('/settings/account');
+		await expect(status(one)).toContainText('Everything is backed up');
+	};
+	return { second, context, backedUp };
+}
+
+/** As when the app is opened again, without leaving the screen. */
+const comeBack = (page: Page) =>
+	page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+test('a routine made and edited on one phone shows up on the other, and starts there', async ({
+	page,
+	browser,
+	request,
+	baseURL,
+}) => {
+	const { second, context, backedUp } = await twoPhones(page, browser, request, baseURL, [
+		'Push A',
+		'Pull A',
+	]);
+	await second.goto('/');
+	await expect(second.getByRole('button', { name: 'Start Push A' })).toBeVisible();
+
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Push A' }).tap();
+	await page
+		.getByRole('region', { name: 'Barbell Squat' })
+		.getByRole('button', { name: 'Add set' })
+		.tap();
+	await page.getByRole('button', { name: 'Routine options' }).tap();
+	await page.getByRole('textbox', { name: 'Name' }).fill('Push B');
+	await page.getByRole('button', { name: 'Save', exact: true }).tap();
+	await expect(title(page)).toHaveText('Push B');
+	await backedUp(page);
+
+	// The start screen was open all the time.
+	await comeBack(second);
+	await expect(second.getByRole('button', { name: 'Start Push B' })).toBeVisible();
+	await expect(second.getByRole('main')).toContainText('3 sets');
+	await second.getByRole('button', { name: 'Start Push B' }).tap();
+	const squats = second.getByRole('region', { name: 'Barbell Squat', exact: true });
+	await expect(squats.getByRole('group', { name: /^Set \d+$/ })).toHaveCount(2);
+	await context.close();
+});
+
+test('a routine deleted on one phone while open on the other says so and stays deleted', async ({
+	page,
+	browser,
+	request,
+	baseURL,
+}) => {
+	const { second, context, backedUp } = await twoPhones(page, browser, request, baseURL, [
+		'Push A',
+	]);
+	await second.goto('/');
+	await second.getByRole('link', { name: 'Push A' }).tap();
+	await expect(title(second)).toHaveText('Push A');
+
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Push A' }).tap();
+	await page.getByRole('button', { name: 'Routine options' }).tap();
+	await page.getByRole('button', { name: 'Delete routine' }).tap();
+	await page.getByRole('button', { name: 'Yes, delete it' }).tap();
+	await expect(page.getByRole('status')).toHaveText('Routine deleted.');
+	await backedUp(page);
+
+	const answer = second.waitForResponse('**/api/sync');
+	await comeBack(second);
+	await answer;
+	await expect
+		.poll(async () => {
+			await addDatabase(second);
+			return second.evaluate(async () => {
+				const db = await gymdrnDatabase.openDatabase();
+				const { length } = await db.list('routines');
+				db.close();
+				return length;
+			});
+		})
+		.toBe(0);
+	await second
+		.getByRole('region', { name: 'Barbell Squat' })
+		.getByRole('button', { name: 'Add set' })
+		.tap();
+	await expect(second.getByText('This routine is no longer here.')).toBeVisible();
+	await backedUp(second);
+	await page.goto('/');
+	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+	await context.close();
+});
+
+test('routines moved on one phone move on the other, and a tap meant for the old one starts nothing', async ({
+	page,
+	browser,
+	request,
+	baseURL,
+}) => {
+	const { second, context, backedUp } = await twoPhones(page, browser, request, baseURL, [
+		...['Push A', 'Pull A', 'Legs'],
+	]);
+	await second.goto('/');
+	await expect(second.getByRole('button', { name: 'Start Push A' })).toBeVisible();
+	await page.goto('/routines');
+	await page.getByRole('button', { name: 'Move Legs up' }).tap();
+	await page.getByRole('button', { name: 'Move Legs up' }).tap();
+	await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Legs');
+	await backedUp(page);
+
+	// Taps the big button in the same moment as what is on it changes.
+	await second.evaluate(() => {
+		const button = document.querySelector<HTMLElement>('[data-start]');
+		new MutationObserver((_, observer) => {
+			if (!button?.textContent?.includes('Legs')) return;
+			observer.disconnect();
+			button.click();
+		}).observe(document.body, { subtree: true, childList: true, characterData: true });
+	});
+	await comeBack(second);
+	await expect(second.getByRole('button', { name: 'Start Legs' })).toBeVisible();
+	await second.waitForTimeout(500);
+	await expect(title(second)).toHaveText('Workout');
+	await expect(second.getByRole('button', { name: 'Finish' })).toHaveCount(0);
+	await second.getByRole('button', { name: 'Start Legs' }).tap();
+	await expect(second.getByRole('button', { name: 'Finish', exact: true })).toBeVisible();
+
+	await context.close();
+});
+
 async function startSquats(page: Page) {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
@@ -372,7 +542,7 @@ test('marking a set done answers in under 100 ms while 5 years of workouts go up
 	await markWhileSyncing(page, context, async () => {
 		up.open = true;
 	});
-	await context.unroute('**/api/sync');
+	await context.unrouteAll({ behavior: 'wait' });
 	await page.goto('/settings/account');
 	await expect(status(page)).toContainText('Everything else is backed up', { timeout: 60_000 });
 
@@ -384,7 +554,7 @@ test('marking a set done answers in under 100 ms while 5 years of workouts go up
 	await markWhileSyncing(second, newPhone, async () => {
 		down.open = true;
 	});
-	await newPhone.unroute('**/api/sync');
+	await newPhone.unrouteAll({ behavior: 'wait' });
 	await second.goto('/settings/account');
 	await expect(status(second)).toContainText('Everything else is backed up', { timeout: 60_000 });
 	const count = await second.evaluate(async () => {

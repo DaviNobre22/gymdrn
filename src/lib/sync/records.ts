@@ -99,10 +99,11 @@ export function toSharedRoutine(routine: Routine): SyncDocument {
 		data: {
 			id: routine.id,
 			name: routine.name,
-			order: routine.order,
 			exercises: routine.exercises,
 			updatedAt: routine.updatedAt,
 			deleted: routine.deletedAt !== null,
+			order: routine.order,
+			orderedAt: routine.orderedAt ?? routine.updatedAt,
 		},
 	};
 }
@@ -160,6 +161,7 @@ function fromSharedRoutine(data: Extract<SyncDocument, { kind: 'routines' }>['da
 		id: data.id,
 		name: data.name,
 		order: data.order,
+		orderedAt: data.orderedAt,
 		exercises: data.exercises,
 		updatedAt: data.updatedAt,
 		deletedAt: data.deleted ? data.updatedAt : null,

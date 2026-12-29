@@ -57,6 +57,14 @@ test('a deletion made after seeing a change stays, also when the change arrives 
 	expect(sets(merge(removedSet, live))).toMatchObject([{ deleted: true }]);
 });
 
+test('moving a routine later does not undo an earlier edit on another phone, nor the other way', () => {
+	const edited = routineDocument('r', { name: 'Pull', updatedAt: 2000 });
+	const moved = routineDocument('r', { order: 3, orderedAt: 3000 });
+	const both = { name: 'Pull', updatedAt: 2000, order: 3, orderedAt: 3000 };
+	expect(merge(edited, moved).data).toMatchObject(both);
+	expect(merge(moved, edited).data).toMatchObject(both);
+});
+
 test('the later routine wins whole', () => {
 	const [a, b] = [routineDocument('r'), routineDocument('r', { name: 'Pull', updatedAt: 1001 })];
 	expect(merge(a, b)).toEqual(b);
@@ -98,6 +106,8 @@ test('gives the same result in any order, any grouping and any number of times',
 			name: `name ${random(3)}`,
 			updatedAt: random(3),
 			deleted: random(3) === 0,
+			order: random(3),
+			orderedAt: random(3),
 		});
 	for (let run = 0; run < 3000; run++) {
 		const make = run % 4 === 0 ? routine : workout;

@@ -46,6 +46,8 @@ export interface Routine extends Stamps {
 	id: string;
 	name: string;
 	order: number;
+	/** When `order` last changed. Set by the database, so moving a routine never beats an edit. */
+	orderedAt?: number;
 	exercises: RoutineExercise[];
 }
 
@@ -72,6 +74,8 @@ export type Unstamped<T extends Stamps> = Omit<T, keyof Stamps>;
 export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
 export type Removals = { [K in Table]?: string[] };
 
+export type Seen = Pick<Workout, 'id' | 'updatedAt'> & { table?: 'routines' };
+
 export interface Database {
 	/**
 	 * Writes everything or nothing. Resolves once it is safely on the phone.
@@ -81,12 +85,9 @@ export interface Database {
 	 * `seen` is a workout as the caller last read or wrote it. If it has since changed
 	 * or gone, nothing is written and this rejects with a `StaleError`. Otherwise its
 	 * `updatedAt` moves on, whatever was written, and this resolves with the new one.
+	 * With `table: 'routines'` it is a routine, and is only checked.
 	 */
-	save(
-		put: Changes,
-		remove?: Removals,
-		seen?: Pick<Workout, 'id' | 'updatedAt'>,
-	): Promise<number | undefined>;
+	save(put: Changes, remove?: Removals, seen?: Seen): Promise<number | undefined>;
 	get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined>;
 	/** Every live record, by `order` for routines and by `name` for custom exercises. */
 	list<K extends 'routines' | 'customExercises'>(table: K): Promise<Tables[K][]>;

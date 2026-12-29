@@ -20,6 +20,10 @@ beforeEach(async () => {
 			if (full) throw new Error('The phone is full');
 			return real.save(...args);
 		},
+		transact: ((...args: Parameters<Database['transact']>) =>
+			full
+				? Promise.reject(new Error('The phone is full'))
+				: real.transact(...args)) as Database['transact'],
 	} satisfies Database;
 });
 afterEach(() => real.close());
@@ -203,4 +207,35 @@ test('a routine that is not there says so', async () => {
 	phone.database = { ...real, get: async () => Promise.reject(new Error('broken')) };
 	await editor.load();
 	expect(editor.status).toBe('failed');
+});
+
+test('a change that arrives between reading and writing is never written over', async () => {
+	const editor = await open();
+	const working = phone.database as Database;
+	let arrives = true;
+	phone.database = {
+		...working,
+		save: async (...args: Parameters<Database['save']>) => {
+			if (arrives) {
+				arrives = false;
+				await real.save({ routines: [{ id: 'a', name: 'From sync', order: 0, exercises: [] }] });
+			}
+			return real.save(...args);
+		},
+	} satisfies Database;
+	expect(await editor.addSet('squat')).toBe('changed');
+	expect(editor.routine).toMatchObject({ name: 'From sync', exercises: [] });
+	expect(await real.get('routines', 'a')).toMatchObject({ name: 'From sync', exercises: [] });
+	expect(await editor.rename('Mine')).toBe('saved');
+});
+
+test('a move changes only the place, so it never counts as an edit of the routine', async () => {
+	const editor = await open();
+	await createRoutine('b', 'Pull A', []);
+	const before = await real.get('routines', 'a');
+	await moveRoutine('b', -1);
+	const after = await real.get('routines', 'a');
+	expect(after).toMatchObject({ order: 1, updatedAt: before?.updatedAt, exercises: PLAN });
+	expect(await editor.addSet('squat')).toBe('saved');
+	expect(await list()).toEqual(['b', 'a']);
 });

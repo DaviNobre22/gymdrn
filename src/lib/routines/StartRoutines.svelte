@@ -11,6 +11,7 @@ import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 
 const STARTING_DELAY_MS = 150;
+const TAP_GUARD_MS = 400;
 
 let {
 	deletedNotice = false,
@@ -40,6 +41,7 @@ let startingId = $state<string | null>(null);
 let showStarting = $state(false);
 let startingTimer: ReturnType<typeof setTimeout> | null = null;
 let loadRequest = 0;
+let movedAt = -Infinity;
 
 const ordered = $derived(rotation(routines, finished));
 const first = $derived(ordered[0] ?? null);
@@ -94,7 +96,8 @@ function factsLine(item: Routine): string {
 }
 
 async function handleStart(routineId?: string): Promise<void> {
-	if (startingId !== null) return;
+	// Meant for the routine that was here before the list changed by itself.
+	if (startingId !== null || performance.now() - movedAt < TAP_GUARD_MS) return;
 	startingId = routineId ?? '';
 	showStarting = false;
 	clearStartingTimer();
@@ -108,20 +111,29 @@ async function handleStart(routineId?: string): Promise<void> {
 	if (!ok) await refreshRoutines();
 }
 
-/** The one that didn't start may be gone. What is on screen stays until the new list is read. */
+/** After a failed start or a sync. What is on screen stays until the new list is read. */
 async function refreshRoutines(): Promise<void> {
+	if (loadState === 'loading') return loadRoutines();
 	const request = ++loadRequest;
 	try {
-		const list = await (await database()).list('routines');
-		if (request === loadRequest) routines = list;
+		const db = await database();
+		const [list, past] = await Promise.all([db.list('routines'), db.finishedWorkouts()]);
+		if (request !== loadRequest) return;
+		const before = ordered.map(({ id }) => id).join();
+		routines = list;
+		finished = past;
+		loadState = 'ready';
+		if (ordered.map(({ id }) => id).join() !== before) movedAt = performance.now();
 	} catch {
-		// The failed start is already told.
+		// The old list is still good, and a failed start is told by itself.
 	}
 }
 
 onMount(() => {
 	void loadRoutines();
+	addEventListener('gymdrn:received', refreshRoutines);
 	return () => {
+		removeEventListener('gymdrn:received', refreshRoutines);
 		loadRequest++;
 		clearStartingTimer();
 	};

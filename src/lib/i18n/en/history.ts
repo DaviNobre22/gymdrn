@@ -21,7 +21,7 @@ export const history = {
 	deleteCancel: 'Keep it',
 	invalid: 'Fill in the numbers to save.',
 	failed: 'Couldn’t save. Nothing was lost: try again.',
-	changed: 'This workout was changed in another window. Check your last change.',
+	changed: 'This workout was changed in another window or phone. Check your last change.',
 	progressLink: 'Progress and records',
 	records: 'Records',
 	progress: 'Progress',

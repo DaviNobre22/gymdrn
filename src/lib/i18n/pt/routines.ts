@@ -25,7 +25,7 @@ export const routines: typeof import('../en/routines').routines = {
 	delete: 'Excluir rotina',
 	deleteTitle: 'Excluir esta rotina?',
 	deleteText: 'Seus treinos anteriores continuam. Não dá para desfazer.',
-	changed: 'Esta rotina foi alterada em outra janela. Confira sua última alteração.',
+	changed: 'Esta rotina foi alterada em outra janela ou celular. Confira sua última alteração.',
 	workoutOpen: 'Ir para seu treino',
 	likeLastTime: 'Como na última vez',
 	weightEmpty: (reps) => `Última carga${NBSP}×${NBSP}${reps}`,

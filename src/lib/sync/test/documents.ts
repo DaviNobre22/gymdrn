@@ -1,6 +1,7 @@
 import type { SharedSet, SharedWorkout, SyncDocument } from '../protocol';
 
 type Small = { name?: string; updatedAt?: number; deleted?: boolean };
+type SmallRoutine = Small & { order?: number; orderedAt?: number };
 type DocumentOf<K> = Extract<SyncDocument, { kind: K }>;
 
 export const sharedSet = (id: string, more: Partial<SharedSet> = {}): SharedSet => ({
@@ -35,17 +36,18 @@ export const workoutDocument = (
 	},
 });
 
-export const routineDocument = (id: string, more: Small = {}): DocumentOf<'routines'> => ({
+export const routineDocument = (id: string, more: SmallRoutine = {}): DocumentOf<'routines'> => ({
 	kind: 'routines',
 	data: {
 		id,
 		name: 'Push A',
-		order: 0,
 		exercises: [
 			{ exerciseId: 'bench', sets: [{ kind: 'weight', weight: 80, reps: 8, seconds: null }] },
 		],
 		updatedAt: 1000,
 		deleted: false,
+		order: 0,
+		orderedAt: 1000,
 		...more,
 	},
 });

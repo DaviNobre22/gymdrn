@@ -21,6 +21,8 @@ function loadEngine(): Promise<Engine> {
 				return mod.createEngine(db, {
 					onReceived: () => {
 						received++;
+						// For the first screen, which must not load any of this.
+						dispatchEvent(new Event('gymdrn:received'));
 					},
 				});
 			})

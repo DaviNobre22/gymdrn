@@ -36,11 +36,25 @@ async function loadList(): Promise<void> {
 	}
 }
 
+/** After a sync. What is on screen stays until the new list is read. */
+async function refreshList(): Promise<void> {
+	if (loadState !== 'ready') return loadList();
+	const request = ++loadRequest;
+	try {
+		const list = await (await database()).list('routines');
+		if (request === loadRequest) routines = list;
+	} catch {
+		// The old list is still good.
+	}
+}
+
 async function handleMove(event: MouseEvent, id: string, by: -1 | 1): Promise<void> {
 	const pressed = event.currentTarget;
 	try {
 		// Quick taps wait for each other, and one past the end changes nothing.
 		routines = await moveRoutine(id, by);
+		// A list read before the move is old now.
+		loadRequest++;
 		pageError = false;
 	} catch {
 		pageError = true;
@@ -57,7 +71,9 @@ function factsLine(item: Routine): string {
 
 onMount(() => {
 	void loadList();
+	addEventListener('gymdrn:received', refreshList);
 	return () => {
+		removeEventListener('gymdrn:received', refreshList);
 		loadRequest++;
 	};
 });

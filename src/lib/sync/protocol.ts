@@ -3,7 +3,7 @@ import type { CustomExercise, Routine, Workout, WorkoutSet } from '../db/types';
 /** What the phone and the server say to each other. Both sides are deployed together. */
 
 /** A record as it travels: only what is the same on every phone. */
-type Shared<T> = Omit<T, 'deletedAt' | 'withWorkout'> & {
+type Shared<T> = Omit<T, 'deletedAt' | 'withWorkout' | 'orderedAt'> & {
 	/** Removed by itself. A set removed with its workout is not. */
 	deleted: boolean;
 };
@@ -11,10 +11,12 @@ type Shared<T> = Omit<T, 'deletedAt' | 'withWorkout'> & {
 export type SharedSet = Omit<Shared<WorkoutSet>, 'workoutId'>;
 export type SharedWorkout = Shared<Workout> & { sets: SharedSet[] };
 
+export type SharedRoutine = Shared<Routine> & { orderedAt: number };
+
 export interface Documents {
 	/** Finished ones only, with every set there ever was, sorted by id. */
 	workouts: SharedWorkout;
-	routines: Shared<Routine>;
+	routines: SharedRoutine;
 	customExercises: Shared<CustomExercise>;
 }
 

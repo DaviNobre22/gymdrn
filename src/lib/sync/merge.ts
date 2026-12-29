@@ -1,4 +1,4 @@
-import type { SharedSet, SharedWorkout, SyncDocument } from './protocol';
+import type { SharedRoutine, SharedSet, SharedWorkout, SyncDocument } from './protocol';
 
 /** JSON text that does not depend on object key order. */
 function stableJson(value: unknown): string {
@@ -41,6 +41,17 @@ function mergeWorkout(a: SharedWorkout, b: SharedWorkout): SharedWorkout {
 	return { ...newer(aRest, bRest), sets };
 }
 
+/** Its place in the list and all the rest win separately: a move touches several routines at once. */
+function mergeRoutine(a: SharedRoutine, b: SharedRoutine): SharedRoutine {
+	const { order: aOrder, orderedAt: aOrderedAt, ...aRest } = a;
+	const { order: bOrder, orderedAt: bOrderedAt, ...bRest } = b;
+	const isA = aOrderedAt === bOrderedAt ? aOrder >= bOrder : aOrderedAt > bOrderedAt;
+	const place = isA
+		? { order: aOrder, orderedAt: aOrderedAt }
+		: { order: bOrder, orderedAt: bOrderedAt };
+	return { ...newer(aRest, bRest), ...place };
+}
+
 export function sameDocument(a: SyncDocument, b: SyncDocument): boolean {
 	return JSON.stringify(a) === JSON.stringify(b) || stableJson(a) === stableJson(b);
 }
@@ -50,7 +61,7 @@ export function merge(a: SyncDocument, b: SyncDocument): SyncDocument {
 		return { kind: 'workouts', data: mergeWorkout(a.data, b.data) };
 	}
 	if (a.kind === 'routines' && b.kind === 'routines') {
-		return newer(a.data, b.data) === a.data ? a : b;
+		return { kind: 'routines', data: mergeRoutine(a.data, b.data) };
 	}
 	if (a.kind === 'customExercises' && b.kind === 'customExercises') {
 		return newer(a.data, b.data) === a.data ? a : b;

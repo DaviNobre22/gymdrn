@@ -1,3 +1,4 @@
+import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import type { Kind, Routine, RoutineExercise, Unstamped, WorkoutSet } from '#lib/db/types.ts';
 import type { Result } from '#lib/history/past-workout.svelte.ts';
@@ -66,34 +67,44 @@ export async function createRoutine(
 	await db.save({ routines: [record] });
 }
 
-/** Moves a routine by one place and saves only rows whose order changed. */
+/** Moves a routine by one place. Only the place changes, so this is no edit to other screens. */
 export function moveRoutine(id: string, by: -1 | 1): Promise<Routine[]> {
 	const job = moveQueue.then(async (): Promise<Routine[]> => {
 		const db = await database();
-		const list = await db.list('routines');
-		const index = list.findIndex((row) => row.id === id);
-		const target = index + by;
-		if (index < 0 || target < 0 || target >= list.length) return list;
+		let moved = false;
+		// Read and written at once, so nothing that arrives in between is written over.
+		const result = await db.transact(
+			['routines', 'outbox'],
+			'readwrite',
+			{ durability: 'strict' },
+			async (tx, done) => {
+				const store = tx.objectStore('routines');
+				const rows = (await store.index('byOrder').getAll()) as Routine[];
+				const list = rows.filter((row) => row.deletedAt === null);
+				const index = list.findIndex((row) => row.id === id);
+				const target = index + by;
+				const [item] = target < 0 || target >= list.length ? [] : list.splice(index, 1);
+				if (!item) return list;
+				list.splice(target, 0, item);
 
-		const next = [...list];
-		const [item] = next.splice(index, 1);
-		if (!item) return list;
-		next.splice(target, 0, item);
-
-		const changed: Unstamped<Routine>[] = [];
-		const renumbered = next.map((row, order) => {
-			if (row.order !== order) {
-				changed.push({
-					id: row.id,
-					name: row.name,
-					order,
-					exercises: plainExercises(row.exercises),
+				const now = Date.now();
+				const outbox = tx.objectStore('outbox');
+				const writes: Promise<unknown>[] = [];
+				const renumbered = list.map((row, order) => {
+					if (row.order === order) return row;
+					const orderedAt = Math.max(now, (row.orderedAt ?? row.updatedAt) + 1);
+					const next: Routine = { ...row, order, orderedAt };
+					writes.push(store.put(next));
+					writes.push(outbox.put({ kind: 'routines', id: row.id, change: newId() }));
+					return next;
 				});
-			}
-			return { ...row, order };
-		});
-		if (changed.length > 0) await db.save({ routines: changed });
-		return renumbered;
+				await Promise.all([...writes, done]);
+				moved = true;
+				return renumbered;
+			},
+		);
+		if (moved) db.onSaved?.();
+		return result;
 	});
 	moveQueue = job.then(
 		() => {},
@@ -291,6 +302,14 @@ export class RoutineEditor {
 		return this.#mutate(() => ({ remove: true }));
 	}
 
+	/** Shows what the phone has now instead of writing over it. */
+	#changed(fresh: Routine | undefined): Result {
+		this.#routine = fresh ?? null;
+		this.#removed = null;
+		if (!fresh) this.#status = 'missing';
+		return 'changed';
+	}
+
 	#mutate(build: (current: Routine) => Mutation | null | 'failed'): Promise<Result> {
 		const job = this.#queue.then(async (): Promise<Result> => {
 			let wrote = false;
@@ -300,24 +319,15 @@ export class RoutineEditor {
 
 				const db = await database();
 				const fresh = await db.get('routines', this.id);
-				if (!fresh) {
-					this.#routine = null;
-					this.#removed = null;
-					this.#status = 'missing';
-					return 'changed';
-				}
-				if (fresh.updatedAt !== last.updatedAt) {
-					this.#routine = fresh;
-					this.#removed = null;
-					return 'changed';
-				}
+				if (fresh?.updatedAt !== last.updatedAt) return this.#changed(fresh);
+				const seen = { id: this.id, updatedAt: fresh.updatedAt, table: 'routines' } as const;
 
 				const mutation = build(fresh);
 				if (mutation === 'failed') return 'failed';
 				if (mutation === null) return 'saved';
 
 				if (mutation.remove) {
-					await db.save({}, { routines: [this.id] });
+					await db.save({}, { routines: [this.id] }, seen);
 					this.#routine = null;
 					this.#removed = null;
 					this.#status = 'deleted';
@@ -330,7 +340,7 @@ export class RoutineEditor {
 					order: fresh.order,
 					exercises: plainExercises(mutation.exercises ?? fresh.exercises),
 				};
-				await db.save({ routines: [record] });
+				await db.save({ routines: [record] }, {}, seen);
 				wrote = true;
 				const saved = await db.get('routines', this.id);
 				if (!saved) {
@@ -342,7 +352,14 @@ export class RoutineEditor {
 				this.#routine = saved;
 				this.#removed = mutation.nextUndo ?? null;
 				return 'saved';
-			} catch {
+			} catch (error) {
+				if (!wrote && error instanceof Error && error.name === 'StaleError') {
+					try {
+						return this.#changed(await (await database()).get('routines', this.id));
+					} catch {
+						return 'failed';
+					}
+				}
 				if (!wrote) return 'failed';
 				// On the phone, but not read back: the screen says so and can read it again.
 				this.#routine = null;

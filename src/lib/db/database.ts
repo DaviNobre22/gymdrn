@@ -5,6 +5,8 @@ import {
 	type Database,
 	OPEN,
 	type Removals,
+	type Routine,
+	type Seen,
 	type Stamps,
 	type Store,
 	type Table,
@@ -255,18 +257,15 @@ export async function openDatabase(
 		onSaved: null,
 		transact: withTransaction,
 
-		async save(
-			put: Changes,
-			remove: Removals = {},
-			seen?: Pick<Workout, 'id' | 'updatedAt'>,
-		): Promise<number | undefined> {
+		async save(put: Changes, remove: Removals = {}, seen?: Seen): Promise<number | undefined> {
 			if (closed) throw new Error('Database is closed');
 			const putCopy = structuredClone(put);
 			const removeCopy = structuredClone(remove);
 			assertValidNumbers(putCopy);
 			assertNoConflict(putCopy, removeCopy);
 			const stores: Store[] = storesForWrite(putCopy, removeCopy);
-			if (seen && !stores.includes('workouts')) stores.push('workouts');
+			const seenTable = seen?.table ?? 'workouts';
+			if (seen) stores.push(seenTable);
 			if (stores.length === 0) return;
 			if (putCopy.workouts?.length) stores.push('sets');
 			stores.push('outbox');
@@ -278,12 +277,13 @@ export async function openDatabase(
 				async (tx, done) => {
 					let base: Workout | undefined;
 					if (seen) {
-						base = (await tx.objectStore('workouts').get(seen.id)) as Workout | undefined;
-						if (!base || base.deletedAt !== null || base.updatedAt !== seen.updatedAt) {
-							const error = new Error(`Workout ${seen.id} changed since it was read`);
+						const row = (await tx.objectStore(seenTable).get(seen.id)) as Workout | undefined;
+						if (!row || row.deletedAt !== null || row.updatedAt !== seen.updatedAt) {
+							const error = new Error(`${seen.id} changed since it was read`);
 							error.name = 'StaleError';
 							throw error;
 						}
+						if (!seen.table) base = row;
 					}
 
 					if (putCopy.sets?.length) {
@@ -333,7 +333,14 @@ export async function openDatabase(
 							const prevUpdatedAt = seenIds.get(record.id) ?? prev?.updatedAt;
 							const updatedAt = nextUpdatedAt(now, prevUpdatedAt);
 							seenIds.set(record.id, updatedAt);
-							writes.push(track(store.put({ ...record, updatedAt, deletedAt: null })));
+							const next = { ...record, updatedAt, deletedAt: null };
+							if (table === 'routines') {
+								const [row, old] = [next as Routine, prev as Routine | undefined];
+								const orderedAt = old && (old.orderedAt ?? old.updatedAt);
+								row.orderedAt =
+									old?.order === row.order ? orderedAt : nextUpdatedAt(now, orderedAt);
+							}
+							writes.push(track(store.put(next)));
 							if (table === 'sets') mark('workouts', (record as WorkoutSet).workoutId);
 							else mark(table, record.id);
 							if (table === 'workouts' && prev && prev.deletedAt !== null) {
