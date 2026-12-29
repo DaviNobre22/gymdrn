@@ -1,4 +1,5 @@
-@import "tailwindcss";
+@import "tailwindcss" source("..");
+@source not "../**/*.test.ts";
 
 /* Preloaded in app.html. A new font file needs a new name: the host caches it for a year. */
 @font-face {
@@ -197,5 +198,45 @@ html[data-theme="dark"] {
 
 	.pressable:active {
 		transform: none;
+	}
+}
+
+@keyframes enter-in {
+	from {
+		opacity: 0;
+		transform: translateX(16px);
+	}
+}
+
+@keyframes enter-out {
+	from {
+		opacity: 0;
+		transform: translateX(-16px);
+	}
+}
+
+@keyframes enter-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+/* Direct children move, not main itself, so fixed bars and messages stay where they belong. */
+html[data-enter="in"] main > :not(.fixed) {
+	animation: enter-in 220ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+html[data-enter="out"] main > :not(.fixed) {
+	animation: enter-out 220ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+html[data-enter="fade"] main > :not(.fixed) {
+	animation: enter-fade 160ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-enter="in"] main > :not(.fixed),
+	html[data-enter="out"] main > :not(.fixed) {
+		animation-name: enter-fade;
 	}
 }
