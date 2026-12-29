@@ -1,6 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Workout, WorkoutSet } from '../src/lib/db/types';
+import { scan } from './support/accessibility';
 import { addDatabase, openPhone, seedFiveYears } from './support/database';
 
 declare global {
@@ -1272,7 +1272,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await addHistory(page);
 		await start(page);
 		const check = async (where: string) => {
-			const { violations } = await new AxeBuilder({ page }).analyze();
+			const { violations } = await scan(page);
 			expect(violations.map(({ id, nodes }) => `${where} ${id}: ${nodes[0]?.html}`)).toEqual([]);
 			const overflow = await page.evaluate(
 				() => document.documentElement.scrollWidth - document.documentElement.clientWidth,

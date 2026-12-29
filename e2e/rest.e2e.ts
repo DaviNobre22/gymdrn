@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { scan } from './support/accessibility';
 import { openPhone, seedFiveYears } from './support/database';
 
 declare global {
@@ -282,7 +282,7 @@ test('the end of the rest shows on the other screens too', async ({ page }) => {
 	const [message, bar] = [await link.boundingBox(), await tabs(page).boundingBox()];
 	expect(message?.height).toBeGreaterThanOrEqual(48);
 	expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
-	const { violations } = await new AxeBuilder({ page }).analyze();
+	const { violations } = await scan(page);
 	expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`)).toEqual([]);
 	await link.tap();
 	await expect(dock(page)).toContainText('Set 2 of 3');
@@ -684,7 +684,7 @@ for (const [locale, text] of [
 				await page.getByRole('button', { name: text.go }).tap();
 				const bar = page.getByRole('region', { name: text.now, exact: true });
 				const check = async (where: string) => {
-					const { violations } = await new AxeBuilder({ page }).analyze();
+					const { violations } = await scan(page);
 					expect(violations.map(({ id, nodes }) => `${where} ${id}: ${nodes[0]?.html}`)).toEqual(
 						[],
 					);
