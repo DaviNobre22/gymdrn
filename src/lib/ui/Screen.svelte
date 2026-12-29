@@ -1,5 +1,6 @@
 <script lang="ts">
-import type { Snippet } from 'svelte';
+import { onMount, type Snippet } from 'svelte';
+import { enter } from './enter.ts';
 import Icon from './Icon.svelte';
 
 let {
@@ -13,13 +14,20 @@ let {
 	action?: Snippet;
 	children?: Snippet;
 } = $props();
+
+let mainEl: HTMLElement;
+
+onMount(() => enter(mainEl, () => back?.href));
 </script>
 
 <svelte:head>
 	<title>{title} · gymdrn</title>
 </svelte:head>
 
-<main class={['screen mx-auto flex w-full max-w-2xl flex-col gap-6', back && 'has-back']}>
+<main
+	bind:this={mainEl}
+	class={['screen mx-auto flex w-full max-w-2xl flex-col gap-6', back && 'has-back']}
+>
 	<header class="flex flex-col gap-1">
 		{#if back}
 			<a
