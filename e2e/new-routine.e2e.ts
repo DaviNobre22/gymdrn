@@ -353,6 +353,37 @@ test('an unfinished routine takes the place of a new one, also next to other rou
 	await title(page, 'Legs B');
 });
 
+test('the name of an unfinished routine takes one line, however long it is', async ({ page }) => {
+	const long = 'Superior completo com foco em ombros e costas A';
+	await page.setViewportSize({ width: 360, height: 740 });
+	const height = async (called: string) => {
+		const target = link(page, `Continue making ${called}`);
+		await expect(target).toBeVisible();
+		return (await target.boundingBox())?.height;
+	};
+	for (const others of [false, true]) {
+		if (others) {
+			await begin(page, 'Push A');
+			await add(page, 'Plank', 'Push A');
+			await button(page, 'Save routine').tap();
+			await title(page, 'Workout');
+		}
+		const heights: (number | undefined)[] = [];
+		for (const called of ['Legs B', long]) {
+			await begin(page, called);
+			await page.goto('/');
+			await cameIn(page);
+			heights.push(await height(called));
+			await link(page, `Continue making ${called}`).tap();
+			await title(page, called);
+			await button(page, 'Discard').tap();
+			await press(page, 'Yes, discard it');
+			await title(page, 'Workout');
+		}
+		expect(heights[1]).toBe(heights[0]);
+	}
+});
+
 test('with a workout under way, "Routine saved." is not told after it ends', async ({ page }) => {
 	await begin(page);
 	await add(page, 'Barbell Squat');
