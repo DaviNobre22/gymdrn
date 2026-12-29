@@ -379,6 +379,9 @@ export async function openDatabase(
 							const updatedAt = nextUpdatedAt(now, row.updatedAt);
 							const next = { ...row, updatedAt, deletedAt: updatedAt };
 							if (table === 'workouts') (next as Workout).namedAt = namedAt(row as Workout);
+							if (table === 'routines') {
+								(next as Routine).orderedAt = (row as Routine).orderedAt ?? row.updatedAt;
+							}
 							writes.push(track(store.put(next)));
 							if (table === 'sets') mark('workouts', (row as WorkoutSet).workoutId);
 							else mark(table, id);

@@ -371,31 +371,36 @@ test.each<[string, Past, Past, string, number[]]>([
 	}
 });
 
-test('a name that arrives while a past workout is open is not undone from that screen', async () => {
-	const [a, b] = [await signedIn(), await signedIn()];
-	const w = await saveWorkout(a.db, 1);
-	const other = set(w.id, { exerciseId: 'squat', order: 1 });
-	await a.db.save({ workouts: [{ ...w, exerciseIds: ['bench', 'squat'] }], sets: [other] });
-	await settle(a, b);
-	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
-	inHand.db = a.db;
-	const first = new PastWorkout(w.id);
-	await first.load();
-	expect(await first.rename('Renamed')).toBe('saved');
-	vi.setSystemTime(Date.now() + 1000);
-	inHand.db = b.db;
-	const second = new PastWorkout(w.id);
-	await second.load();
-	expect(await second.correct(w.sets[0]?.id ?? '', { weight: 99, reps: 8, seconds: null })).toBe(
-		'saved',
-	);
-	await settle(a, b);
-	vi.setSystemTime(Date.now() + 1000);
-	expect(await second.removeSet(other.id)).toBe('changed');
-	await settle(a, b);
-	for (const { db } of [a, b]) expect((await db.get('workouts', w.id))?.name).toBe('Renamed');
-	expect(await visible(a)).toEqual(await visible(b));
-});
+test.each(['removing', 'putting back'] as const)(
+	'a name that arrives while a past workout is open is not undone by %s a set',
+	async (how) => {
+		const [a, b] = [await signedIn(), await signedIn()];
+		const w = await saveWorkout(a.db, 1);
+		const other = set(w.id, { exerciseId: 'squat', order: 1 });
+		await a.db.save({ workouts: [{ ...w, exerciseIds: ['bench', 'squat'] }], sets: [other] });
+		await settle(a, b);
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+		inHand.db = a.db;
+		const first = new PastWorkout(w.id);
+		await first.load();
+		expect(await first.rename('Renamed')).toBe('saved');
+		vi.setSystemTime(Date.now() + 1000);
+		inHand.db = b.db;
+		const second = new PastWorkout(w.id);
+		await second.load();
+		expect(await second.correct(w.sets[0]?.id ?? '', { weight: 99, reps: 8, seconds: null })).toBe(
+			'saved',
+		);
+		if (how === 'putting back') expect(await second.removeSet(other.id)).toBe('saved');
+		await settle(a, b);
+		vi.setSystemTime(Date.now() + 1000);
+		const act = how === 'removing' ? second.removeSet(other.id) : second.undo();
+		expect(await act).toBe('changed');
+		await settle(a, b);
+		for (const { db } of [a, b]) expect((await db.get('workouts', w.id))?.name).toBe('Renamed');
+		expect(await visible(a)).toEqual(await visible(b));
+	},
+);
 
 test.each([
 	['deletion', [0, 1]],
@@ -806,6 +811,25 @@ test('every request gives up after 30 seconds at most', async () => {
 	timeout.mockRestore();
 	a.signal.send = () => Promise.reject(new DOMException('Too slow', 'TimeoutError'));
 	expect(await a.engine.run()).toBe('offline');
+});
+
+test('deleting a routine saved before places had their own time is not a move', async () => {
+	const a = await signedIn();
+	const r = routine();
+	await a.db.save({ routines: [r] });
+	const old = await a.db.get('routines', r.id);
+	if (!old) throw new Error('No routine');
+	delete old.orderedAt;
+	await a.db.transact(['routines'], 'readwrite', undefined, async (tx, done) => {
+		await tx.objectStore('routines').put(old);
+		await done;
+	});
+	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+	await a.db.save({}, { routines: [r.id] });
+	const kept = await a.db.transact(['routines'], 'readonly', undefined, (tx) =>
+		tx.objectStore('routines').get(r.id),
+	);
+	expect(kept).toMatchObject({ orderedAt: old.updatedAt });
 });
 
 test('a signal too weak for a full upload still gets everything through', async () => {
