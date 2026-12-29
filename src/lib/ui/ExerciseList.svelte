@@ -25,14 +25,14 @@ let {
 	title,
 	back,
 	initial = null,
-	addToWorkout = false,
+	createQuery = '',
 	onSelect,
 	selectError = '',
 }: {
 	title: string;
 	back?: { href: string; label: string };
 	initial?: ListState | null;
-	addToWorkout?: boolean;
+	createQuery?: string;
 	onSelect?: (exercise: Exercise) => void;
 	selectError?: string;
 } = $props();
@@ -97,7 +97,7 @@ const searchId = $props.id();
 function createUrl(name?: string): string {
 	const parts: string[] = [];
 	if (name) parts.push(`name=${encodeURIComponent(name)}`);
-	if (addToWorkout) parts.push('add=1');
+	if (createQuery) parts.push(createQuery);
 	return parts.length > 0 ? `/exercises/new?${parts.join('&')}` : '/exercises/new';
 }
 

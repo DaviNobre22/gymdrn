@@ -8,10 +8,12 @@ import Sheet from '#lib/ui/Sheet.svelte';
 let {
 	onRename,
 	onDelete,
+	onSaveAsRoutine,
 	onDone,
 }: {
 	onRename: (name: string) => Promise<Result>;
 	onDelete: () => Promise<Result>;
+	onSaveAsRoutine?: () => void;
 	onDone?: (action: 'rename' | 'delete', result: Result) => void | Promise<void>;
 } = $props();
 
@@ -123,6 +125,19 @@ async function handleDelete(): Promise<void> {
 
 			<div class="flex flex-col gap-2">
 				<Button type="submit" disabled={busy} class="w-full">{h.save}</Button>
+				{#if onSaveAsRoutine}
+					<Button
+						variant="quiet"
+						disabled={busy}
+						onclick={() => {
+							sheet?.close();
+							onSaveAsRoutine();
+						}}
+						class="w-full"
+					>
+						{i18n.messages.routines.saveAs}
+					</Button>
+				{/if}
 				<Button variant="danger" disabled={busy} onclick={askDelete} class="w-full">
 					{h.delete}
 				</Button>
