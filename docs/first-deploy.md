@@ -48,16 +48,16 @@ Do it once on each phone. "iPhone" and "Android" mark the checks for only one of
 
 ### A full workout with no signal
 
-| Check                                                                                                           | iPhone | Android |
-| --------------------------------------------------------------------------------------------------------------- | ------ | ------- |
-| Turn on airplane mode, close the app, open it from the Home Screen: it opens                                    |        |         |
-| Make a routine with 3 exercises and start it with one tap                                                       |        |         |
-| Mark 3 sets done, close the app completely, open it: the sets are there                                         |        |         |
-| Finish the workout: it is in History, and Settings says changes are waiting                                     |        |         |
-| Turn the signal back on: Settings says "Everything is backed up"                                                |        |         |
-| The other phone, signed in as the same person, shows the workout and the routine                                |        |         |
+| Check                                                                                                                                     | iPhone | Android |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------- |
+| Turn on airplane mode, close the app, open it from the Home Screen: it opens                                                              |        |         |
+| Make a routine with 3 exercises and start it with one tap                                                                                 |        |         |
+| Mark 3 sets done, close the app completely, open it: the sets are there                                                                   |        |         |
+| Finish the workout: it is in History, and Settings says changes are waiting                                                               |        |         |
+| Turn the signal back on: Settings says "Everything is backed up"                                                                          |        |         |
+| The other phone, signed in as the same person, shows the workout and the routine                                                          |        |         |
 | With both phones in airplane mode, change a different set of that workout on each, then turn the signal on: both phones show both changes |        |         |
-| Leave the app in the background overnight, then open it: everything is still there                              |        |         |
+| Leave the app in the background overnight, then open it: everything is still there                                                        |        |         |
 
 ### Rest timer
 
