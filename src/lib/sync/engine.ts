@@ -612,15 +612,13 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 			});
 
 			if (!token) return;
-			try {
-				await send('/api/session', {
-					method: 'DELETE',
-					headers: { Authorization: `Bearer ${token}` },
-					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-				});
-			} catch {
-				// Signing out on the phone already succeeded; ignore network failures.
-			}
+			// The phone is signed out already. Telling the server may fail, and nobody waits for it.
+			void send('/api/session', {
+				method: 'DELETE',
+				headers: { Authorization: `Bearer ${token}` },
+				keepalive: true,
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			}).catch(() => {});
 		},
 
 		run(): Promise<RunResult> {

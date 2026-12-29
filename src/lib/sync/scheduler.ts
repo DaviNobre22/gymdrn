@@ -95,9 +95,11 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 		const seq = ++statusSeq;
 		try {
 			const next = await engine.status();
-			if (seq !== statusSeq || gen !== generation) return null;
-			lastStatus = next;
-			callbacks.onStatus(next);
+			// An older answer is still true for whoever asked, but must not replace a newer one.
+			if (seq === statusSeq && gen === generation) {
+				lastStatus = next;
+				callbacks.onStatus(next);
+			}
 			return next;
 		} catch {
 			return null;
@@ -174,7 +176,10 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 				if (result === 'offline') {
 					rerun = false;
 					retryRefusedPending = false;
+					failures++;
 					callbacks.onPhase('offline');
+					// With a weak signal the browser says it is online, and no event tells when it is back.
+					scheduleRetry();
 					break;
 				}
 				rerun = false;

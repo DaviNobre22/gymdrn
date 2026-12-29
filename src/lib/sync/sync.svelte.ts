@@ -138,19 +138,13 @@ export const sync = {
 		}
 		return result;
 	},
+	/** Rejects when the phone couldn't save it: still signed in, and still syncing. */
 	async signOut(): Promise<void> {
+		const engine = await loadEngine();
+		await engine.signOut();
 		scheduler.stop();
 		awaitingFirstSync = false;
 		firstDownload = false;
-		let engine: Engine;
-		try {
-			engine = await loadEngine();
-			loadError = false;
-		} catch {
-			loadError = true;
-			return;
-		}
-		await engine.signOut();
 		await scheduler.refresh();
 	},
 	async call(method: string, path: string, body?: unknown): Promise<CallResult> {

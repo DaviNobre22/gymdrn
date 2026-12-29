@@ -32,6 +32,7 @@ let code = $state('');
 let signingIn = $state(false);
 let signInError = $state<string | null>(null);
 let signingOut = $state(false);
+let signOutFailed = $state(false);
 let showSyncing = $state(false);
 
 let codeEl = $state<HTMLInputElement | undefined>(undefined);
@@ -119,8 +120,15 @@ async function handleSignIn(event: SubmitEvent): Promise<void> {
 async function handleSignOut(): Promise<void> {
 	if (signingOut) return;
 	signingOut = true;
-	await sync.signOut();
-	signingOut = false;
+	signOutFailed = false;
+	try {
+		await sync.signOut();
+	} catch {
+		signOutFailed = true;
+		return;
+	} finally {
+		signingOut = false;
+	}
 	signOutSheet?.close();
 	await tick();
 	codeEl?.focus({ preventScroll: true });
@@ -200,7 +208,10 @@ async function handleSignOut(): Promise<void> {
 
 				<Button
 					variant="plain"
-					onclick={(event) => signOutSheet?.open(event.currentTarget as HTMLElement)}
+					onclick={(event) => {
+						signOutFailed = false;
+						signOutSheet?.open(event.currentTarget as HTMLElement);
+					}}
 					class="w-full"
 				>
 					{account.signOut}
@@ -214,6 +225,9 @@ async function handleSignOut(): Promise<void> {
 						<p class="text-sm font-medium text-ink">
 							{account.signOutSheet.waiting(status.waiting)}
 						</p>
+					{/if}
+					{#if signOutFailed}
+						<p role="alert" class="text-sm text-danger">{account.actionErrors.failed}</p>
 					{/if}
 					<div class="flex flex-col gap-2">
 						<Button

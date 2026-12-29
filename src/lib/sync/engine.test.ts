@@ -529,6 +529,14 @@ test('signing out works with no signal', async () => {
 	expect(await a.engine.status()).toMatchObject({ account: null });
 });
 
+test('signing out never waits for the server', async () => {
+	const phone = await signedIn();
+	phone.signal.send = () => new Promise(() => {});
+	await phone.engine.signOut();
+	expect(phone.signal.requests.at(-1)).toBe('/api/session');
+	expect((await phone.engine.status()).account).toBeNull();
+});
+
 test('without an account nothing is ever sent', async () => {
 	const phone = await newPhone();
 	await saveWorkout(phone.db);

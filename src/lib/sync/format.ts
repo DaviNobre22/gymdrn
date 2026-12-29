@@ -49,6 +49,11 @@ export function isIosBrowserTab(): boolean {
 	return 'standalone' in navigator && (navigator as { standalone?: boolean }).standalone === false;
 }
 
+/** Nothing is backed up yet, so the state before "Backing up…" appears would be a lie. */
+function isFirstSync(status: PhoneStatus, phase: SyncPhase): boolean {
+	return phase === 'syncing' && status.lastSyncedAt === null;
+}
+
 export function shortStatusText(
 	a: AccountMessages,
 	status: PhoneStatus,
@@ -64,7 +69,7 @@ export function shortStatusText(
 			: a.shortStatus.offline;
 	}
 	if (phase === 'failed') return a.shortStatus.failed;
-	if (showSyncing) return a.shortStatus.syncing;
+	if (showSyncing || isFirstSync(status, phase)) return a.shortStatus.syncing;
 	if (status.waiting > 0) return a.shortStatus.waiting(status.waiting);
 	if (status.refused > 0) return a.shortStatus.refused(status.refused);
 	return a.shortStatus.backedUp;
@@ -90,7 +95,7 @@ export function syncStatusSentence(
 			separateRefused: status.refused > 0,
 		};
 	}
-	if (showSyncing) {
+	if (showSyncing || isFirstSync(status, phase)) {
 		return {
 			text: a.syncStatus.syncing,
 			isError: false,

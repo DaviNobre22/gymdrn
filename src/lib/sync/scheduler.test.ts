@@ -213,7 +213,7 @@ test('retries failed runs with 5 s, 30 s, 2 min, then 10 min delays while visibl
 	expect(t.phases.at(-1)).toBe('idle');
 });
 
-test('goes offline without retrying and syncs again when back online', async () => {
+test('waits while offline and syncs again when back online', async () => {
 	const t = setup({ online: false, status: makeStatus({ waiting: 1 }) });
 	await t.scheduler.start();
 	await flush();
@@ -232,16 +232,26 @@ test('goes offline without retrying and syncs again when back online', async () 
 	expect(t.engine.run).toHaveBeenCalledTimes(1);
 	expect(t.phases.at(-1)).toBe('idle');
 
-	// A network failure result also enters offline without scheduling retries.
+	// A weak signal: the phone thinks it is online, so no `online` event will ever come.
 	t.setRun(() => Promise.resolve('offline'));
 	t.handlers?.onSaved();
 	await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS);
 	await flush();
 	expect(t.engine.run).toHaveBeenCalledTimes(2);
 	expect(t.phases.at(-1)).toBe('offline');
-	await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[3] * 2);
+	t.setRun(() => Promise.resolve('synced'));
+	await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]);
 	await flush();
-	expect(t.engine.run).toHaveBeenCalledTimes(2);
+	expect(t.engine.run).toHaveBeenCalledTimes(3);
+	expect(t.phases.at(-1)).toBe('idle');
+});
+
+test('two status reads at once both get an answer', async () => {
+	const t = setup();
+	const [first, second] = await Promise.all([t.scheduler.refresh(), t.scheduler.refresh()]);
+	expect(first).not.toBeNull();
+	expect(second).not.toBeNull();
+	expect(t.statuses).toHaveLength(1);
 });
 
 test('runs immediately when hidden with pending changes', async () => {
