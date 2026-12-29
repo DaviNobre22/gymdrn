@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
 import { openPhone, seedFiveYears } from './support/database';
+import { still } from './support/motion';
 
 declare global {
 	interface Window {
@@ -169,7 +170,7 @@ test('the time is right after the page was hidden, reloaded or closed', async ({
 	await expect(timer(page)).toHaveCount(0);
 	await expect(dock(page)).toContainText('Set 2 of 3');
 	// It ended out of sight: an alert now would only be wrong.
-	await expect(page.getByText('Rest over')).toHaveCount(0);
+	await expect(page.getByText('Rest over').filter({ visible: true })).toHaveCount(0);
 	expect(await alerts(page)).toMatchObject({ beeps: 0, buzzes: 0 });
 });
 
@@ -224,7 +225,7 @@ test('the end of the rest is heard, felt and said once', async ({ page }) => {
 	await listen(page);
 	await page.clock.install();
 	await resting(page);
-	await expect(page.getByText('Rest over')).toHaveCount(0);
+	await expect(page.getByText('Rest over').filter({ visible: true })).toHaveCount(0);
 	await expect.poll(() => page.evaluate(() => window.sound?.state)).toBe('suspended');
 	await nearEnd(page);
 	await expect(timer(page)).toBeVisible();
@@ -279,6 +280,7 @@ test('the end of the rest shows on the other screens too', async ({ page }) => {
 	const link = page.getByRole('link', { name: 'Go to workout' });
 	await expect(link).toBeVisible(SOON);
 	await expect.poll(async () => (await alerts(page)).beeps).toBe(2);
+	await still(page);
 	const [message, bar] = [await link.boundingBox(), await tabs(page).boundingBox()];
 	expect(message?.height).toBeGreaterThanOrEqual(48);
 	expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
@@ -310,6 +312,7 @@ test('the end of the rest never covers another message', async ({ page }) => {
 	await visibility(page, 'visible');
 	const over = page.getByRole('complementary', { name: 'Rest over' });
 	await expect(over).toBeVisible(SOON);
+	await still(page);
 	await expect(deleted).toBeInViewport({ ratio: 1 });
 	const [message, other] = [await over.boundingBox(), await deleted.boundingBox()];
 	expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThan(other?.y ?? 0);

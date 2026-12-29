@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Workout, WorkoutSet } from '../src/lib/db/types';
 import { scan } from './support/accessibility';
 import { addDatabase, openPhone, seedFiveYears } from './support/database';
+import { still } from './support/motion';
 
 declare global {
 	interface Window {
@@ -838,6 +839,7 @@ test('nothing that gets the focus hides behind the undo message', async ({ page 
 	await page.getByRole('button', { name: 'Remove exercise' }).tap();
 	await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
 	await expect(page.locator('dialog:visible')).toHaveCount(0);
+	await still(page);
 	const { gap, hidden } = await page.evaluate(() => {
 		const toast = document.querySelector('main .glass') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;

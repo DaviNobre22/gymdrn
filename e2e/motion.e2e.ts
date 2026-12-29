@@ -58,7 +58,10 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 						}),
 						skeleton: !!document.querySelector('[data-skeleton]'),
 						bar: `${bar?.left} ${bar?.top}`,
-						toast: document.querySelector('.toast')?.getBoundingClientRect().bottom ?? null,
+						toast:
+							[...document.querySelectorAll('.toast > .glass')]
+								.find((message) => message.checkVisibility())
+								?.getBoundingClientRect().left ?? null,
 						tooWide: root.scrollWidth > root.clientWidth,
 					});
 				}
@@ -206,7 +209,7 @@ test.describe('with motion', () => {
 		expectCalm(frames);
 	});
 
-	test('a message on the screen that comes in stays in its place', async ({ page }) => {
+	test('a message on the screen that comes in does not slide in with it', async ({ page }) => {
 		await openHistory(page);
 		await pastRow(page).tap();
 		await page.getByRole('button', { name: 'Workout options' }).tap();
@@ -249,6 +252,39 @@ test.describe('with motion', () => {
 			await page.waitForTimeout(MOST_MS);
 			expectAsOne(await watch(page, () => tab(page, 'History').tap()));
 		}
+	});
+
+	test('going back to the same screen does not end its entrance', async ({ page }) => {
+		// As a browser that doesn't say if it moved the screen itself.
+		await page.addInitScript(() => {
+			Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { value: undefined });
+		});
+		await prepareSlowReads(page);
+		await openHistory(page);
+		await tab(page, 'Settings').tap();
+		await page.waitForTimeout(MOST_MS);
+		await slowReads(page, 40);
+		await page.evaluate(() => {
+			const link = Object.assign(document.createElement('a'), { href: '/history?again' });
+			document.body.append(link);
+			const look = () => {
+				if (location.pathname !== '/history') return requestAnimationFrame(look);
+				if (!location.search) link.click();
+				else {
+					history.back();
+					return;
+				}
+				requestAnimationFrame(look);
+			};
+			look();
+		});
+		const frames = await watch(page, () => tab(page, 'History').tap());
+		await expect(pastRow(page)).toBeVisible();
+		expect(new URL(page.url()).search).toBe('');
+		const [first, last] = [frames[0]?.parts.length ?? 0, frames.at(-1)?.parts.length ?? 0];
+		expect(first, 'the list arrives during the entrance').toBeLessThanOrEqual(last);
+		expect(faded(frames)).toBe(true);
+		expectCalm(frames);
 	});
 
 	test('a second tap on the same tab changes nothing', async ({ page }) => {
