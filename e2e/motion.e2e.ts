@@ -4,6 +4,7 @@ import { addDatabase } from './support/database';
 const MOST_MOVE_PX = 16;
 const MOST_MS = 300;
 const WATCH_MS = 700;
+const MID_RANGE_PHONE = 4; // CPU slowdown compared with this computer
 
 type Frame = {
 	at: number;
@@ -81,16 +82,23 @@ function cameFrom(frames: Frame[]): number {
 
 const faded = (frames: Frame[]) => frames.some(({ opacity }) => opacity < 0.95);
 
+/** Also what arrives late: it joins the others where they are. */
+function expectAsOne(frames: Frame[]) {
+	for (const { parts } of frames) {
+		for (const part of parts) {
+			expect(part.left, 'the screen moves as one').toBeCloseTo(parts[0]?.left ?? 0, 1);
+			expect(part.opacity, 'the screen fades as one').toBeCloseTo(parts[0]?.opacity ?? 0, 1);
+		}
+	}
+	expect(frames.at(-1)?.parts.every(({ left, opacity }) => left === 0 && opacity === 1)).toBe(true);
+}
+
 /** What has to hold for every change of screen, however it moves. */
 function expectCalm(frames: Frame[]) {
 	const last = frames.at(-1);
 	expect(last?.opacity).toBe(1);
+	expectAsOne(frames);
 	for (const frame of frames) {
-		// Also what arrives late: it joins the others where they are.
-		for (const part of frame.parts) {
-			expect(part.left, 'the screen moves as one').toBeCloseTo(frame.parts[0]?.left ?? 0, 1);
-			expect(part.opacity, 'the screen fades as one').toBeCloseTo(frame.parts[0]?.opacity ?? 0, 1);
-		}
 		expect(frame.bar, 'the tab bar stays where it is').toBe(last?.bar);
 		expect(frame.tooWide, 'the page never scrolls sideways').toBe(false);
 		if (frame.at > MOST_MS) {
@@ -104,19 +112,47 @@ const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole
 const pastRow = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Legs' });
 const backLink = (page: Page) => page.getByRole('main').getByRole('link', { name: 'History' });
 
-async function openHistory(page: Page) {
+/** Before the page opens. The reads are slow only once `slowReads` says so. */
+async function prepareSlowReads(page: Page) {
+	await page.addInitScript(() => {
+		window.slowBy = 0;
+		const { addEventListener } = IDBRequest.prototype;
+		IDBRequest.prototype.addEventListener = function (type: string, listener: unknown) {
+			const call = listener as (event: Event) => void;
+			const later = (event: Event) => {
+				if (window.slowBy) setTimeout(() => call(event), window.slowBy);
+				else call(event);
+			};
+			addEventListener.call(this, type, type === 'success' ? later : call);
+		};
+	});
+}
+
+const slowReads = (page: Page, ms: number) =>
+	page.evaluate((ms) => {
+		window.slowBy = ms;
+	}, ms);
+
+async function openHistory(page: Page, copies = 0) {
 	await page.goto('/settings');
 	await addDatabase(page);
-	await page.evaluate(async () => {
+	await page.evaluate(async (copies) => {
 		const db = await gymdrnDatabase.openDatabase();
 		const finishedAt = Date.now() - 86_400_000;
 		const exerciseId = 'Barbell_Squat';
+		const past = {
+			...{ id: 'past', name: 'Legs', exerciseIds: [exerciseId] },
+			...{ startedAt: finishedAt - 3_600_000, finishedAt },
+		};
+		const older = Array.from({ length: copies }, (_, index) => {
+			const earlier = finishedAt - (index + 1) * 86_400_000;
+			return { ...past, id: `older-${index}`, name: 'Push', finishedAt: earlier };
+		});
+		const numbers = { kind: 'weight' as const, weight: 80, reps: 5, seconds: null };
 		await db.save({
-			workouts: [
-				{
-					...{ id: 'past', name: 'Legs', exerciseIds: [exerciseId] },
-					...{ startedAt: finishedAt - 3_600_000, finishedAt },
-				},
+			workouts: [past, ...older],
+			routines: [
+				{ id: 'routine', name: 'Pull', order: 0, exercises: [{ exerciseId, sets: [numbers] }] },
 			],
 			sets: [
 				{
@@ -126,7 +162,7 @@ async function openHistory(page: Page) {
 			],
 		});
 		db.close();
-	});
+	}, copies);
 	await page.goto('/history');
 	await expect(pastRow(page)).toBeVisible();
 }
@@ -163,8 +199,11 @@ test.describe('with motion', () => {
 		await tab(page, 'Exercises').tap();
 		await page.waitForFunction(() => location.pathname === '/exercises');
 		// Not through the locator, which would wait for the screen to be still.
-		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+		const frames = await watch(page, () =>
+			page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2),
+		);
 		await expect(page).toHaveURL('/history');
+		expectCalm(frames);
 	});
 
 	test('a message on the screen that comes in stays in its place', async ({ page }) => {
@@ -184,27 +223,65 @@ test.describe('with motion', () => {
 	// Before the grey shapes, just after they are there, and after the entrance.
 	for (const slowBy of [60, 100, 200, 260]) {
 		test(`content that takes ${slowBy} ms per read joins the screen`, async ({ page }) => {
-			await page.addInitScript(() => {
-				window.slowBy = 0;
-				const { addEventListener } = IDBRequest.prototype;
-				IDBRequest.prototype.addEventListener = function (type: string, listener: unknown) {
-					const call = listener as (event: Event) => void;
-					const later = (event: Event) => {
-						if (window.slowBy) setTimeout(() => call(event), window.slowBy);
-						else call(event);
-					};
-					addEventListener.call(this, type, type === 'success' ? later : call);
-				};
-			});
+			await prepareSlowReads(page);
 			await openHistory(page);
-			await page.evaluate((ms) => {
-				window.slowBy = ms;
-			}, slowBy);
+			await slowReads(page, slowBy);
 			const frames = await watch(page, () => pastRow(page).tap());
 			await expect(page.getByRole('main').getByText('Barbell Squat')).toBeVisible();
 			expect(cameFrom(frames)).toBeGreaterThan(2);
 			expect(frames[0]?.parts.length).toBeLessThan(frames.at(-1)?.parts.length ?? 0);
 			if (slowBy >= 200) expect(frames.some(({ skeleton }) => skeleton)).toBe(true);
+			expectCalm(frames);
+		});
+	}
+
+	test('content that lands before the first frame of a slow phone joins the screen', async ({
+		page,
+		context,
+	}) => {
+		await openHistory(page, 100);
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
+		// When it lands varies, so one try could miss it.
+		for (let time = 0; time < 4; time++) {
+			await tab(page, 'Settings').tap();
+			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+			await page.waitForTimeout(MOST_MS);
+			expectAsOne(await watch(page, () => tab(page, 'History').tap()));
+		}
+	});
+
+	test('a second tap on the same tab changes nothing', async ({ page }) => {
+		await prepareSlowReads(page);
+		await openHistory(page);
+		await tab(page, 'Settings').tap();
+		await page.waitForTimeout(MOST_MS);
+		await slowReads(page, 40);
+		const box = await tab(page, 'History').boundingBox();
+		if (!box) throw new Error('No History tab');
+		const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+		const frames = await watch(page, async () => {
+			await page.touchscreen.tap(...at);
+			await page.touchscreen.tap(...at);
+		});
+		await expect(pastRow(page)).toBeVisible();
+		expect(faded(frames)).toBe(true);
+		expectCalm(frames);
+	});
+
+	for (const slowBy of [5, 20, 60, 120]) {
+		test(`a screen that replaces its loading one after ${slowBy} ms takes over where it is`, async ({
+			page,
+		}) => {
+			await prepareSlowReads(page);
+			await openHistory(page);
+			await page.goto('/routines/routine');
+			const add = page.getByRole('main').getByRole('link', { name: 'Add exercise' });
+			await expect(add).toBeVisible();
+			await slowReads(page, slowBy);
+			const frames = await watch(page, () => add.tap());
+			await expect(page.getByRole('searchbox')).toBeVisible();
+			expect(cameFrom(frames)).toBeGreaterThan(2);
 			expectCalm(frames);
 		});
 	}
