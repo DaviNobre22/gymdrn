@@ -27,6 +27,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **History and records:** past workouts, a progress chart per exercise, and personal records.
 - **Account and sync:** sign in with a one-time invite code to back up your data and use it on another phone.
 - **Your own AI agent:** connect the Claude or ChatGPT you already use, to look at your training and change your routines. It can never change past workouts. (Being built.)
+- **Import from Hevy:** load the workouts file Hevy exports, to start with your past workouts. (Being built.)
 - **Portuguese and English**, light and dark themes, weights in kg.
 
 ## Out of scope
@@ -38,7 +39,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - Smartwatch and health app integrations
 - Distance tracking for cardio
 - Weights in pounds
-- Importing data from other apps
+- Importing data from apps other than Hevy
 - Public sign-up and payments
 
 ## Constraints
