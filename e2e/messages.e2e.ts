@@ -42,7 +42,7 @@ async function record(page: Page, act: () => Promise<unknown>, ms: number): Prom
 		const look = () => {
 			if (window.seen !== frames) return;
 			const glass = [...document.querySelectorAll<HTMLElement>('.glass')].filter((element) =>
-				element.checkVisibility(),
+				element.checkVisibility({ visibilityProperty: true }),
 			);
 			const isBar = (element: Element) => element.matches('nav, section');
 			frames.push({
@@ -226,7 +226,9 @@ async function tapHalfway(
 			window.pressed = undefined;
 			const buttons = (name: string) =>
 				[...document.querySelectorAll('button')].filter(
-					(button) => button.checkVisibility() && button.textContent.trim() === name,
+					(button) =>
+						button.checkVisibility({ visibilityProperty: true }) &&
+						button.textContent.trim() === name,
 				);
 			let wasThere = !leaving;
 			const look = () => {
@@ -377,6 +379,7 @@ test.describe('with motion', () => {
 	test('"Rest over" comes and goes smoothly', async ({ page }) => {
 		await seed(page);
 		await page.goto('/history');
+		await expect(tab(page, 'Settings')).toBeVisible();
 		const arriving = await record(page, () => endRestIn(page, 300), 1000);
 		expectArrives(only(arriving, 'Rest over'));
 		const leaving = await record(page, () => tab(page, 'Settings').tap(), 600);

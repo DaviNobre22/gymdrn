@@ -60,7 +60,7 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 						bar: `${bar?.left} ${bar?.top}`,
 						toast:
 							[...document.querySelectorAll('.toast > .glass')]
-								.find((message) => message.checkVisibility())
+								.find((message) => message.checkVisibility({ visibilityProperty: true }))
 								?.getBoundingClientRect().left ?? null,
 						tooWide: root.scrollWidth > root.clientWidth,
 					});
