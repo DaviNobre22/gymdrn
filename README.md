@@ -95,8 +95,11 @@ To sign in on this computer, run `bun run owner-code`, run the command it prints
 | `bun run db:generate` | New database migration, after changing `worker/schema.ts`                |
 | `bun run db:migrate`  | Applies the migrations to the database on this computer                  |
 | `bun run owner-code`  | Makes a sign-in code for the owner                                       |
+| `bun run agent-token` | Makes a token for the owner to try an AI agent                           |
 
 Merging into `main` puts it live. [The first deploy guide](docs/first-deploy.md) says how that is set up. It also has the phone checklist and the timing sheet against Hevy.
+
+To ask Claude about your own training, follow [the agent guide](docs/try-your-agent.md).
 
 ## Sync
 

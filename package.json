@@ -15,6 +15,7 @@
 		"db:migrate": "wrangler d1 migrations apply gymdrn --local",
 		"go-live": "wrangler d1 migrations apply gymdrn --remote && wrangler deploy",
 		"owner-code": "bun scripts/owner-code.ts",
+		"agent-token": "bun scripts/agent-token.ts",
 		"prepare": "svelte-kit sync || echo ''",
 		"test": "vitest run",
 		"perf": "bun run build && playwright test",
