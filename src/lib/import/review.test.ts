@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Exercise } from '../exercises/types';
 import type { HevyExercise } from './hevy';
-import { reviewRows, toMatches } from './review';
+import { closestFirst, reviewRows, toMatches } from './review';
 
 const exercise = (id: string, name: string, more: Partial<Exercise> = {}): Exercise => ({
 	...{ id, en: name, pt: name, kind: 'weight', equipment: null },
@@ -66,4 +66,20 @@ test('a pick beats everything, and the suggestion stays to go back to', () => {
 	for (const id of ['gone', 'Plank']) {
 		expect(ids([found('Leg Press')], remembered, pick(id), all)).toEqual([['mine', 'mine']]);
 	}
+});
+
+test('the search starts with the closest names, in either language', () => {
+	const wide = exercise('wide', 'Wide-Grip Lat Pulldown', { pt: 'Puxada Aberta' });
+	const pulldown = exercise('pulldown', 'Lat Pulldowns', { pt: 'Puxada' });
+	const cable = exercise('cable', 'Cable Crunch', { pt: 'Abdominal no Cabo' });
+	const abs = exercise('abs', 'Ab Roller', { pt: 'Abdominal com Roda' });
+	const list = [abs, cable, wide, pulldown];
+	const order = (name: string) => closestFirst(name, list).map(({ id }) => id);
+	// Only what is outside the brackets makes a name close: a cable alone doesn't. The rest keeps its order.
+	expect(order('Lat Pulldown (Cable)')).toEqual(['pulldown', 'wide', 'abs', 'cable']);
+	expect(order('Puxada (Cabo)')).toEqual(['pulldown', 'wide', 'abs', 'cable']);
+	expect(order('Sled (Machine)')).toEqual(['abs', 'cable', 'wide', 'pulldown']);
+	// Among equally close ones, what is in the brackets decides.
+	expect(order('Crunch (Cable)')).toEqual(['cable', 'abs', 'wide', 'pulldown']);
+	expect(closestFirst('Lat Pulldown', list)).toHaveLength(list.length);
 });

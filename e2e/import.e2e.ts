@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { devices, expect, type Page, test } from '@playwright/test';
 import type { CustomExercise, Workout, WorkoutSet } from '../src/lib/db/types';
 import { hevyFile, type Row, row } from '../src/lib/import/test/hevy-file';
 import { scan } from './support/accessibility';
@@ -99,6 +99,8 @@ test('a Hevy file is shown first, then saved, and is in the history', async ({ p
 	await expect(rows(page, MATCHED).first()).toContainText('Hevy: Bench Press (Barbell)');
 	await expect(rows(page, MATCHED).first()).toContainText('2 sets');
 	await expect(group(page, ALREADY_OWN)).toHaveCount(0);
+	await expect(main).toContainText('An import can’t be undone.');
+	await expect(main).not.toContainText('Some details stay in Hevy.');
 	await expect(page.getByRole('heading', { name: 'Stays in Hevy' })).toHaveCount(0);
 	const [before] = await saved(page);
 	expect(before, 'nothing is saved before the button').toEqual([]);
@@ -177,6 +179,42 @@ test('matches are fixed by hand, and a newer export remembers them', async ({ pa
 	expect(await exerciseIds(page)).toEqual(ids);
 });
 
+test('the search in a sheet starts close, scrolls by finger and can be left', async ({ page }) => {
+	await review(page, [row({ exercise_title: 'Lat Pulldown (Cable)' })]);
+	await button(page, /^Lat Pulldown/).tap();
+	const dialog = sheet(page, 'Lat Pulldown (Cable)');
+	const openSearch = dialog.getByRole('button', { name: 'Search the library' });
+	await openSearch.tap();
+	const results = dialog.getByRole('listitem');
+	await expect(results).toHaveCount(20);
+	await expect(results.first()).toContainText('Pulldown');
+	await page.waitForTimeout(400);
+
+	const top = async () => (await results.nth(3).boundingBox())?.y ?? 0;
+	const before = await top();
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Input.synthesizeScrollGesture', {
+		...{ x: 150, y: before + 20, yDistance: -200, speed: 800 },
+		gestureSourceType: 'touch',
+	});
+	await expect.poll(top).toBeLessThan(before - 100);
+	await expect(dialog).toBeVisible();
+
+	await dialog.getByRole('button', { name: 'Back' }).tap();
+	await expect(openSearch).toBeFocused();
+	await expect(results).toHaveCount(0);
+
+	// It slides out as it was, not empty.
+	const text = await dialog.getByRole('button', { name: 'Done' }).evaluate(async (done) => {
+		const element = done.closest('dialog');
+		(done as HTMLButtonElement).click();
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		return element?.textContent;
+	});
+	expect(text).toContain('Lat Pulldown (Cable)');
+	expect(text).toContain('Keep as my own exercise');
+});
+
 test('the same file again adds nothing and says so', async ({ page }) => {
 	await importAll(page, usual, 2);
 	const before = await saved(page);
@@ -211,6 +249,7 @@ test('a file that can’t be imported gets a clear reason, and another can be ch
 		await expect(page.getByRole('alert')).toContainText(reason);
 		await expect(page.getByRole('alert')).toContainText('Nothing was saved.');
 		await expect(button(page, name)).toBeFocused();
+		await expect(page.getByText('Export Data, then Export Workouts')).toBeVisible();
 	}
 	// The same file, chosen twice, is read twice.
 	await pick(page, cases[0][0], name);
@@ -229,6 +268,9 @@ test('everything that stays in Hevy is listed', async ({ page }) => {
 		row({ exercise_title: 'Carry', reps: '', weight_kg: '20', duration_seconds: '40' }),
 		row({ exercise_title: 'Carry', set_index: '1', reps: '', duration_seconds: '40' }),
 	]);
+	await expect(
+		page.getByText('Some details stay in Hevy. They are listed at the end.'),
+	).toBeInViewport();
 	const stays = page.getByRole('region', { name: 'Stays in Hevy' });
 	for (const text of [
 		'1 warm-up set',
@@ -343,6 +385,56 @@ test('with an account, a stuck network never holds the import, and it is backed 
 	expect(documents.filter(({ data }) => data.id.startsWith('hevy-2026'))).toHaveLength(2);
 });
 
+test('what sync brings during the review is left out, and the choices stay', async ({
+	page,
+	context,
+	browser,
+	request,
+	baseURL,
+}) => {
+	const signIn = async (phone: Page, code: string) => {
+		await phone.goto('/settings/account');
+		await phone.getByRole('textbox', { name: 'Invite code' }).fill(code);
+		await button(phone, 'Sign in').tap();
+		await expect(button(phone, 'Sign out')).toBeVisible();
+	};
+	const owner = await ownerApi(request);
+	const { id, code } = await owner.invite('Ana');
+	const other = await browser.newContext({ ...devices['Pixel 7'], baseURL });
+	const first = await other.newPage();
+	await signIn(first, code);
+	await importAll(first, usual, 2);
+	await first.goto('/settings/account');
+	await expect(first.getByTestId('sync-status')).toContainText('Everything is backed up');
+	await other.close();
+
+	let release = () => {};
+	const released = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await context.route('**/api/sync', async (route) => {
+		await released;
+		await route.continue().catch(() => {});
+	});
+	await signIn(page, await owner.newCode(id));
+	await review(page, [...usual, sled(day3)]);
+	await button(page, /^Sled \(Machine\)/).tap();
+	const dialog = sheet(page, 'Sled (Machine)');
+	await dialog.getByRole('button', { name: 'Search the library' }).tap();
+	await dialog.getByRole('searchbox').fill('leg press');
+	await dialog.getByRole('listitem').getByText('Leg Press', { exact: true }).tap();
+	await dialog.getByRole('button', { name: 'Done' }).tap();
+
+	// The open sheet is about an exercise that is no longer in any new workout.
+	await button(page, /^Barbell Squat/).tap();
+	await expect(sheet(page, 'Squat (Barbell)')).toBeVisible();
+	release();
+	await expect(button(page, 'Import 1 workout')).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(title(page)).toBeFocused();
+	await expect(rows(page, MATCHED)).toHaveText([/^Leg Press/]);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
 	test.describe(colorScheme, () => {
 		test.use({ colorScheme, viewport: { width: 360, height: 740 } });
@@ -354,6 +446,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				expect((await scan(page)).violations, step).toEqual([]);
 			};
 			await page.goto(SCREEN);
+			await expect(title(page)).toBeVisible();
 			await check('start');
 			await pick(page, 'no');
 			await expect(page.getByRole('alert')).toBeVisible();
