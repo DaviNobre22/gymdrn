@@ -52,8 +52,8 @@ const heading = $derived(routines.length === 1 ? r.singleHeading : r.nextHeading
 const savedNotice = $derived(workoutStore.savedNotice);
 const make = $derived(
 	draftName
-		? { href: '/routines/draft', icon: 'edit' as const, label: r.continueNew(draftName) }
-		: { href: '/routines/new', icon: 'plus' as const, label: r.newRoutine },
+		? { href: '/routines/draft', icon: 'edit' as const }
+		: { href: '/routines/new', icon: 'plus' as const },
 );
 const canSaveAsRoutine = $derived(
 	Boolean(
@@ -169,18 +169,33 @@ onMount(() => {
 	{/if}
 {/snippet}
 
+{#snippet makeLabel(secondary: string, label = '')}
+	{#if draftName}
+		<span class={label ? 'min-w-0 text-left' : 'w-full min-w-0'}>
+			<span class={['block', label]}>{r.continueNew}</span>{' '}<span
+				class={['block truncate text-[13px] leading-4 font-normal', secondary]}
+				>{draftName}</span
+			>
+		</span>
+	{:else}
+		<span class="max-w-full min-w-0 wrap-anywhere">{r.newRoutine}</span>
+	{/if}
+{/snippet}
+
 {#if loadState === 'loading'}
 	<Skeleton class="w-full">
 		<div class="flex flex-col gap-6">
 			<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
-				<div class="h-4 w-2/5 rounded-chip bg-fill"></div>
-				<div class="h-6 w-3/5 rounded-chip bg-fill"></div>
-				<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+				<div class="h-5 w-2/5 rounded-chip bg-fill"></div>
+				<div class="flex flex-col gap-1">
+					<div class="my-3 h-6 w-3/5 rounded-chip bg-fill"></div>
+					<div class="h-5 w-1/2 rounded-chip bg-fill"></div>
+				</div>
 				<div class="h-14 w-full rounded-control bg-fill"></div>
 			</div>
 			<div class="grid grid-cols-2 gap-3">
-				<div class="h-24 rounded-card bg-fill"></div>
-				<div class="h-24 rounded-card bg-fill"></div>
+				<div class="h-28 rounded-card bg-fill"></div>
+				<div class="h-28 rounded-card bg-fill"></div>
 			</div>
 		</div>
 	</Skeleton>
@@ -226,19 +241,16 @@ onMount(() => {
 			</section>
 
 			<div class="grid grid-cols-2 gap-3">
-				<a
-					href={make.href}
-					class="tile pressable flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 rounded-card p-4 text-left text-base leading-snug font-[560] wrap-anywhere select-none"
-				>
+				<a href={make.href} class="tile pressable">
 					<Icon name={make.icon} class="size-6 shrink-0" />
-					<span class="max-w-full wrap-anywhere">{make.label}</span>
+					{@render makeLabel('text-ink-2')}
 				</a>
 				<button
 					type="button"
 					data-start
 					aria-disabled={startingId !== null || undefined}
 					onclick={() => handleStart()}
-					class="tile pressable flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 rounded-card p-4 text-left text-base leading-snug font-[560] wrap-anywhere select-none"
+					class="tile pressable"
 				>
 					<Icon name="workout" class="size-6 shrink-0" />
 					<span class="max-w-full wrap-anywhere">
@@ -253,7 +265,9 @@ onMount(() => {
 						<h2 id={othersHeadingId} class="min-w-0 text-sm font-semibold text-ink-2">
 							{r.others}
 						</h2>
-						<Button variant="plain" href="/routines" class="shrink-0">{r.changeOrder}</Button>
+						<Button variant="plain" href="/routines" class="-mr-4 shrink-0 text-sm"
+							>{r.changeOrder}</Button
+						>
 					</div>
 					<ul class="overflow-hidden rounded-card bg-surface">
 						{#each others as item, index (item.id)}
@@ -306,7 +320,7 @@ onMount(() => {
 						class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
 					>
 						<Icon name={make.icon} class="size-6 shrink-0" />
-						<span class="min-w-0 wrap-anywhere">{make.label}</span>
+						{@render makeLabel('opacity-80', 'leading-tight')}
 					</Button>
 				</section>
 			{/if}
@@ -325,8 +339,24 @@ onMount(() => {
 
 <style>
 .tile {
-	background-color: var(--color-fill);
+	display: flex;
+	min-width: 0;
+	min-height: 6rem;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.75rem;
+	border-radius: var(--radius-card);
+	background-color: var(--color-tile);
+	box-shadow: inset 0 0 0 1px var(--color-tile-edge);
+	padding: 1rem;
 	color: var(--color-ink);
+	font-size: 1rem;
+	font-weight: 560;
+	line-height: 1.375;
+	text-align: left;
+	overflow-wrap: anywhere;
+	user-select: none;
 }
 
 .tile:active {

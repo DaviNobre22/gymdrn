@@ -11,7 +11,7 @@ export const routines = {
 	newRoutine: 'New routine',
 	firstTitle: 'Make your first routine',
 	firstText: 'Pick the exercises once, then start with one tap.',
-	continueNew: (name: string) => `Continue making ${name}`,
+	continueNew: 'Continue making',
 	next: 'Continue',
 	discard: 'Discard',
 	discardTitle: 'Discard this routine?',
