@@ -179,6 +179,19 @@ test('matches are fixed by hand, and a newer export remembers them', async ({ pa
 	expect(await exerciseIds(page)).toEqual(ids);
 });
 
+/** A finger moving up. Chrome's own `synthesizeScrollGesture` moves nothing without a window. */
+async function dragUp(page: Page, from: number, distance: number): Promise<void> {
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: 'touchStart' | 'touchMove', y: number) =>
+		cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: 150, y }] });
+	await touch('touchStart', from);
+	for (let moved = 20; moved <= distance; moved += 20) {
+		await touch('touchMove', from - moved);
+		await page.waitForTimeout(16);
+	}
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 test('the search in a sheet starts close, scrolls by finger and can be left', async ({ page }) => {
 	await review(page, [row({ exercise_title: 'Lat Pulldown (Cable)' })]);
 	await button(page, /^Lat Pulldown/).tap();
@@ -192,11 +205,7 @@ test('the search in a sheet starts close, scrolls by finger and can be left', as
 
 	const top = async () => (await results.nth(3).boundingBox())?.y ?? 0;
 	const before = await top();
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('Input.synthesizeScrollGesture', {
-		...{ x: 150, y: before + 20, yDistance: -200, speed: 800 },
-		gestureSourceType: 'touch',
-	});
+	await dragUp(page, before + 20, 200);
 	await expect.poll(top).toBeLessThan(before - 100);
 	await expect(dialog).toBeVisible();
 
