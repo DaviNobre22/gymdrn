@@ -18,7 +18,7 @@ type Frame = {
 
 declare global {
 	interface Window {
-		frames: Promise<Frame[]>;
+		watched: Promise<Frame[]>;
 		entrances: number;
 	}
 }
@@ -26,7 +26,7 @@ declare global {
 /** Records every frame of what `act` sets off. Times count from the first frame of the new screen. */
 async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> {
 	await page.evaluate((watchMs) => {
-		window.frames = new Promise((done) => {
+		window.watched = new Promise((done) => {
 			const frames: Frame[] = [];
 			const from = location.pathname;
 			let start = 0;
@@ -58,7 +58,7 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 		});
 	}, WATCH_MS);
 	await act();
-	return page.evaluate(() => window.frames);
+	return page.evaluate(() => window.watched);
 }
 
 /** How far to the right (+) or left (-) of its place the screen came from. */
