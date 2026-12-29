@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 import { hashCode } from './codes';
 
-// PowerShell drops the quotes around an argument on its way to bunx, so quoted SQL falls apart.
-test('the printed command survives PowerShell and saves the printed code', async () => {
+// bunx on Windows drops the quotes around an argument, so quoted SQL falls apart.
+test('the printed command needs no quotes and saves the printed code', async () => {
 	const folder = mkdtempSync(join(tmpdir(), 'owner-code-'));
 	try {
 		const output = execFileSync('bun', [resolve('scripts/owner-code.ts')], {

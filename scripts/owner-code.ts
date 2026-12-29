@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { CODE_TTL_MS, ownerCode } from '../worker/codes';
 
-// A file, because PowerShell drops the quotes that SQL in the command itself would need.
+// A file, because bunx on Windows drops the quotes that SQL in the command itself would need.
 const FILE = '.wrangler/owner-code.sql';
 
 const { code, statements } = await ownerCode();
