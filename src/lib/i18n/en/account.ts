@@ -1,6 +1,10 @@
 export const account = {
 	title: 'Backup and sync',
 	settingsBack: 'Settings',
+	hevy: {
+		title: 'Import from Hevy',
+		hint: 'Bring your past workouts here',
+	},
 	shortStatus: {
 		signedOut: 'Not signed in',
 		ended: 'Signed out by the owner',

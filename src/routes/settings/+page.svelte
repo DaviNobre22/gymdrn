@@ -87,13 +87,24 @@ const restOptions: readonly ChoiceOption<string>[] = LENGTHS.map((seconds) => ({
 <Screen title={i18n.messages.shell.tabs.settings}>
 	<div class="flex flex-col gap-8">
 		{#if account}
-			<a
-				href="/settings/account"
-				class="exercise-row pressable opens min-h-16 rounded-card bg-surface py-3"
-			>
-				<span class="truncate text-base leading-[1.15] font-[560] text-ink">{account.title}</span>
-				<span class="min-h-4 truncate text-[13px] leading-4 text-ink-2">{statusLine}</span>
-			</a>
+			<div class="flex flex-col gap-3">
+				<a
+					href="/settings/account"
+					class="exercise-row pressable opens min-h-16 rounded-card bg-surface py-3"
+				>
+					<span class="truncate text-base leading-[1.15] font-[560] text-ink">{account.title}</span>
+					<span class="min-h-4 truncate text-[13px] leading-4 text-ink-2">{statusLine}</span>
+				</a>
+				<a
+					href="/settings/import"
+					class="exercise-row pressable opens min-h-16 rounded-card bg-surface py-3"
+				>
+					<span class="truncate text-base leading-[1.15] font-[560] text-ink"
+						>{account.hevy.title}</span
+					>
+					<span class="min-h-4 truncate text-[13px] leading-4 text-ink-2">{account.hevy.hint}</span>
+				</a>
+			</div>
 		{:else if accountFailed}
 			<button
 				type="button"

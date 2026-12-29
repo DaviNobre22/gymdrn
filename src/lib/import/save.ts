@@ -65,11 +65,13 @@ export async function checkImport(
 ): Promise<{
 	workouts: number;
 	sets: number;
+	from: number | null;
+	to: number | null;
 	exercises: HevyExercise[];
 	matches: Map<string, string>;
 }> {
 	if (file.workouts.length === 0) {
-		return { workouts: 0, sets: 0, exercises: [], matches: new Map() };
+		return { workouts: 0, sets: 0, from: null, to: null, exercises: [], matches: new Map() };
 	}
 
 	const kindByName = new Map<string, Kind>(file.exercises.map((e) => [e.name, e.kind]));
@@ -87,12 +89,16 @@ export async function checkImport(
 
 		let newWorkouts = 0;
 		let newSets = 0;
+		let from: number | null = null;
+		let to: number | null = null;
 		const setCounts = new Map<string, number>();
 
 		for (const fileWorkout of file.workouts) {
 			if (savedIds.has(fileWorkout.id)) continue;
 			newWorkouts++;
 			newSets += fileWorkout.sets.length;
+			if (from === null || fileWorkout.startedAt < from) from = fileWorkout.startedAt;
+			if (to === null || fileWorkout.startedAt > to) to = fileWorkout.startedAt;
 			for (const set of fileWorkout.sets) {
 				setCounts.set(set.name, (setCounts.get(set.name) ?? 0) + 1);
 			}
@@ -150,7 +156,7 @@ export async function checkImport(
 			}
 		}
 
-		return { workouts: newWorkouts, sets: newSets, exercises, matches };
+		return { workouts: newWorkouts, sets: newSets, from, to, exercises, matches };
 	});
 }
 
