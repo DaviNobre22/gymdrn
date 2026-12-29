@@ -12,10 +12,11 @@ Read `CLAUDE.md` and the limits in `README.md`, then follow `$HOME/.claude/comma
 
 ## Who
 
-| Role             | Here                                                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| Write the code   | Same (Gemini Helium). Claude Sonnet 5.6 if Helium is unavailable or has failed twice          |
-| Review and audit | One review: a fresh Claude Opus 5.6 through `delegate_task`, `role: "review"`, no Neon review |
+| Role           | Here                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------- |
+| Write the code | Same (Gemini Helium). Claude Sonnet 5.6 if Helium is unavailable or has failed twice          |
+| Review         | One review: a fresh Claude Opus 5.6 through `delegate_task`, `role: "review"`                 |
+| Second model   | None. For sign-in, sync or migrations, a second fresh Opus looks only for lost data and holes |
 
 You never write the feature yourself. Wherever `bigfix.md` or `polish.md` says to implement or fix code here, send it to the writer through step 3 instead, must-fix items included, with Sonnet if Helium can't be used. If `delegate_task` is missing, stop and tell me. Never open `.env*`, `.dev.vars*` or key files.
 

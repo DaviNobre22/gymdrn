@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
+import { addDatabase } from './support/database';
 
 // Checks that every screen has to pass. Screens are found by themselves, but only in the state a
 // new phone shows. One with a parameter needs an example here, one that sends people elsewhere
@@ -8,12 +9,16 @@ import { expect, type Page, test } from '@playwright/test';
 const EXAMPLES: Record<string, string> = {
 	'exercises/[id]': 'exercises/custom',
 	'exercises/[id]/edit': 'exercises/custom/edit',
+	'exercises/[id]/progress': 'exercises/custom/progress',
+	'history/[id]': 'history/past',
+	'routines/[id]': 'routines/routine',
+	'routines/[id]/add': 'routines/routine/add',
 };
 const LONG = 'Desenvolvimento'.repeat(6);
 const HEIGHT = 740;
 const MOST_TABS = 60;
 // A list this long never ends, so only its first rows are checked.
-const ENDLESS = ['exercises', 'workout/add'];
+const ENDLESS = ['exercises', 'routines/[id]/add', 'workout/add'];
 const NEEDS_WORKOUT = ['workout/add'];
 
 const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
@@ -27,9 +32,34 @@ const cases = [
 	{ screen: '', workout: true },
 ];
 
+/** Saves a finished workout and a routine, both with this exercise and a name of one long word. */
+async function addSaved(page: Page, exerciseId: string) {
+	await addDatabase(page);
+	await page.evaluate(
+		async ([exerciseId, name]) => {
+			const db = await gymdrnDatabase.openDatabase();
+			const finishedAt = Date.now() - 86_400_000;
+			const numbers = { kind: 'weight' as const, weight: 80, reps: 5, seconds: null };
+			const startedAt = finishedAt - 3_600_000;
+			await db.save({
+				workouts: [{ id: 'past', name, startedAt, finishedAt, exerciseIds: [exerciseId] }],
+				sets: [0, 1].map((order) => ({
+					...{ id: `past-${order}`, workoutId: 'past', exerciseId, order },
+					...{ ...numbers, doneAt: finishedAt - 60_000 },
+				})),
+				routines: [
+					{ id: 'routine', name, order: 0, exercises: [{ exerciseId, sets: [numbers, numbers] }] },
+				],
+			});
+			db.close();
+		},
+		[exerciseId, LONG] as const,
+	);
+}
+
 /**
- * Opens a screen, with a custom exercise whose name and notes are one long word, and with that
- * exercise in an open workout if asked.
+ * Opens a screen, with a custom exercise whose name and notes are one long word, a finished
+ * workout and a routine with it, and with that exercise in an open workout if asked.
  */
 async function open(page: Page, screen: string, workout: boolean) {
 	const path = EXAMPLES[screen] ?? screen;
@@ -40,6 +70,8 @@ async function open(page: Page, screen: string, workout: boolean) {
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG);
 	const custom = new URL(page.url()).pathname.split('/').pop() ?? '';
+	// The screens a new phone shows empty stay empty.
+	if (screen in EXAMPLES) await addSaved(page, custom);
 	if (workout) {
 		await page.goto('/');
 		await page.getByRole('button', { name: 'Start workout' }).tap();
@@ -54,16 +86,11 @@ async function open(page: Page, screen: string, workout: boolean) {
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
 	if (ENDLESS.includes(screen)) await expect(page.getByRole('status')).toBeVisible();
 	if (workout && screen === '') {
-		// Enough sets for the screen to scroll, or nothing could end up behind the tab bar.
+		// Enough sets for the screen to scroll, or nothing could end up behind the Dock.
 		for (let number = 2; number <= 6; number++) {
 			await page.getByRole('button', { name: 'Add set' }).tap();
 			await expect(page.getByRole('group', { name: `Set ${number}`, exact: true })).toBeVisible();
 		}
-		// There and back, or the keyboard would start from the button just tapped.
-		await page.getByRole('navigation').getByRole('link', { name: 'Settings' }).tap();
-		await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-		await page.getByRole('navigation').getByRole('link', { name: 'Workout' }).tap();
-		await expect(page.getByRole('group', { name: 'Set 6', exact: true })).toBeVisible();
 	}
 	await page.waitForLoadState('networkidle');
 	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
@@ -86,9 +113,9 @@ const hiddenFocus = (page: Page) =>
 	page.evaluate(() => {
 		const focused = document.activeElement;
 		if (!focused || focused === document.body) return '';
-		// A checkbox or radio is hidden, and its label is what people see.
-		const seen = focused.matches('[type="checkbox"], [type="radio"]')
-			? (focused.closest('label') ?? focused)
+		// These are hidden, and what people see is the label or the chart around them.
+		const seen = focused.matches('[type="checkbox"], [type="radio"], [type="range"]')
+			? (focused.closest('label, [data-chart]') ?? focused)
 			: focused;
 		const { left, width, top, bottom } = seen.getBoundingClientRect();
 		const clear = [top + 4, bottom - 4].every((y) => {
@@ -122,6 +149,12 @@ for (const { screen, workout } of cases) {
 		test('the keyboard focus is never hidden', async ({ page }) => {
 			await page.setViewportSize({ width: 360, height: HEIGHT });
 			await open(page, screen, workout);
+			// From the top, wherever the screen put the focus or the last tap was.
+			await page.evaluate(() => {
+				document.body.tabIndex = -1;
+				document.body.focus();
+				document.body.removeAttribute('tabindex');
+			});
 			const focused = () => page.evaluateHandle(() => document.activeElement);
 			const isBody = (element: Element | null) => element === document.body;
 			const stops = { Tab: 0, 'Shift+Tab': 0 };
