@@ -1,6 +1,6 @@
 import { newId } from '../db/database';
 import type { CustomExercise, Database, Kind, Workout, WorkoutSet } from '../db/types';
-import type { HevyExercise, HevyFile, HevyWorkout } from './hevy';
+import type { HevyExercise, HevyFile } from './hevy';
 
 const BRACKETS_RE = /\(([^()]*)\)\s*$/;
 
@@ -80,24 +80,17 @@ export async function checkImport(
 	}
 
 	return db.transact(['workouts', 'sets', 'customExercises'], 'readonly', undefined, async (tx) => {
-		const workoutsStore = tx.objectStore('workouts');
-		const rows = (await Promise.all(
-			file.workouts.map((workout) => track(workoutsStore.get(workout.id))),
-		)) as (Workout | undefined)[];
+		const saved = (await tx
+			.objectStore('workouts')
+			.getAll(IDBKeyRange.bound('hevy-', 'hevy.', false, true))) as Workout[];
+		const savedIds = new Set(saved.map((workout) => workout.id));
 
 		let newWorkouts = 0;
 		let newSets = 0;
 		const setCounts = new Map<string, number>();
-		const existing: { file: HevyWorkout; startedAt: number }[] = [];
 
-		for (let i = 0; i < file.workouts.length; i++) {
-			const fileWorkout = file.workouts[i];
-			if (!fileWorkout) continue;
-			const dbWorkout = rows[i];
-			if (dbWorkout) {
-				existing.push({ file: fileWorkout, startedAt: dbWorkout.startedAt });
-				continue;
-			}
+		for (const fileWorkout of file.workouts) {
+			if (savedIds.has(fileWorkout.id)) continue;
 			newWorkouts++;
 			newSets += fileWorkout.sets.length;
 			for (const set of fileWorkout.sets) {
@@ -114,18 +107,15 @@ export async function checkImport(
 			.sort((a, b) => b.sets - a.sets || byCodeUnit(a.name, b.name));
 
 		const matches = new Map<string, string>();
-		if (existing.length > 0 && nameByShortHash.size > 0) {
-			existing.sort((a, b) => b.startedAt - a.startedAt || byCodeUnit(b.file.id, a.file.id));
+		if (saved.length > 0 && nameByShortHash.size > 0) {
+			saved.sort((a, b) => b.startedAt - a.startedAt || byCodeUnit(b.id, a.id));
 			const byWorkout = tx.objectStore('sets').index('byWorkout');
-			const setGroups = (await Promise.all(
-				existing.map(({ file: workout }) => track(byWorkout.getAll(workout.id))),
-			)) as WorkoutSet[][];
-
 			const wanted = nameByShortHash.size;
-			for (let i = 0; i < existing.length && matches.size < wanted; i++) {
-				const workout = existing[i]?.file;
-				const sets = setGroups[i];
-				if (!workout || !sets?.length) continue;
+			for (let i = 0; i < saved.length && matches.size < wanted; i++) {
+				const workout = saved[i];
+				if (!workout) continue;
+				const sets = (await byWorkout.getAll(workout.id)) as WorkoutSet[];
+				if (sets.length === 0) continue;
 
 				const prefix = `${workout.id}-`;
 				for (const set of sets) {
@@ -269,7 +259,7 @@ export async function saveImport(
 				const seenBySetKey = new Map<string, number>();
 				const span = workout.finishedAt - workout.startedAt;
 				const count = workout.sets.length;
-				const hashParts = [workout.name];
+				const hashParts = [workout.name, String(workout.startedAt), String(workout.finishedAt)];
 				const pendingSets: Omit<WorkoutSet, 'updatedAt'>[] = [];
 
 				for (let i = 0; i < count; i++) {
@@ -311,9 +301,9 @@ export async function saveImport(
 					});
 				}
 
-				// Stamp from the workout's time and content so an import never undoes later edits or mixes two phones' matches.
-				const updatedAt =
-					workout.finishedAt + (contentHash(hashParts.join('\0')) % MAX_STAMP_OFFSET) + 1;
+				// Stamp in the first minute of 1970 from the workout's content and times so an import never
+				// undoes later edits or mixes two phones' matches or time zones.
+				const updatedAt = (contentHash(hashParts.join('\0')) % MAX_STAMP_OFFSET) + 1;
 
 				for (const pending of pendingSets) {
 					writes.push(track(setsStore.put({ ...pending, updatedAt })));

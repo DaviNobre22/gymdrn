@@ -257,6 +257,24 @@ interface WorkoutBucket {
 	keptCount: number;
 }
 
+const KNOWN_COLUMNS = new Set([
+	'title',
+	'start_time',
+	'end_time',
+	'exercise_title',
+	'set_type',
+	'weight_kg',
+	'weight_lbs',
+	'reps',
+	'duration_seconds',
+	'description',
+	'superset_id',
+	'exercise_notes',
+	'distance_km',
+	'distance_miles',
+	'rpe',
+]);
+
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Reads a Hevy workouts CSV export. Refuses the whole file on any bad row. */
@@ -286,7 +304,15 @@ export function parseHevy(text: string): HevyFile {
 	}
 	const header = first.row;
 
-	const indexOf = (name: string) => header.indexOf(name);
+	const columns = new Map<string, number>();
+	const duplicates: string[] = [];
+	for (let i = 0; i < header.length; i++) {
+		const name = header[i] ?? '';
+		if (!KNOWN_COLUMNS.has(name)) continue;
+		if (columns.has(name)) duplicates.push(name);
+		else columns.set(name, i);
+	}
+	const indexOf = (name: string) => columns.get(name) ?? -1;
 	const titleCol = indexOf('title');
 	const startCol = indexOf('start_time');
 	const endCol = indexOf('end_time');
@@ -311,6 +337,10 @@ export function parseHevy(text: string): HevyFile {
 		secondsCol === -1
 	) {
 		throw new HevyError('not-hevy', 'Missing required Hevy columns');
+	}
+
+	if (duplicates.length > 0) {
+		throw new HevyError('broken', `Duplicate column: ${duplicates[0]}`);
 	}
 
 	const descriptionCol = indexOf('description');
