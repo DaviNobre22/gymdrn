@@ -65,6 +65,40 @@ async function refuses(name: string, args: unknown, who = agent) {
 	expect(text.length).toBeGreaterThan(10);
 }
 
+/** What the database counts for one call. */
+async function rowsRead(name: string, args: unknown): Promise<number> {
+	const { DB } = server.env;
+	let total = 0;
+	const counted = (statement: D1PreparedStatement): D1PreparedStatement =>
+		new Proxy(statement, {
+			get(target, key) {
+				if (key === 'bind') return (...values: unknown[]) => counted(target.bind(...values));
+				if (key === 'all' || key === 'first') {
+					return async () => {
+						const result = await target.all();
+						total += result.meta.rows_read;
+						return key === 'all' ? result : (result.results[0] ?? null);
+					};
+				}
+				const value = Reflect.get(target, key);
+				return typeof value === 'function' ? value.bind(target) : value;
+			},
+		});
+	server.env.DB = {
+		prepare: (sql: string) => counted(DB.prepare(sql)),
+		batch: () => {
+			throw new Error('Not counted');
+		},
+	} as unknown as D1Database;
+	try {
+		await raw(name, args);
+	} finally {
+		server.env.DB = DB;
+	}
+	expect(total).toBeGreaterThan(0);
+	return total;
+}
+
 const save = (...documents: SyncDocument[]) => server.sync(ana.token, documents);
 
 function routine(id: string, more: object = {}): SyncDocument {
@@ -218,9 +252,31 @@ test('workouts come newest first, with only what was done', async () => {
 	expect(await use('list_workouts', {}, other)).toEqual({ workouts: [] });
 });
 
-test('paging through the workouts gives each one once, even when they finish together', async () => {
-	const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-	await save(...ids.map((id) => workoutDocument(id, { finishedAt: 3000 })));
+// Two phones: one takes the exercise out while the other corrects its set. The app shows it last.
+test('a done set is shown even when its exercise is no longer in the workout', async () => {
+	await save(
+		workoutDocument('w', {
+			exerciseIds: [CRUNCH],
+			sets: [
+				sharedSet('1', { exerciseId: PLANK, kind: 'time', seconds: 70 }),
+				sharedSet('2', { exerciseId: CRUNCH, weight: 55, reps: 8 }),
+				sharedSet('3', { exerciseId: BENCH, doneAt: null }),
+			],
+		}),
+	);
+	const { workouts } = await use('list_workouts');
+	expect(workouts[0].exercises).toMatchObject([
+		{ exerciseId: CRUNCH, sets: [{ weight: 55, reps: 8 }] },
+		{ exerciseId: PLANK, en: 'Plank', sets: [{ seconds: 70 }] },
+	]);
+});
+
+test('paging through the workouts gives each one once, in order, even when they finish together', async () => {
+	const finished = { a: 1000, b: 4000, c: 3000, d: 3000, e: 3000, f: 3000, g: 2000 };
+	const ids = ['b', 'c', 'd', 'e', 'f', 'g', 'a'];
+	await save(
+		...Object.entries(finished).map(([id, finishedAt]) => workoutDocument(id, { finishedAt })),
+	);
 	const seen: string[] = [];
 	let cursor: string | undefined;
 	do {
@@ -230,9 +286,17 @@ test('paging through the workouts gives each one once, even when they finish tog
 		cursor = page.nextCursor;
 		expect(seen.length).toBeLessThanOrEqual(ids.length);
 	} while (cursor);
-	expect([...seen].sort()).toEqual(ids);
+	expect(seen).toEqual(ids);
 	expect((await use('list_workouts')).workouts).toHaveLength(5);
 	expect(await use('list_workouts', { limit: 7 })).not.toHaveProperty('nextCursor');
+});
+
+test('a page can be followed whatever the ids look like', async () => {
+	const ids = ['a', 'b'].map((end) => '日'.repeat(99) + end);
+	await save(...ids.map((id) => workoutDocument(id)));
+	const { nextCursor } = await use('list_workouts', { limit: 1 });
+	const { workouts } = await use('list_workouts', { limit: 1, cursor: nextCursor });
+	expect(workouts[0].id).toBe(ids[1]);
 });
 
 test('progress gives the records and the best set of each workout', async () => {
@@ -334,6 +398,15 @@ test('answers stay small with 5 years of workouts', async () => {
 			}),
 	);
 	const last = documents.at(-1)?.data;
+	// Many more, and longer, than anybody trains with.
+	const sets = Array.from({ length: 6 }, () => ({
+		kind: 'weight',
+		weight: 102.5,
+		reps: 12,
+		seconds: null,
+	}));
+	const exercises = Array.from({ length: 15 }, () => ({ exerciseId: BENCH, sets }));
+	await save(...Array.from({ length: 30 }, (_, n) => routine(`routine-${n}`, { exercises })));
 	for (let start = 0; start < documents.length; start += 100) {
 		const rows = documents
 			.slice(start, start + 100)
@@ -343,7 +416,7 @@ test('answers stay small with 5 years of workouts', async () => {
 			 SELECT ?, 'workouts', json_extract(value, '$[0]'), ? + key + 1, json_extract(value, '$[1]')
 			 FROM json_each(?)`,
 		)
-			.bind(ana.userId, start, JSON.stringify(rows))
+			.bind(ana.userId, 30 + start, JSON.stringify(rows))
 			.run();
 	}
 	const page = await raw('list_workouts', { limit: 10 });
@@ -353,7 +426,19 @@ test('answers stay small with 5 years of workouts', async () => {
 	expect(workouts).toBeGreaterThan(150);
 	expect(recent).toHaveLength(20);
 	expect(recent[0].at > recent[19].at).toBe(true);
-	for (const { text } of [page, progress, await raw('search_exercises', {})]) {
+	const others = [
+		await raw('search_exercises', {}),
+		await raw('list_routines', {}),
+		await raw('get_routine', { id: 'routine-0' }),
+	];
+	for (const { text } of [page, progress, ...others]) {
 		expect(text.length).toBeLessThan(30_000);
 	}
+
+	// The free plan reads 5 million rows a day for everybody, and every set looked at is one.
+	expect(await rowsRead('exercise_progress', { exerciseId: BENCH })).toBeLessThan(8_000);
+	for (const exerciseId of ['nothing', 'weight', 'Push A', '%']) {
+		expect(await rowsRead('exercise_progress', { exerciseId }), exerciseId).toBeLessThan(2_500);
+	}
+	expect(await rowsRead('list_workouts', { limit: 10 })).toBeLessThan(2_500);
 }, 60_000);

@@ -254,6 +254,27 @@ test('an unknown tool is an error of the request', async () => {
 		expect(response.status).toBe(200);
 		expect((await json(response)).error.code, String(name)).toBe(-32602);
 	}
+	const response = await send(modern('tools/call', { name: 'delete_everything', arguments: {} }));
+	expect(response.status).toBe(200);
+	expect((await json(response)).error.code).toBe(-32602);
+});
+
+test('wrong arguments are an answer of the tool, also in the current version', async () => {
+	const response = await send(modern('tools/call', { name: 'get_routine', arguments: {} }));
+	expect(response.status).toBe(200);
+	expect((await json(response)).result).toMatchObject({ resultType: 'complete', isError: true });
+});
+
+// The specification lets a client send any header value this way.
+test('the name of the tool can come encoded in its header', async () => {
+	const { body, headers } = modern('tools/call', { name: 'list_routines', arguments: {} });
+	const named = (value: string) => ({ ...headers, 'Mcp-Name': `=?base64?${value}?=` });
+	expect((await post(body, named(btoa('list_routines')))).status).toBe(200);
+	for (const value of [btoa('get_routine'), '%%%', '']) {
+		const response = await post(body, named(value));
+		expect(response.status, value).toBe(400);
+		expect((await json(response)).error.code).toBe(-32020);
+	}
 });
 
 test('a failure on our side says nothing about it', async () => {
