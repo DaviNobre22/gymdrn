@@ -24,6 +24,13 @@ const field = (row: Locator, name: string) => row.getByRole('textbox', { name, e
 const done = (row: Locator) => row.getByRole('button', { name: 'Done', exact: true });
 const names = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
 
+/** During a workout the other tabs are behind the menu: the Dock has the place of the tab bar. */
+async function leaveTo(page: Page, name: string) {
+	await page.getByRole('button', { name: 'Go to another screen' }).tap();
+	await page.getByRole('dialog', { name: 'Go to' }).getByRole('link', { name, exact: true }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+}
+
 async function start(page: Page) {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
@@ -474,8 +481,7 @@ test('a correction is saved also when the screen is left or the workout finished
 	await field(row, 'Reps').fill('12');
 	await done(row).tap();
 	await expect(done(row)).toHaveAttribute('aria-pressed', 'true');
-	await page.getByRole('link', { name: 'Settings', exact: true }).tap();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await leaveTo(page, 'Settings');
 	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
 	await field(row, 'Weight (kg)').fill('85');
 	// The phone's own Back: nothing on the page takes the focus.
@@ -788,8 +794,7 @@ test('closing the app in the middle of a workout loses nothing', async ({ baseUR
 			await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'false');
 		};
 		// Another tab and back, a reload, and the app really closed.
-		await page.getByRole('link', { name: 'Settings', exact: true }).tap();
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+		await leaveTo(page, 'Settings');
 		await page.getByRole('link', { name: 'Workout', exact: true }).tap();
 		await check();
 		await page.reload();
@@ -823,6 +828,33 @@ test('an open workout that can not be read is never hidden behind "Start workout
 	});
 	await page.getByRole('button', { name: 'Try again' }).tap();
 	await expect(exercise(page, 'Pullups')).toBeVisible();
+});
+
+test('nothing that gets the focus hides behind the undo message', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 600 });
+	await start(page);
+	for (const name of ['Barbell Squat', 'Pullups', 'Plank', 'Crunches']) await add(page, name);
+	await exercise(page, 'Plank').getByRole('button', { name: 'Options for Plank' }).tap();
+	await page.getByRole('button', { name: 'Remove exercise' }).tap();
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+	await expect(page.locator('dialog:visible')).toHaveCount(0);
+	const { gap, hidden } = await page.evaluate(() => {
+		const toast = document.querySelector('main .glass') as HTMLElement;
+		const top = toast.getBoundingClientRect().top;
+		const bar = document.querySelector('body section.glass')?.getBoundingClientRect().top ?? 0;
+		const hidden: string[] = [];
+		for (const element of document.querySelectorAll<HTMLElement>(
+			'main button, main input, main a',
+		)) {
+			if (toast.contains(element) || !element.checkVisibility()) continue;
+			scrollTo(0, 0);
+			element.focus();
+			if (element.getBoundingClientRect().bottom > top) hidden.push(element.outerHTML.slice(0, 80));
+		}
+		return { gap: bar - toast.getBoundingClientRect().bottom, hidden };
+	});
+	expect(hidden).toEqual([]);
+	expect(gap).toBe(8);
 });
 
 test('sets and exercises can be removed, brought back and moved', async ({ page }) => {
@@ -871,6 +903,166 @@ test('sets and exercises can be removed, brought back and moved', async ({ page 
 	await page.reload();
 	await expect(names(page)).toHaveText(['Plank', 'Barbell Squat', 'Pullups']);
 	await expect(sets(page, 'Pullups')).toHaveCount(2);
+});
+
+test('a sheet opens from the bottom and closes by drag, tap outside or Escape', async ({
+	page,
+}) => {
+	await start(page);
+	await add(page, 'Pullups');
+	const opener = page.getByRole('button', { name: 'Options for Pullups' });
+	const sheet = page.getByRole('dialog', { name: 'Pullups' });
+	const height = page.viewportSize()?.height ?? 0;
+	const open = async () => {
+		await opener.tap();
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByRole('heading')).toBeFocused();
+		// On the bottom edge, once it has arrived.
+		await expect
+			.poll(async () => {
+				const box = await sheet.boundingBox();
+				return Math.round((box?.y ?? 0) + (box?.height ?? 0));
+			})
+			.toBe(height);
+	};
+	const closed = async () => {
+		await expect(sheet).toBeHidden();
+		await expect(opener).toBeFocused();
+		await expect(exercise(page, 'Pullups')).toBeVisible();
+	};
+	const drag = async (by: number, isThrow = false) => {
+		// From a button, where a finger usually lands: it must not be pressed.
+		const box = await sheet.getByRole('button', { name: 'Remove exercise' }).boundingBox();
+		const y = (box?.y ?? 0) + 20;
+		await page.mouse.move(100, y);
+		await page.mouse.down();
+		await page.mouse.move(100, y + by, { steps: 8 });
+		if (!isThrow) await page.waitForTimeout(120);
+		await page.mouse.up();
+	};
+
+	await open();
+	await page.keyboard.press('Escape');
+	await closed();
+	await open();
+	await page.touchscreen.tap(100, 60);
+	await closed();
+	await open();
+	await drag(40);
+	await expect
+		.poll(async () => {
+			const box = await sheet.boundingBox();
+			return Math.round((box?.y ?? 0) + (box?.height ?? 0));
+		})
+		.toBe(height);
+	// The drag is over: the keyboard works at the first press.
+	await sheet.getByRole('button', { name: 'Remove exercise' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(exercise(page, 'Pullups')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo' }).tap();
+	await open();
+	await drag(300);
+	await closed();
+	await open();
+	await drag(70, true);
+	await closed();
+	// The page scrolls again.
+	expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+});
+
+test('a sheet that no longer fits, as after turning the phone, can be scrolled', async ({
+	page,
+}) => {
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	await done(set(page, 'Pullups', 1)).tap();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	const sheet = page.getByRole('dialog', { name: 'Finish workout?' });
+	const touch = () => sheet.evaluate((element) => getComputedStyle(element).touchAction);
+	await expect.poll(touch).toBe('pan-x pinch-zoom');
+	await page.setViewportSize({ width: 740, height: 320 });
+	await expect.poll(touch).toBe('pan-y');
+	await page.setViewportSize({ width: 390, height: 740 });
+	await expect.poll(touch).toBe('pan-x pinch-zoom');
+});
+
+test('the finish sheet counts a set as soon as it is saved', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await done(set(page, 'Pullups', 1)).tap();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	const sheet = page.getByRole('dialog', { name: 'Finish workout?' });
+	await expect(sheet).toContainText('No sets done yet.');
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await expect(sheet).toContainText('1 set done.');
+	await expect(sheet.getByRole('button', { name: 'Finish workout' })).toBeVisible();
+});
+
+test('a set saved while discarding is asked about takes the question back', async ({ page }) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await done(set(page, 'Pullups', 1)).tap();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Discard workout' }).tap();
+	const sure = page.getByRole('button', { name: 'Yes, discard it' });
+	await expect(sure).toBeVisible();
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await expect(sure).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toContainText('1 set done.');
+});
+
+test('a sheet keeps its title while it leaves', async ({ page }) => {
+	await start(page);
+	await add(page, 'Pullups');
+	await exercise(page, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
+	await set(page, 'Pullups', 2).getByRole('button', { name: 'Options for set 2' }).tap();
+	const title = page.locator('dialog h2').filter({ hasText: 'Pullups' });
+	await expect(title).toHaveText('Set 2 · Pullups');
+	await page.getByRole('button', { name: 'Remove set' }).tap();
+	await expect(sets(page, 'Pullups')).toHaveCount(1);
+	await expect(title).toHaveText('Set 2 · Pullups');
+});
+
+test('a sheet stays open while it is saving, however often it is asked to close', async ({
+	page,
+}) => {
+	await controlWrites(page);
+	await start(page);
+	await add(page, 'Pullups');
+	await field(set(page, 'Pullups', 1), 'Reps').fill('5');
+	await done(set(page, 'Pullups', 1)).tap();
+	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
+	await exercise(page, 'Pullups').getByRole('button', { name: 'Add set' }).tap();
+	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
+	const sheet = page.getByRole('dialog', { name: 'Finish workout?' });
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await sheet.getByRole('button', { name: 'Finish workout' }).tap();
+	for (let press = 0; press < 3; press++) await page.keyboard.press('Escape');
+	await page.waitForTimeout(300);
+	await expect(sheet).toBeVisible();
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	await expect(sheet.getByRole('alert')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
 });
 
 test('a workout with nothing done can only be continued or discarded', async ({ page }) => {

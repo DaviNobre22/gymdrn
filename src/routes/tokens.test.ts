@@ -1,0 +1,121 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+
+type Colour = [red: number, green: number, blue: number, alpha: number];
+
+const css = readFileSync('src/routes/layout.css', 'utf8');
+const COLOUR = String.raw`(#[0-9a-f]{6}|rgb\([^)]+\))`;
+const tokens = new Map(
+	[
+		...css.matchAll(
+			new RegExp(`--color-([\\w-]+):\\s*light-dark\\(${COLOUR},\\s*${COLOUR}\\)`, 'g'),
+		),
+	].map(([, name = '', light = '', dark = '']) => [name, { light, dark }]),
+);
+
+function parse(value: string): Colour {
+	if (value.startsWith('#')) {
+		const part = (at: number) => Number.parseInt(value.slice(at, at + 2), 16);
+		return [part(1), part(3), part(5), 1];
+	}
+	const [red = 0, green = 0, blue = 0, alpha = 100] = (value.match(/[\d.]+/g) ?? []).map(Number);
+	return [red, green, blue, alpha / 100];
+}
+
+function token(name: string, theme: 'light' | 'dark'): Colour {
+	const value = tokens.get(name);
+	if (!value) throw new Error(`no colour called ${name}`);
+	return parse(value[theme]);
+}
+
+function over(top: Colour, below: Colour): Colour {
+	const mix = (at: 0 | 1 | 2) => top[at] * top[3] + below[at] * (1 - top[3]);
+	return [mix(0), mix(1), mix(2), 1];
+}
+
+function contrast(a: Colour, b: Colour): number {
+	const luminance = (colour: Colour) => {
+		const linear = (at: 0 | 1 | 2) => {
+			const part = colour[at] / 255;
+			return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+		};
+		return 0.2126 * linear(0) + 0.7152 * linear(1) + 0.0722 * linear(2);
+	};
+	const [x, y] = [luminance(a), luminance(b)];
+	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const TEXT = 4.5;
+const EDGE = 3;
+const PAIRS: [colour: string, grounds: string, minimum: number][] = [
+	['ink', 'ground surface fill fill-press accent-soft', TEXT],
+	['ink-2', 'ground surface fill accent-soft', TEXT],
+	['accent', 'ground surface accent-soft', TEXT],
+	['on-accent', 'accent', TEXT],
+	['on-primary', 'primary', TEXT],
+	['on-record', 'record', TEXT],
+	['danger', 'ground surface fill', TEXT],
+	['ground', 'danger', TEXT],
+	['line-control', 'ground surface accent-soft', EDGE],
+];
+
+describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
+	test('every colour can be read on what it is meant for', () => {
+		const failures = PAIRS.flatMap(([name, grounds, minimum]) =>
+			grounds
+				.split(' ')
+				.filter((ground) => contrast(token(name, theme), token(ground, theme)) < minimum)
+				.map((ground) => `${name} on ${ground}`),
+		);
+		expect(failures).toEqual([]);
+	});
+
+	test('text on glass can be read whatever scrolls under it', () => {
+		const pages: Colour[] = [
+			[255, 255, 255, 1],
+			[0, 0, 0, 1],
+			...['accent', 'record', 'danger'].map((name) => token(name, theme)),
+		];
+		for (const page of pages) {
+			const bar = over(token('glass', theme), page);
+			const selected = over(token('glass-fill', theme), bar);
+			const sheet = over(token('glass-thick', theme), page);
+			expect(contrast(token('ink', theme), bar)).toBeGreaterThanOrEqual(TEXT);
+			expect(contrast(token('ink', theme), selected)).toBeGreaterThanOrEqual(TEXT);
+			expect(contrast(token('danger', theme), sheet)).toBeGreaterThanOrEqual(TEXT);
+			// The page behind a sheet is dimmed.
+			const dimmed = over(token('glass-thick', theme), over(token('scrim', theme), page));
+			const option = over(token('sheet-fill', theme), dimmed);
+			for (const text of ['ink', 'danger']) {
+				expect(contrast(token(text, theme), option)).toBeGreaterThanOrEqual(TEXT);
+			}
+		}
+	});
+});
+
+test('the page colour is the same before and after the stylesheet arrives', () => {
+	const ground = tokens.get('ground');
+	const html = readFileSync('src/app.html', 'utf8');
+	expect(html).toContain(`light-dark(${ground?.light}, ${ground?.dark})`);
+	expect(html).toContain(`dark ? '${ground?.dark}' : '${ground?.light}'`);
+	expect(readFileSync('src/lib/theme.svelte.ts', 'utf8')).toContain(
+		`light: '${ground?.light}', dark: '${ground?.dark}'`,
+	);
+	expect(readFileSync('static/manifest.webmanifest', 'utf8')).toContain(
+		`"theme_color": "${ground?.dark}"`,
+	);
+	expect(readFileSync('static/manifest.webmanifest', 'utf8')).toContain(
+		`"background_color": "${ground?.dark}"`,
+	);
+});
+
+test('components take their colours from the tokens', () => {
+	const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((file) =>
+		file.endsWith('.svelte'),
+	);
+	const raw = files.filter((file) =>
+		/#[0-9a-f]{3,8}\b(?=[;"'\s)\]])/i.test(readFileSync(`src/${file}`, 'utf8')),
+	);
+	expect(files.length).toBeGreaterThan(10);
+	expect(raw).toEqual([]);
+});

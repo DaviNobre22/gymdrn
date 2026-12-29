@@ -12,7 +12,8 @@ const baseTabs: { href: string; icon: IconName; label: () => string }[] = [
 
 function isCurrent(href: string): boolean {
 	const path = page.url.pathname;
-	return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+	if (href === '/') return path === '/' || path === '/routines' || path.startsWith('/routines/');
+	return path === href || path.startsWith(`${href}/`);
 }
 
 const tabs = $derived(
@@ -22,22 +23,19 @@ const tabs = $derived(
 
 <nav
 	aria-label={i18n.messages.shell.navigation}
-	class="tab-bar fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg"
+	class="tab-bar glass fixed z-10 mx-auto max-w-md p-1"
 >
-	<ul class="mx-auto flex max-w-2xl">
+	<ul class="flex">
 		{#each tabs as tab (tab.href)}
 			<li class="flex-1">
 				<a
 					href={tab.href}
 					aria-current={tab.active ? 'page' : undefined}
-					class="tab-link pressable relative flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[13px] font-semibold select-none {tab.active
-						? 'text-action'
-						: 'text-tab'}"
+					class="tab-link pressable relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[20px] text-xs font-[560] select-none {tab.active
+						? 'bg-glass-fill'
+						: ''}"
 				>
-					{#if tab.active}
-						<span aria-hidden="true" class="absolute inset-x-4 top-0 h-0.5 bg-action"></span>
-					{/if}
-					<Icon name={tab.icon} class="size-[26px]" />
+					<Icon name={tab.icon} filled={tab.active} />
 					<span class="whitespace-nowrap">{tab.label}</span>
 				</a>
 			</li>
@@ -47,9 +45,9 @@ const tabs = $derived(
 
 <style>
 .tab-bar {
-	padding-right: env(safe-area-inset-right);
-	padding-bottom: env(safe-area-inset-bottom);
-	padding-left: env(safe-area-inset-left);
+	right: max(0.75rem, env(safe-area-inset-right));
+	bottom: var(--tab-bar-gap);
+	left: max(0.75rem, env(safe-area-inset-left));
 }
 
 .tab-link:focus-visible {
@@ -58,7 +56,7 @@ const tabs = $derived(
 
 @media (hover: hover) and (pointer: fine) {
 	.tab-link:not([aria-current="page"]):hover {
-		color: var(--color-text);
+		background-color: var(--color-glass-fill);
 	}
 }
 </style>

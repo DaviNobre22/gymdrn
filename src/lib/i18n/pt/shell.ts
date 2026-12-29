@@ -1,5 +1,6 @@
 export const shell: typeof import('../en/shell').shell = {
 	navigation: 'Principal',
+	loading: 'Carregando',
 	tabs: { workout: 'Treino', exercises: 'Exercícios', history: 'Histórico', settings: 'Ajustes' },
 	notFound: {
 		title: 'Página não encontrada',

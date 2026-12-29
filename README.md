@@ -49,7 +49,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
   - first visit is usable in under 2.5 seconds on 4G
   - opening, exercise search and marking a set done take at most half of Hevy's time on the same phone
 - **Size and memory:**
-  - app code on first load: 80 KB compressed
+  - app code on first load: 85.5 KB compressed
   - total first download: 1 MB
   - storage on the phone: 5 MB when installed, 25 MB after 5 years of workouts
   - memory used by our code and data: 20 MB with 5 years of workouts, with no growth during a 90-minute workout
@@ -81,11 +81,29 @@ bun run dev        # the app, with live reload
 bun run dev:api    # the API, in a second terminal (needs a build first)
 ```
 
-| Command             | What it does                                                             |
-| ------------------- | ------------------------------------------------------------------------ |
-| `bun run test`      | Unit tests                                                               |
-| `bun run lint`      | Code style and formatting check                                          |
-| `bun run typecheck` | Type check                                                               |
-| `bun run format`    | Fix formatting                                                           |
-| `bun run build`     | Production build                                                         |
-| `bun run perf`      | Builds the app and fails if it breaks the size, memory or offline limits |
+To sign in on this computer, run `bun run owner-code`, run the command it prints with `--local` in place of `--remote`, and type the code in Settings.
+
+| Command               | What it does                                                             |
+| --------------------- | ------------------------------------------------------------------------ |
+| `bun run test`        | Unit tests                                                               |
+| `bun run lint`        | Code style and formatting check                                          |
+| `bun run typecheck`   | Type check                                                               |
+| `bun run format`      | Fix formatting                                                           |
+| `bun run build`       | Production build                                                         |
+| `bun run perf`        | Builds the app and fails if it breaks the size, memory or offline limits |
+| `bun run db:generate` | New database migration, after changing `worker/schema.ts`                |
+| `bun run db:migrate`  | Applies the migrations to the database on this computer                  |
+| `bun run owner-code`  | Makes a sign-in code for the owner                                       |
+
+For the live version, follow [the first deploy guide](docs/first-deploy.md). It also has the phone checklist and the timing sheet against Hevy.
+
+## Sync
+
+Signing in is optional. Without it, everything stays on the phone and nothing is sent.
+
+- **What is synced:** finished workouts, routines and custom exercises, with their edits and deletions. A workout under way is sent when it is finished.
+- **When both phones change something:** the last change wins, separately for each set, for the workout's name, for each routine, for a routine's place in the list, and for each custom exercise. Two phones that change different sets of one workout keep both.
+- **Clocks:** a change made after seeing another one always wins over it, even if the phone's clock is wrong. Only when two phones change the same thing without having seen each other does the later clock win.
+- **Codes:** a code works once and expires after 7 days. The server keeps only a hash of codes and sign-ins.
+- **The owner** is whoever can write to the database: `bun run owner-code` prints a code and the command that saves it, which needs the owner's Cloudflare login. It also gets the owner back in after losing the phone. The owner invites people and ends sessions from Settings.
+- **After restoring the database to an earlier day**, end all sessions. Each phone sends everything again when it signs in. Somebody invited after that day is gone from the server and can't back up from the same phone until the owner puts them back in the database with their old id.

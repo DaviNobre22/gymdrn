@@ -1,80 +1,35 @@
 <script lang="ts">
-import { tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import SetRow from '#lib/ui/SetRow.svelte';
-import { type SetState, workoutStore } from '#lib/workout/store.svelte.ts';
+import { type SetField, type SetState, workoutStore } from '#lib/workout/store.svelte.ts';
 
 let {
 	exerciseId,
 	name,
 	sets,
-	canMoveUp,
-	canMoveDown,
-	onMoveUp,
-	onMoveDown,
-	onRemoveExercise,
-	onRemoveSet,
+	currentSetId = null,
+	onOptions,
+	onSetOptions,
 }: {
 	exerciseId: string;
 	name: string;
 	sets: SetState[];
-	canMoveUp: boolean;
-	canMoveDown: boolean;
-	onMoveUp: () => void;
-	onMoveDown: () => void;
-	onRemoveExercise: () => void;
-	onRemoveSet: (setId: string) => void;
+	currentSetId?: string | null;
+	onOptions: (opener: HTMLElement | undefined) => void;
+	onSetOptions: (setId: string, opener: HTMLElement | undefined) => void;
 } = $props();
 
 const w = $derived(i18n.messages.workout);
 const kind = $derived(sets[0]?.kind ?? workoutStore.exercisesById[exerciseId]?.kind ?? 'weight');
 const uid = $props.id();
 const headingId = `${uid}-heading`;
-const menuId = `${uid}-menu`;
 
 let sectionEl = $state<HTMLElement | undefined>(undefined);
 let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
-let triggerEl = $state<HTMLButtonElement | undefined>(undefined);
-let menuEl = $state<HTMLDivElement | undefined>(undefined);
+let triggerEl = $state<HTMLElement | undefined>(undefined);
 const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
-
-function positionMenu(): void {
-	if (!triggerEl || !menuEl) return;
-	const rect = triggerEl.getBoundingClientRect();
-	const nav = document.querySelector('nav');
-	const bottomLimit = window.innerHeight - (nav?.offsetHeight ?? 64) - 8;
-	const menuRect = menuEl.getBoundingClientRect();
-	const width = menuRect.width || 200;
-	const height = menuRect.height || 152;
-
-	const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-	const belowTop = rect.bottom + 4;
-	const top = belowTop + height <= bottomLimit ? belowTop : Math.max(8, rect.top - height - 4);
-
-	menuEl.style.left = `${left}px`;
-	menuEl.style.top = `${top}px`;
-}
-
-function openMenu(): void {
-	if (!menuEl) return;
-	menuEl.showPopover();
-	positionMenu();
-	const firstEnabled = menuEl.querySelector<HTMLButtonElement>('button:not(:disabled)');
-	firstEnabled?.focus();
-}
-
-async function runAndClose(action: () => void, refocusTrigger: boolean): Promise<void> {
-	menuEl?.hidePopover();
-	action();
-	if (!refocusTrigger) return;
-	// Moving the exercise moves the button, which drops the focus.
-	await tick();
-	if (!triggerEl) return;
-	triggerEl.focus({ preventScroll: true });
-	bringIn(triggerEl);
-}
 
 /** Scrolls as little as shows `element`, clear of the notch and of the message at the top. */
 function bringIn(element: HTMLElement | undefined): void {
@@ -90,12 +45,26 @@ export function reveal(): void {
 	bringIn(sectionEl);
 }
 
-export function focusHeading(): void {
+export function focusOptions(): void {
 	triggerEl?.focus();
+}
+
+/** After a move, which takes the button and its focus elsewhere. */
+export function followOptions(): void {
+	triggerEl?.focus({ preventScroll: true });
+	bringIn(triggerEl);
 }
 
 export function focusSetOptions(setId: string): void {
 	setRefs[setId]?.focusOptions();
+}
+
+export function revealSet(setId: string): void {
+	bringIn(setRefs[setId]?.element());
+}
+
+export function focusSetField(setId: string, field: SetField): void {
+	setRefs[setId]?.focusField(field);
 }
 </script>
 
@@ -105,65 +74,26 @@ export function focusSetOptions(setId: string): void {
 			bind:this={headingEl}
 			id={headingId}
 			tabindex="-1"
-			class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-text wrap-anywhere focus:outline-none"
+			class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-ink wrap-anywhere focus:outline-none"
 		>
 			{name}
 		</h2>
 
-		<button
-			bind:this={triggerEl}
-			type="button"
+		<Button
+			variant="quiet"
+			icon
+			bind:element={triggerEl}
 			aria-label={w.exerciseOptions(name)}
-			aria-haspopup="menu"
-			popovertarget={menuId}
-			onclick={(event) => {
-				event.preventDefault();
-				if (menuEl?.matches(':popover-open')) menuEl.hidePopover();
-				else openMenu();
-			}}
-			class="ex-opts pressable inline-flex size-12 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-text select-none"
+			aria-haspopup="dialog"
+			onclick={() => onOptions(triggerEl)}
 		>
-			<Icon name="more" class="size-5" />
-		</button>
-
-		<div
-			bind:this={menuEl}
-			id={menuId}
-			popover="auto"
-			ontoggle={(event) => {
-				if (event.newState === 'open') positionMenu();
-			}}
-			class="menu-popover m-0 min-w-48 rounded-lg border border-line bg-bg p-1 shadow-lg"
-		>
-			<button
-				type="button"
-				disabled={!canMoveUp}
-				onclick={() => runAndClose(onMoveUp, true)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-text select-none disabled:opacity-40"
-			>
-				{w.moveUp}
-			</button>
-			<button
-				type="button"
-				disabled={!canMoveDown}
-				onclick={() => runAndClose(onMoveDown, true)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-text select-none disabled:opacity-40"
-			>
-				{w.moveDown}
-			</button>
-			<button
-				type="button"
-				onclick={() => runAndClose(onRemoveExercise, false)}
-				class="menu-item pressable flex min-h-12 w-full items-center rounded-md px-3 text-left text-base font-medium text-danger select-none"
-			>
-				{w.removeExercise}
-			</button>
-		</div>
+			<Icon name="more" />
+		</Button>
 	</div>
 
 	<div
 		aria-hidden="true"
-		class="grid items-center gap-1.5 text-xs font-medium text-muted {kind === 'reps'
+		class="grid items-center gap-1.5 text-xs font-medium text-ink-2 {kind === 'reps'
 			? 'grid-cols-[3rem_1fr_3rem]'
 			: kind === 'weight'
 				? 'grid-cols-[3rem_1.6fr_1fr_3rem]'
@@ -188,31 +118,16 @@ export function focusSetOptions(setId: string): void {
 				bind:this={setRefs[entry.id]}
 				{entry}
 				{index}
+				current={currentSetId === entry.id}
 				lastSet={workoutStore.lastSetFor(exerciseId, index)}
 				fallback={workoutStore.fallbackRowFor(exerciseId, index)}
-				onRemove={() => onRemoveSet(entry.id)}
+				onOptions={(opener) => onSetOptions(entry.id, opener)}
 			/>
 		{/each}
 	</div>
 
-	<Button variant="quiet" onclick={() => workoutStore.addSet(exerciseId)} class="mt-1 w-full">
+	<Button variant="plain" onclick={() => workoutStore.addSet(exerciseId)} class="mt-1 w-full">
+		<Icon name="plus" />
 		{w.addSet}
 	</Button>
 </section>
-
-<style>
-.menu-popover {
-	position: fixed;
-	inset: auto;
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.ex-opts:hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
-	}
-
-	.menu-item:not(:disabled):hover {
-		background-color: var(--color-surface);
-	}
-}
-</style>

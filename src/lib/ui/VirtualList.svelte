@@ -4,7 +4,6 @@ import type { Snippet } from 'svelte';
 let {
 	items,
 	itemHeight,
-	key,
 	overscan = 10,
 	label,
 	class: className = '',
@@ -12,7 +11,6 @@ let {
 }: {
 	items: readonly T[];
 	itemHeight: number;
-	key: (item: T) => string;
 	overscan?: number;
 	label?: string;
 	class?: string;
@@ -76,7 +74,8 @@ const visible = $derived.by(() => {
 	class="relative w-full {className}"
 	style:height="{items.length * itemHeight}px"
 >
-	{#each visible as { item, index } (key(item))}
+	<!-- By place, not by item: a new search then changes the text of the rows, not the rows. -->
+	{#each visible as { item, index } (index)}
 		<li
 			aria-setsize={items.length}
 			aria-posinset={index + 1}

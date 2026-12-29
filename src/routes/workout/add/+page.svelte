@@ -5,6 +5,7 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import ExerciseList from '#lib/ui/ExerciseList.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { goto } from '$app/navigation';
 
@@ -40,7 +41,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 {#if workoutStore.status === 'failed'}
 	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
 		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-muted">{w.loadFailed}</p>
+			<p role="alert" class="text-base text-ink-2">{w.loadFailed}</p>
 			<Button variant="quiet" onclick={() => workoutStore.load()}>
 				{i18n.messages.shell.failed.retry}
 			</Button>
@@ -50,8 +51,12 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 	<ExerciseList
 		title={w.addExerciseTitle}
 		back={{ href: '/', label: w.back }}
-		addToWorkout
+		createQuery="add=1"
 		onSelect={handleSelect}
 		{selectError}
 	/>
+{:else if workoutStore.status !== 'none'}
+	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+		<Skeleton><div class="h-64 rounded-card bg-surface"></div></Skeleton>
+	</Screen>
 {/if}

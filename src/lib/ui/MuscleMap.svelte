@@ -175,7 +175,7 @@ function muscleClass(muscle: Muscle): string {
 		</g>
 	</svg>
 
-	<figcaption class="flex items-center gap-5 text-sm text-muted">
+	<figcaption class="flex items-center gap-5 text-sm text-ink-2">
 		<span class="inline-flex items-center gap-2">
 			<span aria-hidden="true" class="swatch swatch-primary inline-block size-3 rounded-sm"></span>
 			{i18n.messages.exercises.mainMuscles}
@@ -192,15 +192,15 @@ function muscleClass(muscle: Muscle): string {
 
 <style>
 figure {
-	--muscle-neutral: var(--color-surface);
+	--muscle-neutral: var(--color-fill);
 	--muscle-secondary: light-dark(
-		color-mix(in srgb, var(--color-action) 70%, var(--color-bg)),
-		color-mix(in srgb, var(--color-action) 58%, var(--color-surface))
+		color-mix(in srgb, var(--color-accent) 70%, var(--color-ground)),
+		color-mix(in srgb, var(--color-accent) 58%, var(--color-fill))
 	);
 }
 
 .body-shell {
-	fill: var(--color-bg);
+	fill: var(--color-ground);
 	stroke: var(--color-line);
 	stroke-width: 1.25;
 	stroke-linejoin: round;
@@ -215,29 +215,29 @@ figure {
 
 .muscle.secondary {
 	fill: var(--muscle-secondary);
-	stroke: var(--color-bg);
+	stroke: var(--color-ground);
 }
 
 .muscle.primary {
-	fill: var(--color-action);
-	stroke: var(--color-bg);
+	fill: var(--color-accent);
+	stroke: var(--color-ground);
 }
 
 .center-line {
-	stroke: var(--color-bg);
+	stroke: var(--color-ground);
 	stroke-width: 1.25;
 	stroke-linecap: round;
 }
 
 .ab-line {
 	fill: none;
-	stroke: var(--color-bg);
+	stroke: var(--color-ground);
 	stroke-width: 0.9;
 	stroke-linecap: round;
 }
 
 .swatch-primary {
-	background-color: var(--color-action);
+	background-color: var(--color-accent);
 }
 
 .swatch-secondary {

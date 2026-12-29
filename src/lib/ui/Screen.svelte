@@ -24,16 +24,14 @@ let {
 		{#if back}
 			<a
 				href={back.href}
-				class="pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-lg pr-3 text-base font-medium text-action select-none"
+				class="pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-3 text-base font-medium text-primary select-none"
 			>
 				<Icon name="back" class="size-5 shrink-0" />
 				<span class="truncate">{back.label}</span>
 			</a>
 		{/if}
 		<div class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-			<h1
-				class="title min-w-0 max-w-full text-3xl leading-tight font-bold tracking-tight text-text"
-			>
+			<h1 class="title min-w-0 max-w-full text-3xl leading-tight font-bold tracking-tight text-ink">
 				{title}
 			</h1>
 			{#if action}
@@ -47,9 +45,9 @@ let {
 <style>
 .screen {
 	padding-top: calc(env(safe-area-inset-top) + 1rem);
-	padding-right: calc(env(safe-area-inset-right) + 1.25rem);
-	padding-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + 1.5rem);
-	padding-left: calc(env(safe-area-inset-left) + 1.25rem);
+	padding-right: calc(env(safe-area-inset-right) + 1rem);
+	padding-bottom: calc(var(--tab-bar-space) + var(--rest-space, 0rem) + 1.5rem);
+	padding-left: calc(env(safe-area-inset-left) + 1rem);
 }
 
 .screen.has-back {

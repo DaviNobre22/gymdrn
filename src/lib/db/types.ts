@@ -1,3 +1,5 @@
+import type { IDBPTransaction } from 'idb';
+
 /** How a set is measured. Weights are in kg, times in seconds. */
 export type Kind = 'weight' | 'reps' | 'time';
 
@@ -10,9 +12,19 @@ export interface Stamps {
 /** `finishedAt` of a workout still under way. IndexedDB can't index `null`. */
 export const OPEN = 0;
 
+/**
+ * Goes up each time sync changes a record. It stays on this phone and lets an open screen notice a
+ * change that came with the same `updatedAt`. Moving `updatedAt` instead would let an old change
+ * beat a newer one. Set by the database.
+ */
+type Received = number;
+
 export interface Workout extends Stamps {
 	id: string;
 	name: string;
+	/** When `name` last changed. Set by the database: changing a set moves `updatedAt` too. */
+	namedAt?: number;
+	received?: Received;
 	startedAt: number;
 	finishedAt: number;
 	/** In the order shown. An exercise appears once per workout. */
@@ -31,6 +43,8 @@ export interface WorkoutSet extends Stamps {
 	seconds: number | null;
 	/** `null` until the set is marked done. */
 	doneAt: number | null;
+	/** Removed with its workout, keeping `updatedAt` so a later edit restores it. */
+	withWorkout?: true;
 }
 
 export interface RoutineExercise {
@@ -42,6 +56,9 @@ export interface Routine extends Stamps {
 	id: string;
 	name: string;
 	order: number;
+	/** When `order` last changed. Set by the database, so moving a routine never beats an edit. */
+	orderedAt?: number;
+	received?: Received;
 	exercises: RoutineExercise[];
 }
 
@@ -63,9 +80,12 @@ export interface Tables {
 }
 
 export type Table = keyof Tables;
+export type Store = Table | 'outbox' | 'meta';
 export type Unstamped<T extends Stamps> = Omit<T, keyof Stamps>;
 export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
 export type Removals = { [K in Table]?: string[] };
+
+export type Seen = Pick<Workout, 'id' | 'updatedAt' | 'received'> & { table?: 'routines' };
 
 export interface Database {
 	/**
@@ -76,12 +96,9 @@ export interface Database {
 	 * `seen` is a workout as the caller last read or wrote it. If it has since changed
 	 * or gone, nothing is written and this rejects with a `StaleError`. Otherwise its
 	 * `updatedAt` moves on, whatever was written, and this resolves with the new one.
+	 * With `table: 'routines'` it is a routine: only checked, and its place in the list is kept.
 	 */
-	save(
-		put: Changes,
-		remove?: Removals,
-		seen?: Pick<Workout, 'id' | 'updatedAt'>,
-	): Promise<number | undefined>;
+	save(put: Changes, remove?: Removals, seen?: Seen): Promise<number | undefined>;
 	get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined>;
 	/** Every live record, by `order` for routines and by `name` for custom exercises. */
 	list<K extends 'routines' | 'customExercises'>(table: K): Promise<Tables[K][]>;
@@ -94,5 +111,17 @@ export interface Database {
 	 * that has at least one done set of that exercise, by `order`.
 	 */
 	lastSets(exerciseId: string): Promise<WorkoutSet[]>;
+	/** Live finished workouts, the last finished first. Without their sets. */
+	finishedWorkouts(): Promise<Workout[]>;
+	/** Every live done set of `exerciseId`, oldest first, the workout under way included. */
+	doneSets(exerciseId: string): Promise<WorkoutSet[]>;
+	/** Called after each successful `save()`. */
+	onSaved: (() => void) | null;
+	transact<M extends 'readonly' | 'readwrite', T>(
+		stores: Store[],
+		mode: M,
+		options: { durability?: 'default' | 'strict' | 'relaxed' } | undefined,
+		run: (tx: IDBPTransaction<unknown, Store[], M>, done: Promise<void>) => Promise<T>,
+	): Promise<T>;
 	close(): void;
 }
