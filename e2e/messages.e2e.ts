@@ -292,8 +292,7 @@ test.describe('with motion', () => {
 				test(`Undo works while it ${leaving ? 'leaves' : 'arrives'}`, async ({ page }) => {
 					await show(page, place);
 					await openSheet(page, place);
-					// The sheet that slides out is still over the message while it arrives.
-					await tapHalfway(page, { leaving, other: leaving ? undefined : 'Undo' });
+					await tapHalfway(page, { leaving });
 					await page.getByRole('button', { name: 'Remove set' }).tap();
 					await expect.poll(() => tapped(page)).toBe('Undo');
 					await expect(place.sets(page)).toHaveCount(3);
@@ -374,6 +373,58 @@ test.describe('with motion', () => {
 		expect(Math.max(...frames.map(({ screens }) => screens))).toBe(1);
 		// The copy that fades out is not for a screen reader, and doesn't stay.
 		expect(await page.locator('body').getByText('Workout deleted.').count()).toBe(0);
+	});
+
+	test('a message that was already going fades out too when its screen is left', async ({
+		page,
+	}) => {
+		const [, past] = SCREENS;
+		if (!past) throw new Error('No screen');
+		await seed(page);
+		await page.goto(past.path);
+		await remove(page, past);
+		await expect(undo(page)).toBeVisible();
+		await still(page);
+		// Deleting the workout closes the message just before the screen goes.
+		const frames = await record(page, () => deletePast(page), 900);
+		expectLeaves(frames, 'Set removed.');
+	});
+
+	test('a message that is still arriving leaves from where it is', async ({ page }) => {
+		await seed(page);
+		await page.goto('/history/past');
+		await page.evaluate(() => {
+			const look = () => {
+				const message = document.querySelector('.toast > .glass');
+				const opacity = Number(message && getComputedStyle(message).opacity);
+				const there = location.pathname === '/history' && opacity > 0.05 && opacity < 0.7;
+				if (there) document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
+				else requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
+		});
+		const frames = await record(page, () => deletePast(page), 900);
+		const left = only(
+			frames.filter(({ path }) => path === '/settings'),
+			'Workout deleted.',
+		);
+		expect(partly(left).length).toBeGreaterThan(0);
+		const opacities = left.map(({ opacity }) => opacity);
+		expect(Math.max(...opacities)).toBeLessThan(0.98);
+		expect(only(frames.slice(-1), 'Workout deleted.')).toEqual([]);
+	});
+
+	test('"Rest over" fades where it is when both messages go with their screen', async ({
+		page,
+	}) => {
+		await seed(page);
+		await page.goto('/history/past');
+		await deletePast(page);
+		await endRestIn(page, 200);
+		await expect(page.getByRole('complementary', { name: 'Rest over' })).toBeVisible();
+		await still(page);
+		const frames = await record(page, () => tab(page, 'Settings').tap(), 600);
+		expectLeaves(frames, 'Rest over');
 	});
 
 	test('"Rest over" comes and goes smoothly', async ({ page }) => {
