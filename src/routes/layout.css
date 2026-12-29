@@ -65,6 +65,8 @@ html {
 		var(--rest-space, 0rem) +
 		0.5rem
 	);
+	/* Long and short screens are equally wide, so the bars don't change size between them. */
+	scrollbar-gutter: stable;
 	color-scheme: light dark;
 }
 

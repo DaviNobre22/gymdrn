@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { chromium, expect, type Page, test } from '@playwright/test';
 
 const TABS = [
 	{ path: '/', en: 'Workout', pt: 'Treino' },
@@ -345,6 +345,37 @@ test.describe('iPhone-sized screen', () => {
 			expect(overflow).toBe(0);
 		}
 	});
+});
+
+test('the tab bar keeps its size where the browser shows a scrollbar', async ({ baseURL }) => {
+	// Tests hide scrollbars, and phones draw them over the page. A desktop browser makes room for one.
+	const browser = await chromium.launch({
+		channel: 'chrome',
+		ignoreDefaultArgs: ['--hide-scrollbars'],
+	});
+	try {
+		const page = await browser.newPage({
+			baseURL,
+			isMobile: false,
+			viewport: { width: 390, height: 844 },
+		});
+		const sizes: unknown[] = [];
+		for (const { path } of TABS) {
+			await page.goto(path);
+			await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px }' });
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			if (path === '/exercises') {
+				await expect(page.getByRole('listitem').getByText('Ab Roller')).toBeVisible();
+				const taken = await page.evaluate(() => innerWidth - document.body.clientWidth);
+				expect(taken).toBeGreaterThan(0);
+			}
+			const { x, width } = (await page.getByRole('navigation').boundingBox()) ?? {};
+			sizes.push({ x, width });
+		}
+		expect(sizes).toEqual(TABS.map(() => sizes[0]));
+	} finally {
+		await browser.close();
+	}
 });
 
 test('the tab bar is glass, and solid when the phone asks for more contrast or less transparency', async ({
