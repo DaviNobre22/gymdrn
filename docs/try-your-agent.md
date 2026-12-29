@@ -8,7 +8,7 @@ Claude Code was tried this way against a server on a computer, and it worked. Th
 
 ## 1. Get ready
 
-1. Deploy the current `main`: "Later deploys" in [the deploy guide](first-deploy.md). This one has a new migration, so the migrations really must come first.
+1. The current `main` must be live, with its migrations: see "Automatic deploys" in [the deploy guide](first-deploy.md), or "By hand" there.
 2. On your phone, open gymdrn → Settings → Backup and sync. It must say "Everything is backed up". The agent sees only what is backed up.
 3. On the computer, run `bun run agent-token`, then the command it prints. Copy the token.
 
