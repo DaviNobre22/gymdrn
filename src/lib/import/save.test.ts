@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../db/database';
-import { type Database, OPEN, type WorkoutSet } from '../db/types';
+import { type CustomExercise, type Database, OPEN, type WorkoutSet } from '../db/types';
 import type { SyncDocument } from '../sync/protocol';
 import { applyDocument, type OutboxEntry, readDocument } from '../sync/records';
 import { type HevyFile, parseHevy } from './hevy';
@@ -202,11 +202,37 @@ test('an own exercise comes back as the person left it', async () => {
 		customExercises: [{ ...plain, name: 'My sled', notes: 'seat 4', primaryMuscles: ['chest'] }],
 	});
 	await db.save({}, { customExercises: [own.id] });
-	const deletedAt = Date.now();
+	const [gone] = (await everything())[2] as CustomExercise[];
 	await saveImport(db, file(sled(), sled({ ...second })), matches);
 	const [back] = await db.list('customExercises');
 	expect(back).toMatchObject({ name: 'My sled', notes: 'seat 4', primaryMuscles: ['chest'] });
-	expect(back?.updatedAt).toBeGreaterThanOrEqual(deletedAt);
+	expect(back?.updatedAt).toBeGreaterThan(gone?.updatedAt ?? Number.NaN);
+});
+
+test('bringing an own exercise back undoes its deletion and nothing later', async () => {
+	const other = await openDatabase(`import-other-${count}`);
+	try {
+		await saveImport(db, file(sled()), matches);
+		await saveImport(other, file(sled()), matches);
+		const [own] = await db.list('customExercises');
+		if (!own) throw new Error('No own exercise');
+		const { updatedAt: _, deletedAt: __, ...plain } = own;
+		const now = vi.spyOn(Date, 'now');
+		now.mockReturnValue(1_800_000_000_000);
+		await other.save({}, { customExercises: [own.id] });
+		now.mockReturnValue(1_800_000_100_000);
+		await db.save({ customExercises: [{ ...plain, name: 'My sled', notes: 'seat 4' }] });
+		now.mockReturnValue(1_800_000_200_000);
+		await saveImport(other, file(sled(), sled({ ...second })), matches);
+		await syncPhones(other, db);
+		for (const phone of [db, other]) {
+			expect(await phone.list('customExercises')).toMatchObject([
+				{ name: 'My sled', notes: 'seat 4' },
+			]);
+		}
+	} finally {
+		other.close();
+	}
 });
 
 test('knows the equipment from the last brackets', async () => {

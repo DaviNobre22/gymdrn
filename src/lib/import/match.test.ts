@@ -36,7 +36,11 @@ test('every name in the table leads to a library exercise', () => {
 	const ids = new Set(library.map((exercise) => exercise.id));
 	const lost = Object.entries(HEVY_NAMES).filter(([, id]) => !ids.has(id));
 	expect(lost).toEqual([]);
-	expect(Object.keys(HEVY_NAMES).length).toBeGreaterThan(40);
+	expect(Object.keys(HEVY_NAMES)).toHaveLength(52);
+	for (const [name, id] of Object.entries(HEVY_NAMES)) {
+		const kind = library.find((exercise) => exercise.id === id)?.kind;
+		expect(match(name, library, kind), name).toBe(id);
+	}
 });
 
 test('never guesses', () => {
