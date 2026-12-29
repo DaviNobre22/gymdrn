@@ -71,3 +71,9 @@ test('does not choose between two own exercises with the same name', () => {
 test('a name made of symbols or another alphabet is not the same as every other', () => {
 	expect(match('приседания', [custom('other', 'жим лёжа')])).toBeUndefined();
 });
+
+test('keeps the marks that make another word in other alphabets', () => {
+	expect(match('काल', [custom('other', 'कील')])).toBeUndefined();
+	expect(match('バー', [custom('other', 'ハー')])).toBeUndefined();
+	expect(match('Elevação (Pélvica)', [custom('same', 'pelvica elevacao')])).toBe('same');
+});

@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../db/database';
 import { type Database, OPEN, type WorkoutSet } from '../db/types';
-import type { OutboxEntry } from '../sync/records';
+import type { SyncDocument } from '../sync/protocol';
+import { applyDocument, type OutboxEntry, readDocument } from '../sync/records';
 import { parseHevy } from './hevy';
 import { checkImport, saveImport } from './save';
 import { hevyFile, type Row, row } from './test/hevy-file';
@@ -203,6 +204,162 @@ test('an own exercise found by an earlier import still comes back when it was de
 	expect((await db.list('customExercises')).map((exercise) => exercise.id)).toEqual([own?.id]);
 });
 
+test('an own exercise always gets the same id, on every phone', async () => {
+	await saveImport(db, file(sled()), matches);
+	expect((await db.list('customExercises'))[0]?.id).toBe('hevy-79cd025d40232acff2507149bb451277');
+	expect((await db.finishedWorkouts())[0]?.id).toBe('hevy-20260309-0805');
+	expect((await db.setsOf('hevy-20260309-0805'))[0]?.id).toBe(
+		'hevy-20260309-0805-79cd025d40232acf-0',
+	);
+});
+
+/** What two phones have after both have synced. */
+async function syncPhones(one: Database, other: Database): Promise<void> {
+	const kinds = ['workouts', 'customExercises'] as const;
+	const stores = ['workouts', 'sets', 'customExercises', 'routines'] as const;
+	for (const [from, to] of [
+		[one, other],
+		[other, one],
+	] as const) {
+		const docs = await from.transact([...stores], 'readonly', undefined, async (tx) => {
+			const found: SyncDocument[] = [];
+			for (const kind of kinds) {
+				for (const id of (await tx.objectStore(kind).getAllKeys()) as string[]) {
+					const read = await readDocument(tx, kind, id);
+					if (read.status === 'ok') found.push(read.doc);
+				}
+			}
+			return found;
+		});
+		await to.transact([...stores], 'readwrite', undefined, async (tx, done) => {
+			for (const doc of docs) await applyDocument(tx, doc);
+			await done;
+		});
+	}
+}
+
+test('importing on a second phone never undoes what was changed on the first', async () => {
+	const export1 = file(bench(), bench({ set_index: '1' }), sled(), sled({ ...second }));
+	await saveImport(db, export1, matches);
+	const [set, gone] = (await db.lastSets('bench')) as [WorkoutSet, WorkoutSet];
+	const { updatedAt: _, deletedAt: __, ...plain } = set;
+	await db.save({ sets: [{ ...plain, reps: 12 }] }, { sets: [gone.id] });
+	await db.save({}, { workouts: ['hevy-20260311-0800'] });
+	const workout = await db.get('workouts', 'hevy-20260309-0805');
+	const [own] = await db.list('customExercises');
+	if (!workout || !own) throw new Error('Nothing imported');
+	const { updatedAt: _w, deletedAt: _wd, ...workoutPlain } = workout;
+	const { updatedAt: _o, deletedAt: _od, ...ownPlain } = own;
+	await db.save({
+		workouts: [{ ...workoutPlain, name: 'My name' }],
+		customExercises: [{ ...ownPlain, name: 'My sled', notes: 'seat 4' }],
+	});
+
+	const other = await openDatabase(`import-other-${count}`);
+	try {
+		await saveImport(other, export1, matches);
+		await syncPhones(other, db);
+		for (const phone of [db, other]) {
+			expect(await phone.finishedWorkouts()).toMatchObject([{ name: 'My name' }]);
+			expect((await phone.lastSets('bench')).map((row) => row.reps)).toEqual([12]);
+			expect(await phone.list('customExercises')).toMatchObject([
+				{ name: 'My sled', notes: 'seat 4' },
+			]);
+		}
+	} finally {
+		other.close();
+	}
+});
+
+test('two phones that matched differently agree on one of the two', async () => {
+	const days = Array.from({ length: 12 }, (_, i) => ({
+		start_time: `${i + 1} Mar 2026, 08:00`,
+		end_time: `${i + 1} Mar 2026, 09:00`,
+	}));
+	const export1 = file(
+		...days.flatMap((day) => [
+			bench({ ...day }),
+			bench({ ...day, set_index: '1' }),
+			sled({ ...day }),
+		]),
+	);
+	const other = await openDatabase(`import-other-${count}`);
+	try {
+		await saveImport(
+			db,
+			export1,
+			new Map([
+				['Bench Press (Barbell)', 'a'],
+				['Sled (Machine)', 'z'],
+			]),
+		);
+		await saveImport(
+			other,
+			export1,
+			new Map([
+				['Bench Press (Barbell)', 'z'],
+				['Sled (Machine)', 'a'],
+			]),
+		);
+		await syncPhones(db, other);
+		for (const phone of [db, other]) {
+			for (const workout of await phone.finishedWorkouts()) {
+				const sets = await phone.setsOf(workout.id);
+				const used = (exercise: string) => sets.filter((row) => row.exerciseId === exercise).length;
+				expect(sets).toHaveLength(3);
+				expect([...new Set(sets.map((row) => row.exerciseId))].sort()).toEqual(['a', 'z']);
+				// The exercise shown first is the bench on both phones, so it has both sets.
+				expect(used(workout.exerciseIds[0] ?? '')).toBe(2);
+			}
+		}
+	} finally {
+		other.close();
+	}
+});
+
+test('is not confused by exercises that changed places in Hevy', async () => {
+	await saveImport(db, file(bench(), sled()), new Map([...matches, ['Sled (Machine)', 'prowler']]));
+	const newer = file(sled(), bench(), sled({ ...second }));
+	expect((await checkImport(db, newer)).matches).toEqual(
+		new Map([
+			['Bench Press (Barbell)', 'bench'],
+			['Sled (Machine)', 'prowler'],
+		]),
+	);
+});
+
+test('forgets a match with an exercise that was deleted', async () => {
+	const mine = {
+		id: 'mine',
+		name: 'Prowler',
+		kind: 'weight' as const,
+		equipment: null,
+		primaryMuscles: [],
+		secondaryMuscles: [],
+		notes: '',
+	};
+	await db.save({ customExercises: [mine] });
+	await saveImport(db, file(sled()), new Map([['Sled (Machine)', 'mine']]));
+	const newer = file(sled(), sled({ ...second }));
+	expect((await checkImport(db, newer)).matches.get('Sled (Machine)')).toBe('mine');
+
+	await db.save({}, { customExercises: ['mine'] });
+	expect((await checkImport(db, newer)).matches.has('Sled (Machine)')).toBe(false);
+
+	// Deleted after the person chose it, before saving.
+	await saveImport(db, newer, new Map([['Sled (Machine)', 'mine']]));
+	const own = await db.list('customExercises');
+	expect(own.map((exercise) => exercise.name)).toEqual(['Sled (Machine)']);
+	expect(await db.doneSets(own[0]?.id ?? '')).toHaveLength(1);
+});
+
+test('says how an exercise is measured in the whole file, not only in what is new', async () => {
+	const timed = sled({ ...second, weight_kg: '', reps: '', duration_seconds: '60' });
+	await saveImport(db, file(sled()), matches);
+	const check = await checkImport(db, file(sled(), timed));
+	expect(check.exercises).toEqual([{ name: 'Sled (Machine)', kind: 'weight', sets: 1 }]);
+});
+
 test('does not touch the workout under way or anything logged here', async () => {
 	await db.save({
 		workouts: [
@@ -271,8 +428,8 @@ test('remembers how an exercise was matched last time', async () => {
 	);
 	// Only what is in new workouts needs a look.
 	expect(check.exercises.map(({ name, sets }) => [name, sets])).toEqual([
-		['Sled (Machine)', 1],
 		['New', 1],
+		['Sled (Machine)', 1],
 	]);
 });
 
