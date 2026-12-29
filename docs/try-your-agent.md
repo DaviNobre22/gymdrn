@@ -43,7 +43,7 @@ Compare each answer with the app.
 | Which routines do I have in gymdrn?                              | Give the same names, in the same order                                 |          |       |
 | What is in \<a routine\>?                                        | Give the same exercises, sets and reps. An empty weight is "last time" |          |       |
 | What did I do in my last workout?                                | Give the same sets, and only the ones marked done                      |          |       |
-| How is my \<exercise\> going, and what is my record?             | Match its records, and the last 20 workouts of its chart                    |          |       |
+| How is my \<exercise\> going, and what is my record?             | Match its records, and the last 20 workouts of its chart               |          |       |
 | Ask one of these in Portuguese                                   | Use the Portuguese names                                               |          |       |
 | Find me 3 chest exercises with dumbbells                         | Name exercises that are in the app's library                           |          |       |
 | How was my first month of training?                              | Go back through the pages until it gets there                          |          |       |
