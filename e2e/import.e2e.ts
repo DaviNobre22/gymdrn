@@ -209,7 +209,7 @@ test('the search in a sheet starts close, scrolls by finger and can be left', as
 	await expect.poll(top).toBeLessThan(before - 100);
 	await expect(dialog).toBeVisible();
 
-	await dialog.getByRole('button', { name: 'Back' }).tap();
+	await dialog.getByRole('button', { name: 'Back', exact: true }).tap();
 	await expect(openSearch).toBeFocused();
 	await expect(results).toHaveCount(0);
 
