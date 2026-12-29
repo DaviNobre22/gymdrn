@@ -1,6 +1,6 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import type { Kind, Routine } from '../src/lib/db/types';
-import { scan } from './support/accessibility';
+import { cameIn, scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
 
 declare global {
@@ -359,6 +359,96 @@ test('the start screen offers the next routine first, and every one starts with 
 	await expect(
 		workoutSet(page, 'Barbell Squat', 1).getByRole('textbox', { name: 'Weight (kg)' }),
 	).toHaveAttribute('placeholder', '80');
+});
+
+/** Where something is on the screen, scrolled or not. */
+async function place(target: Locator) {
+	await expect(target).toBeVisible();
+	await cameIn(target.page());
+	const box = await target.boundingBox();
+	if (!box) throw new Error(`Not on the screen: ${target}`);
+	return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+}
+
+test('with routines, the next one comes first, then two big buttons, then the others', async ({
+	page,
+}) => {
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/');
+	await expect(link(page, 'New routine')).toBeVisible();
+	await expect(link(page, 'Change order')).toHaveCount(0);
+	await addRoutines(page, [
+		{ id: 'pull', name: 'Pull A' },
+		{ id: 'legs', name: 'Legs' },
+	]);
+	await page.goto('/');
+	const others = region(page, 'Other routines');
+	await expect(others).toBeVisible();
+	const next = await place(region(page, 'Next in your rotation'));
+	const make = await place(link(page, 'New routine'));
+	const empty = await place(button(page, 'Start empty workout'));
+	expect(make.y).toBeGreaterThan(next.bottom);
+	// Side by side, the same size, and together as wide as the card above.
+	expect(make.height).toBeGreaterThanOrEqual(96);
+	expect([empty.y, empty.height]).toEqual([make.y, make.height]);
+	expect(Math.abs(empty.width - make.width)).toBeLessThanOrEqual(1);
+	expect(empty.x).toBeGreaterThan(make.right);
+	expect(Math.abs(make.x - next.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(empty.right - next.right)).toBeLessThanOrEqual(1);
+	expect((await place(others)).y).toBeGreaterThan(make.bottom);
+	// On the line of the heading.
+	const heading = await place(others.getByRole('heading'));
+	const order = await place(others.getByRole('link', { name: 'Change order', exact: true }));
+	expect(Math.abs(heading.y + heading.height / 2 - (order.y + order.height / 2))).toBeLessThan(2);
+	expect(order.x).toBeGreaterThan(heading.right);
+	await button(page, 'Start empty workout').tap();
+	await expect(button(page, 'Finish')).toBeVisible();
+});
+
+test('with no routines, making the first one is the main thing to do', async ({ page }) => {
+	await page.goto('/');
+	const card = region(page, 'Make your first routine');
+	await expect(card).toContainText('Pick the exercises once, then start with one tap.');
+	const make = card.getByRole('link', { name: 'New routine', exact: true });
+	const start = button(page, 'Start workout');
+	await expect(start).toBeVisible();
+	const color = (target: Locator) =>
+		target.evaluate((element) => getComputedStyle(element).backgroundColor);
+	// The light one is the one main button of a screen.
+	expect(await color(make)).not.toBe(await color(start));
+	expect(await color(make)).toBe(
+		await page.evaluate(() => {
+			const probe = document.body.appendChild(document.createElement('i'));
+			probe.style.backgroundColor = 'var(--color-primary)';
+			const { backgroundColor } = getComputedStyle(probe);
+			probe.remove();
+			return backgroundColor;
+		}),
+	);
+	expect((await place(start)).y).toBeGreaterThan((await place(card)).bottom);
+	await make.tap();
+	await title(page, 'New routine');
+});
+
+test('the shape shown while loading has the buttons where they will be', async ({
+	page,
+	context,
+}) => {
+	await addRoutines(page, [
+		{ id: 'push', name: 'Push A' },
+		{ id: 'pull', name: 'Pull A' },
+	]);
+	const release = await holdDatabase(context);
+	await page.bringToFront();
+	await page.goto('/');
+	const shapes = page.locator('[data-skeleton] .grid > *');
+	await expect(shapes).toHaveCount(2);
+	const before = await place(shapes.first());
+	await release();
+	const after = await place(link(page, 'New routine'));
+	// The card above can have a longer name, but not at first.
+	expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(24);
+	expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1);
 });
 
 test('exercises are moved, removed and brought back without dragging', async ({ page }) => {
