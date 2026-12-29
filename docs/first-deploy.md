@@ -17,7 +17,7 @@ You need a Cloudflare account on the free plan, and `main` with everything merge
 
 ### Automatic deploys
 
-Once this is set up, every merge into `main` goes live by itself. `main` only takes PRs with every check green, so there is nothing left to run by hand. Cloudflare builds the app, applies new migrations, and only then puts the new version live. If a step fails, it stops there and the version that is live stays.
+Once this is set up, every merge into `main` goes live by itself. `main` only takes PRs with every check green, so there is nothing left to run by hand. Cloudflare builds the app, applies new migrations, and only then puts the new version live. If a step fails, it stops there and the version that is live stays. Migrations that were already applied stay too.
 
 **The token.** The one Cloudflare makes by itself can't change the database.
 
@@ -33,15 +33,15 @@ Once this is set up, every merge into `main` goes live by itself. `main` only ta
 | ----------------- | ----------------------------------------------------- |
 | Production branch | `main`                                                |
 | Build command     | `bun run build`                                       |
-| Deploy command    | `bun run release`                                     |
+| Deploy command    | `bun run go-live`                                     |
 | API token         | the one you made above                                |
 | Preview builds    | **off**: a PR must never run with access to live data |
 
-3. Merge any PR, or start a build there. It should end green, and `<address>/api/health` must answer `{"ok":true}`.
+3. Merge any PR, or start a build there. It should end green, Deployments must show a new version from that commit, and `<address>/api/health` must answer `{"ok":true}`.
 
 **By hand**, if Cloudflare's builds are down: step 1 of the first deploy, then steps 5 to 7, always the migrations first.
 
-**If a deploy goes wrong:** Workers & Pages → gymdrn → Deployments → the version before → Rollback, or `bunx wrangler rollback`. It doesn't touch the database, so migrations stay applied. Then revert the PR on GitHub, or the next merge brings the problem back. What is logged on the phones is safe either way.
+**If a deploy goes wrong:** Workers & Pages → gymdrn → Deployments → the version before → Rollback, or `bunx wrangler rollback`. It doesn't touch the database, so migrations stay applied. Then revert the PR on GitHub, or the next merge brings the problem back. Never remove the file of a migration that was applied: undo it with a new one. What is logged on the phones is safe either way.
 
 ## 2. Sign in and invite
 
