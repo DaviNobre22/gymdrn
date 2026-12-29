@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { scan } from './support/accessibility';
+import { cameIn, scan } from './support/accessibility';
 import { addDatabase, openPhone } from './support/database';
 
 const main = (page: Page) => page.getByRole('main');
@@ -66,6 +66,20 @@ const setFull = (page: Page, full: boolean) =>
 		if (on) document.documentElement.dataset.full = 'yes';
 		else delete document.documentElement.dataset.full;
 	}, full);
+
+/** From the next load on, the answer with the exercises people made never comes. */
+async function neverAnswer(page: Page) {
+	await page.addInitScript(() => {
+		const { getAll } = IDBIndex.prototype;
+		IDBIndex.prototype.getAll = function (this: IDBIndex, ...args: Parameters<typeof getAll>) {
+			const request = getAll.apply(this, args);
+			if (this.objectStore.name === 'customExercises') {
+				request.addEventListener('success', (event) => event.stopImmediatePropagation());
+			}
+			return request;
+		} as typeof getAll;
+	});
+}
 
 test('a routine is made in one place, without the main bar, until it is saved', async ({
 	page,
@@ -146,7 +160,10 @@ test('an unfinished routine is still there after the app is closed', async ({ ba
 		await page.goto('/');
 		await expect(button(page, 'Start workout')).toBeVisible();
 		await expect(link(page, 'New routine')).toHaveCount(0);
-		await link(page, 'Continue making Legs B').tap();
+		await page
+			.getByRole('region', { name: 'Make your first routine' })
+			.getByRole('link', { name: 'Continue making Legs B', exact: true })
+			.tap();
 		await title(page, 'Legs B');
 		await add(page, 'Plank');
 		await expect(headings(page)).toHaveText(['Barbell Squat', 'Plank']);
@@ -290,23 +307,81 @@ test('a new routine that can not be read never shuts anyone in', async ({ page }
 test('a new routine can be discarded while the exercises are still loading', async ({ page }) => {
 	await begin(page);
 	await add(page, 'Barbell Squat');
-	// Their answer never comes.
-	await page.addInitScript(() => {
-		const { getAll } = IDBIndex.prototype;
-		IDBIndex.prototype.getAll = function (this: IDBIndex, ...args: Parameters<typeof getAll>) {
-			const request = getAll.apply(this, args);
-			if (this.objectStore.name === 'customExercises') {
-				request.addEventListener('success', (event) => event.stopImmediatePropagation());
-			}
-			return request;
-		} as typeof getAll;
-	});
+	await neverAnswer(page);
 	await page.reload();
 	await expect(page.locator('[data-skeleton]')).toBeVisible();
 	await button(page, 'Discard').tap();
 	await press(page, 'Yes, discard it');
 	await title(page, 'Workout');
 	await expect(link(page, 'New routine')).toBeVisible();
+});
+
+test('a save that fails says so while the exercises are still loading', async ({ page }) => {
+	await begin(page);
+	await add(page, 'Barbell Squat');
+	await limitWrites(page);
+	await neverAnswer(page);
+	await page.reload();
+	await expect(page.locator('[data-skeleton]')).toBeVisible();
+	await setFull(page, true);
+	await button(page, 'Save routine').tap();
+	await expect(main(page).getByRole('alert')).toContainText('Couldn’t save.');
+	await setFull(page, false);
+	await button(page, 'Save routine').tap();
+	await expect(button(page, 'Start Legs B')).toBeVisible();
+});
+
+test('an unfinished routine takes the place of a new one, also next to other routines', async ({
+	page,
+}) => {
+	await begin(page, 'Push A');
+	await add(page, 'Plank', 'Push A');
+	await button(page, 'Save routine').tap();
+	await title(page, 'Workout');
+	await expect(link(page, 'New routine')).toBeVisible();
+	await cameIn(page);
+	const before = await link(page, 'New routine').boundingBox();
+	await begin(page);
+	await page.goto('/');
+	await expect(button(page, 'Start Push A')).toBeVisible();
+	await expect(link(page, 'New routine')).toHaveCount(0);
+	await cameIn(page);
+	const after = await link(page, 'Continue making Legs B').boundingBox();
+	expect(after?.x).toBe(before?.x);
+	expect(after?.width).toBe(before?.width);
+	await link(page, 'Continue making Legs B').tap();
+	await title(page, 'Legs B');
+});
+
+test('the name of an unfinished routine takes one line, however long it is', async ({ page }) => {
+	const long = 'Superior completo com foco em ombros e costas A';
+	await page.setViewportSize({ width: 360, height: 740 });
+	const height = async (called: string) => {
+		const target = link(page, `Continue making ${called}`);
+		await expect(target).toBeVisible();
+		return (await target.boundingBox())?.height;
+	};
+	for (const others of [false, true]) {
+		if (others) {
+			await begin(page, 'Push A');
+			await add(page, 'Plank', 'Push A');
+			await button(page, 'Save routine').tap();
+			await title(page, 'Workout');
+		}
+		const heights: (number | undefined)[] = [];
+		for (const called of ['Legs B', long]) {
+			await begin(page, called);
+			await page.goto('/');
+			await cameIn(page);
+			heights.push(await height(called));
+			await link(page, `Continue making ${called}`).tap();
+			await title(page, called);
+			await button(page, 'Discard').tap();
+			await press(page, 'Yes, discard it');
+			await title(page, 'Workout');
+		}
+		expect(heights[1]).toBe(heights[0]);
+	}
 });
 
 test('with a workout under way, "Routine saved." is not told after it ends', async ({ page }) => {
