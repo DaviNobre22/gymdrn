@@ -1,4 +1,5 @@
-@import "tailwindcss";
+@import "tailwindcss" source("..");
+@source not "../**/*.test.ts";
 
 /* Preloaded in app.html. A new font file needs a new name: the host caches it for a year. */
 @font-face {

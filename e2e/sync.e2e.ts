@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import {
 	type APIRequestContext,
 	type Browser,
@@ -8,6 +7,7 @@ import {
 	type Page,
 	test,
 } from '@playwright/test';
+import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
 import { timeToMark } from './support/mark';
 import { newOwnerCode, ownerApi } from './support/server';
@@ -581,7 +581,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			test('the account screens are accessible and fit', async ({ page }) => {
 				const check = async (what: string) => {
 					await page.waitForTimeout(400);
-					const { violations } = await new AxeBuilder({ page }).analyze();
+					const { violations } = await scan(page);
 					expect(violations, what).toEqual([]);
 					const wider = await page.evaluate(
 						() => document.documentElement.scrollWidth - document.documentElement.clientWidth,

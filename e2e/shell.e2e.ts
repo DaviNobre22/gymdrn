@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect, type Page, test } from '@playwright/test';
+import { scan } from './support/accessibility';
 
 const TABS = [
 	{ path: '/', en: 'Workout', pt: 'Treino' },
@@ -81,7 +81,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			await page.goto(path);
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-			const { violations } = await new AxeBuilder({ page }).analyze();
+			const { violations } = await scan(page);
 			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
 			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
 				expect((await target.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);

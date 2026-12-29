@@ -1,6 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { Kind } from '../src/lib/db/types';
+import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
 
 declare global {
@@ -561,7 +561,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				const past = HISTORY.map((item) => (item.id === 'legs' ? { ...item, name: long } : item));
 				await addPast(page, past);
 				const check = async (where: string) => {
-					const { violations } = await new AxeBuilder({ page }).analyze();
+					const { violations } = await scan(page);
 					expect(violations.map(({ id, nodes }) => `${where} ${id}: ${nodes[0]?.html}`)).toEqual(
 						[],
 					);

@@ -1,6 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { Kind, Routine } from '../src/lib/db/types';
+import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
 
 declare global {
@@ -813,7 +813,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				]);
 				const start = page.getByRole('button', { name: /^(Start|Começar) / });
 				const check = async (where: string) => {
-					const { violations } = await new AxeBuilder({ page }).analyze();
+					const { violations } = await scan(page);
 					const found = violations.map(({ id, nodes }) => `${where} ${id}: ${nodes[0]?.html}`);
 					expect(found).toEqual([]);
 					const overflow = await page.evaluate(

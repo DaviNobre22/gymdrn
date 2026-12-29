@@ -3,9 +3,11 @@ import './layout.css';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { startSync } from '#lib/sync/start.ts';
 import { theme } from '#lib/theme.svelte.ts';
+import { leave } from '#lib/ui/enter.ts';
 import RestAlert from '#lib/ui/RestAlert.svelte';
 import TabBar from '#lib/ui/TabBar.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
+import { onNavigate } from '$app/navigation';
 import { page } from '$app/state';
 import type { LayoutProps } from './$types';
 
@@ -27,6 +29,24 @@ $effect(() => {
 const showTabBar = $derived(
 	!onWorkoutScreen || (workoutStore.status !== 'open' && (workoutStore.loaded || waitDone)),
 );
+
+onNavigate((navigation) => {
+	if (
+		!navigation.from ||
+		!navigation.to ||
+		// A swipe back on an iPhone already moves the screen, and older browsers don't say if they did.
+		(navigation.type === 'popstate' && navigation.event.hasUAVisualTransition !== false)
+	) {
+		leave(null);
+		return;
+	}
+	leave({
+		from: navigation.from.url.pathname,
+		to: navigation.to.url.pathname,
+		type: navigation.type,
+		delta: navigation.type === 'popstate' ? navigation.delta : undefined,
+	});
+});
 
 $effect(() => {
 	const scheme = matchMedia('(prefers-color-scheme: dark)');

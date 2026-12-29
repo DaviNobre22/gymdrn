@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { scan } from './support/accessibility';
 
 declare global {
 	interface Window {
@@ -544,7 +544,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			await page.waitForLoadState('networkidle');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
 			await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
-			const { violations } = await new AxeBuilder({ page }).analyze();
+			const { violations } = await scan(page);
 			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
 			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
 				expect((await target.boundingBox())?.height, path).toBeGreaterThanOrEqual(44);
