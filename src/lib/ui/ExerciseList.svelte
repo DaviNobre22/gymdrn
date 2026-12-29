@@ -15,7 +15,9 @@ import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Select from '#lib/ui/Select.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
+import '#lib/ui/exercise-row.css';
 
 const ROW_HEIGHT = 64;
 
@@ -23,14 +25,14 @@ let {
 	title,
 	back,
 	initial = null,
-	addToWorkout = false,
+	createQuery = '',
 	onSelect,
 	selectError = '',
 }: {
 	title: string;
 	back?: { href: string; label: string };
 	initial?: ListState | null;
-	addToWorkout?: boolean;
+	createQuery?: string;
 	onSelect?: (exercise: Exercise) => void;
 	selectError?: string;
 } = $props();
@@ -95,7 +97,7 @@ const searchId = $props.id();
 function createUrl(name?: string): string {
 	const parts: string[] = [];
 	if (name) parts.push(`name=${encodeURIComponent(name)}`);
-	if (addToWorkout) parts.push('add=1');
+	if (createQuery) parts.push(createQuery);
 	return parts.length > 0 ? `/exercises/new?${parts.join('&')}` : '/exercises/new';
 }
 
@@ -150,51 +152,49 @@ $effect(() => {
 
 $effect(() => {
 	const root = document.documentElement;
-	const nav = document.querySelector('nav');
 	const updatePadding = () => {
 		const top = (controlsEl?.offsetHeight ?? 0) + (shieldEl?.offsetHeight ?? 0);
-		const bottom = nav?.offsetHeight ?? 0;
 		root.style.scrollPaddingTop = `${top}px`;
-		root.style.scrollPaddingBottom = `${bottom}px`;
 	};
 
 	updatePadding();
 	const observer = new ResizeObserver(updatePadding);
 	if (controlsEl) observer.observe(controlsEl);
 	if (shieldEl) observer.observe(shieldEl);
-	if (nav) observer.observe(nav);
 
 	return () => {
 		observer.disconnect();
 		root.style.scrollPaddingTop = '';
-		root.style.scrollPaddingBottom = '';
 	};
 });
 </script>
 
 <div
 	bind:this={shieldEl}
-	class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-bg"
+	class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-ground"
 	aria-hidden="true"
 ></div>
 
+{#snippet content(item: Exercise)}
+	<span class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-[560]">
+		{item[i18n.language]}
+	</span>
+	<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
+{/snippet}
+
 <Screen {title} {back}>
 	{#snippet action()}
-		<a
-			href={createUrl()}
-			aria-label={ex.create}
-			class="new-link pressable inline-flex size-12 items-center justify-center rounded-lg border border-line bg-surface text-text select-none"
-		>
-			<Icon name="plus" class="size-6" />
-		</a>
+		<Button variant="quiet" icon href={createUrl()} aria-label={ex.create}>
+			<Icon name="plus" />
+		</Button>
 	{/snippet}
 
 	<div bind:this={wrapperEl} class="-mt-6 flex flex-col">
 		<div
 			bind:this={controlsEl}
-			class="sticky-controls sticky z-10 flex flex-col gap-2 border-b border-line bg-bg py-2"
+			class="sticky-controls sticky z-10 flex flex-col gap-2 bg-ground py-2"
 		>
-			<div>
+			<div class="relative">
 				<label for={searchId} class="sr-only">{ex.search}</label>
 				<input
 					id={searchId}
@@ -204,9 +204,11 @@ $effect(() => {
 					placeholder={ex.search}
 					autocomplete="off"
 					autocapitalize="none"
+					autocorrect="off"
 					spellcheck="false"
-					class="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-text placeholder:text-muted"
+					class="field pl-11"
 				>
+				<Icon name="search" class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
 			</div>
 
 			<div class="grid grid-cols-2 gap-2">
@@ -232,21 +234,20 @@ $effect(() => {
 				<p role="alert" class="text-sm text-danger">{selectError}</p>
 			{/if}
 
-			{#if loaded}
-				<p role="status" aria-live="polite" class="text-xs leading-4 text-muted">
-					{ex.results(filtered.length)}
-				</p>
-			{/if}
+			<!-- Keeps its place while empty, so the list doesn't jump. -->
+			<p role="status" aria-live="polite" class="min-h-4 text-xs leading-4 text-ink-2">
+				{loaded ? ex.results(filtered.length) : ''}
+			</p>
 		</div>
 
 		{#if failed}
 			<div class="flex flex-col items-start gap-4 py-4">
-				<p class="text-base text-muted">{ex.listFailed}</p>
+				<p class="text-base text-ink-2">{ex.listFailed}</p>
 				<Button variant="quiet" onclick={loadList}>{i18n.messages.shell.failed.retry}</Button>
 			</div>
 		{:else if loaded && filtered.length === 0}
 			<div class="flex flex-col items-start gap-4 py-4">
-				<p class="text-base text-muted">{ex.none}</p>
+				<p class="text-base text-ink-2">{ex.none}</p>
 				{#if trimmedQuery}
 					<Button href={createUrl(trimmedQuery)} class="max-w-full py-2 text-center wrap-anywhere">
 						{ex.createNamed(trimmedQuery)}
@@ -254,36 +255,40 @@ $effect(() => {
 				{/if}
 			</div>
 		{:else if loaded}
-			<VirtualList items={filtered} itemHeight={ROW_HEIGHT} key={(item) => item.id} label={title}>
-				{#snippet row(item)}
+			<VirtualList
+				items={filtered}
+				itemHeight={ROW_HEIGHT}
+				label={title}
+				class="rounded-card bg-surface"
+			>
+				{#snippet row(item, index)}
 					{#if onSelect}
 						<button
 							type="button"
 							onclick={() => onSelect(item)}
-							class="exercise-row pressable flex h-full w-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
+							class={['exercise-row pressable', index > 0 && 'divided']}
 						>
-							<span
-								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-text"
-							>
-								{item[i18n.language]}
-							</span>
-							<span class="truncate text-[13px] leading-4 text-muted">{rowMeta(item)}</span>
+							{@render content(item)}
 						</button>
 					{:else}
 						<a
 							href={`/exercises/${encodeURIComponent(item.id)}`}
-							class="exercise-row pressable flex h-full flex-col justify-center gap-0.5 border-b border-line py-1 text-left select-none"
+							class={['exercise-row pressable opens', index > 0 && 'divided']}
 						>
-							<span
-								class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-semibold text-text"
-							>
-								{item[i18n.language]}
-							</span>
-							<span class="truncate text-[13px] leading-4 text-muted">{rowMeta(item)}</span>
+							{@render content(item)}
 						</a>
 					{/if}
 				{/snippet}
 			</VirtualList>
+		{:else}
+			<Skeleton class="overflow-hidden rounded-card bg-surface">
+				{#each Array.from({ length: 8 }).keys() as index (index)}
+					<div class="flex h-16 flex-col justify-center gap-2 px-4">
+						<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+						<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
+					</div>
+				{/each}
+			</Skeleton>
 		{/if}
 	</div>
 </Screen>
@@ -295,15 +300,5 @@ $effect(() => {
 
 .sticky-controls {
 	top: env(safe-area-inset-top);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.new-link:hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
-	}
-
-	.exercise-row:hover {
-		background-color: var(--color-surface);
-	}
 }
 </style>

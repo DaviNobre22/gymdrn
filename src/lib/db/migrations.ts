@@ -26,4 +26,20 @@ export const MIGRATIONS: readonly Migration[] = [
 		const customExercises = db.createObjectStore('customExercises', { keyPath: 'id' });
 		customExercises.createIndex('byName', 'name');
 	},
+	async (db, tx) => {
+		const outbox = db.createObjectStore('outbox', { keyPath: ['kind', 'id'] });
+		db.createObjectStore('meta', { keyPath: 'key' });
+		const kinds = ['workouts', 'routines', 'customExercises'] as const;
+		const groups = (await Promise.all(
+			kinds.map((kind) => tx.objectStore(kind).getAllKeys()),
+		)) as string[][];
+		const writes: Promise<unknown>[] = [];
+		for (let i = 0; i < kinds.length; i++) {
+			const kind = kinds[i];
+			for (const id of groups[i] ?? []) {
+				writes.push(outbox.put({ kind, id, change: crypto.randomUUID() }));
+			}
+		}
+		await Promise.all(writes);
+	},
 ];

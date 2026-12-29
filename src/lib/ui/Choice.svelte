@@ -23,11 +23,11 @@ const name = $props.id();
 </script>
 
 <fieldset class="flex flex-col gap-2">
-	<legend class="mb-2 text-sm font-semibold text-text">{label}</legend>
-	<div class="flex gap-1 rounded-xl border border-line bg-surface p-1">
+	<legend class="mb-2 text-sm font-semibold text-ink">{label}</legend>
+	<div class="flex gap-1 rounded-card bg-fill p-1">
 		{#each options as option (option.value)}
 			<label
-				class="option pressable flex min-h-12 flex-auto cursor-pointer items-center justify-center rounded-lg px-1.5 text-center text-base leading-none font-medium whitespace-nowrap text-text select-none"
+				class="option pressable flex min-h-12 flex-auto cursor-pointer items-center justify-center rounded-control px-1.5 text-center text-base leading-none font-medium whitespace-nowrap text-ink select-none"
 			>
 				<input
 					class="sr-only"
@@ -48,19 +48,19 @@ const name = $props.id();
 
 <style>
 .option:has(input:checked) {
-	background-color: var(--color-action);
-	color: var(--color-on-action);
+	background-color: var(--color-primary);
+	color: var(--color-on-primary);
 	font-weight: 600;
 }
 
 .option:has(input:focus-visible) {
-	outline: 2px solid var(--color-action);
+	outline: 2px solid var(--color-ink);
 	outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
 	.option:not(:has(input:checked)):hover {
-		background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+		background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
 	}
 }
 </style>

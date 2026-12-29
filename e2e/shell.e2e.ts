@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { chromium, expect, type Page, test } from '@playwright/test';
 
 const TABS = [
 	{ path: '/', en: 'Workout', pt: 'Treino' },
@@ -80,6 +80,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		for (const path of [...TABS.map((tab) => tab.path), '/any/deep/address']) {
 			await page.goto(path);
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 			const { violations } = await new AxeBuilder({ page }).analyze();
 			expect(violations.map(({ id, nodes }) => `${path} ${id}: ${nodes[0]?.html}`)).toEqual([]);
 			for (const target of await page.locator('a, button, select, label:has(input)').all()) {
@@ -117,7 +118,10 @@ test('the theme follows the phone, can be changed, and is remembered', async ({ 
 test('every colour works in both themes, chosen or from the phone', async ({ page }) => {
 	const colours = () =>
 		page.evaluate(() => {
-			const names = 'bg surface line text muted tab action on-action done record danger'.split(' ');
+			const names =
+				'ground surface fill ink ink-2 line line-control primary on-primary accent on-accent accent-soft danger glass'.split(
+					' ',
+				);
 			const probe = document.body.appendChild(document.createElement('i'));
 			return names.map((name) => {
 				// An invalid or missing colour falls back to the one inherited.
@@ -145,6 +149,40 @@ test('every colour works in both themes, chosen or from the phone', async ({ pag
 	await page.emulateMedia({ colorScheme: 'light' });
 	await choose(page, 'Theme', 'Dark');
 	expect(await colours()).toEqual(seen.dark);
+});
+
+test('the app font is there with no signal, and its digits line up', async ({ page, context }) => {
+	await page.goto('/');
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await title(page, 'Workout');
+	const cdp = await context.newCDPSession(page);
+	await cdp.send('Network.clearBrowserCache');
+	await context.setOffline(true);
+	await page.reload();
+	await title(page, 'Workout');
+
+	const { loaded, widths } = await page.evaluate(async () => {
+		await document.fonts.ready;
+		const probe = document.body.appendChild(document.createElement('span'));
+		return {
+			loaded: [...document.fonts].filter((font) => font.status === 'loaded').map((f) => f.family),
+			widths: ['1111', '0000', '8888'].map((digits) => {
+				probe.textContent = digits;
+				return probe.getBoundingClientRect().width;
+			}),
+		};
+	});
+	expect(loaded.map((family) => family.replaceAll('"', ''))).toEqual(['Geist']);
+	expect(new Set(widths).size).toBe(1);
+});
+
+test('the open tab has a filled icon, so it does not depend on colour', async ({ page }) => {
+	await page.goto('/history');
+	await title(page, 'History');
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	await expect(nav.locator('[data-filled]')).toHaveCount(1);
+	await expect(nav.locator('[aria-current="page"] [data-filled]')).toHaveCount(1);
 });
 
 test.describe('before the app code runs', () => {
@@ -274,6 +312,7 @@ test.describe('iPhone-sized screen', () => {
 		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
 		for (const { path } of TABS) {
 			await page.goto(path);
+			await expect(page.getByRole('navigation')).toBeVisible();
 			const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
 			expect(heading?.y).toBeGreaterThanOrEqual(insets.top);
 			expect(heading?.x).toBeGreaterThanOrEqual(insets.left);
@@ -285,7 +324,9 @@ test.describe('iPhone-sized screen', () => {
 				expect(box.x + box.width).toBeLessThanOrEqual(390 - insets.right);
 			}
 			const nav = await page.getByRole('navigation').boundingBox();
-			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(844);
+			// It floats: the page shows on every side of it.
+			expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(844 - insets.bottom);
+			expect(nav?.x).toBeGreaterThanOrEqual(insets.left);
 
 			// Long content must be able to scroll clear of the tab bar.
 			await page.evaluate(() => {
@@ -304,6 +345,61 @@ test.describe('iPhone-sized screen', () => {
 			expect(overflow).toBe(0);
 		}
 	});
+});
+
+test('the tab bar keeps its size where the browser shows a scrollbar', async ({ baseURL }) => {
+	// Tests hide scrollbars, and phones draw them over the page. A desktop browser makes room for one.
+	const browser = await chromium.launch({
+		channel: 'chrome',
+		ignoreDefaultArgs: ['--hide-scrollbars'],
+	});
+	try {
+		const page = await browser.newPage({
+			baseURL,
+			isMobile: false,
+			viewport: { width: 390, height: 844 },
+		});
+		const sizes: unknown[] = [];
+		for (const { path } of TABS) {
+			await page.goto(path);
+			await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px }' });
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			if (path === '/exercises') {
+				await expect(page.getByRole('listitem').getByText('Ab Roller')).toBeVisible();
+				const taken = await page.evaluate(() => innerWidth - document.body.clientWidth);
+				expect(taken).toBeGreaterThan(0);
+			}
+			const { x, width } = (await page.getByRole('navigation').boundingBox()) ?? {};
+			sizes.push({ x, width });
+		}
+		expect(sizes).toEqual(TABS.map(() => sizes[0]));
+	} finally {
+		await browser.close();
+	}
+});
+
+test('the tab bar is glass, and solid when the phone asks for more contrast or less transparency', async ({
+	page,
+	context,
+}) => {
+	await page.goto('/exercises');
+	const glass = () =>
+		page.getByRole('navigation', { name: 'Main' }).evaluate((nav) => {
+			const { backdropFilter, backgroundColor } = getComputedStyle(nav);
+			const canvas = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+			canvas.fillStyle = backgroundColor;
+			canvas.fillRect(0, 0, 1, 1);
+			const alpha = canvas.getImageData(0, 0, 1, 1).data[3] ?? 0;
+			return { blurred: backdropFilter.includes('blur'), seeThrough: alpha < 255 };
+		});
+	expect(await glass()).toEqual({ blurred: true, seeThrough: true });
+	await page.emulateMedia({ contrast: 'more' });
+	expect(await glass()).toEqual({ blurred: false, seeThrough: false });
+	await page.emulateMedia({ contrast: 'no-preference' });
+	const cdp = await context.newCDPSession(page);
+	const features = [{ name: 'prefers-reduced-transparency', value: 'reduce' }];
+	await cdp.send('Emulation.setEmulatedMedia', { features });
+	expect(await glass()).toEqual({ blurred: false, seeThrough: false });
 });
 
 /** Elements that move or grow when pressed or changed. */
@@ -333,6 +429,7 @@ test('reduced motion turns movement off', async ({ page }) => {
 	for (const { path } of TABS) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(page.getByRole('navigation')).toBeVisible();
 		expect(await moving(page)).toBe(0);
 		const link = page.getByRole('navigation').getByRole('link').first();
 		const box = await link.boundingBox();

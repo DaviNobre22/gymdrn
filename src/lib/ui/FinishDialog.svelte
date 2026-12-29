@@ -1,6 +1,8 @@
 <script lang="ts">
+import { tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import Sheet from '#lib/ui/Sheet.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 
 let {
@@ -12,55 +14,57 @@ let {
 } = $props();
 
 const w = $derived(i18n.messages.workout);
-const doneCount = $derived(workoutStore.doneCount);
-const notDoneCount = $derived(workoutStore.notDoneCount);
+// The last ones while the workout was open: the sheet is still on screen after it is gone.
+let lastCounts = { done: 0, notDone: 0 };
+const counts = $derived.by(() => {
+	const { status, doneCount: done, notDoneCount: notDone } = workoutStore;
+	if (status === 'open') lastCounts = { done, notDone };
+	return lastCounts;
+});
+const doneCount = $derived(counts.done);
+const notDoneCount = $derived(counts.notDone);
 
 const uid = $props.id();
-const finishTitleId = `${uid}-finish-title`;
-const discardTitleId = `${uid}-discard-title`;
 const nameId = `${uid}-name`;
 
-let finishDialog = $state<HTMLDialogElement | undefined>(undefined);
-let discardDialog = $state<HTMLDialogElement | undefined>(undefined);
-let finishTitleEl = $state<HTMLHeadingElement | undefined>(undefined);
+let sheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
+let isDiscarding = $state(false);
+let doneWhenAsked = 0;
 let name = $state('');
 let busy = $state(false);
 let finishError = $state(false);
 let discardError = $state(false);
-let returnFocusEl: HTMLElement | null = null;
 
-// The message is behind the dialog, and what it asked about has changed.
+// The message is behind the sheet, and what it asked about has changed.
 $effect(() => {
 	if (workoutStore.actionError === 'changedElsewhere') {
-		finishDialog?.close();
-		discardDialog?.close();
+		sheet?.close();
 	}
 });
 
+// A set was saved after the question: ask again, now with that set counted.
+$effect(() => {
+	if (!isDiscarding || busy || doneCount <= doneWhenAsked) return;
+	isDiscarding = false;
+	void tick().then(() => sheet?.focusTitle());
+});
+
 export function open(trigger?: HTMLElement | null): void {
-	returnFocusEl = trigger ?? null;
+	isDiscarding = false;
 	name = workoutStore.workout?.name ?? '';
 	finishError = false;
 	discardError = false;
 	busy = false;
-	finishDialog?.showModal();
-	finishTitleEl?.focus();
+	sheet?.open(trigger);
 }
 
-function closeFinish(): void {
-	finishDialog?.close();
-	returnFocusEl?.focus();
-}
-
-function openDiscard(): void {
+async function askDiscard(): Promise<void> {
 	discardError = false;
-	finishDialog?.close();
-	discardDialog?.showModal();
-}
-
-function cancelDiscard(): void {
-	discardDialog?.close();
-	returnFocusEl?.focus();
+	doneWhenAsked = doneCount;
+	isDiscarding = true;
+	// The button that had the focus is gone.
+	await tick();
+	sheet?.focusTitle();
 }
 
 async function confirmFinish(event: SubmitEvent): Promise<void> {
@@ -71,7 +75,7 @@ async function confirmFinish(event: SubmitEvent): Promise<void> {
 	const ok = await workoutStore.finish(name);
 	busy = false;
 	if (ok) {
-		finishDialog?.close();
+		sheet?.close();
 		onFinished();
 	} else {
 		finishError = true;
@@ -85,7 +89,7 @@ async function confirmDiscard(): Promise<void> {
 	const ok = await workoutStore.discard();
 	busy = false;
 	if (ok) {
-		discardDialog?.close();
+		sheet?.close();
 		onDiscarded();
 	} else {
 		discardError = true;
@@ -93,124 +97,65 @@ async function confirmDiscard(): Promise<void> {
 }
 </script>
 
-<dialog
-	bind:this={finishDialog}
-	aria-labelledby={finishTitleId}
-	oncancel={(event) => {
-		event.preventDefault();
-		if (!busy) closeFinish();
-	}}
-	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-xl border border-line bg-bg p-5 text-text"
->
-	<form class="flex flex-col gap-4" onsubmit={confirmFinish}>
-		<h2
-			bind:this={finishTitleEl}
-			id={finishTitleId}
-			tabindex="-1"
-			class="text-xl font-bold tracking-tight text-text focus:outline-none"
-		>
-			{w.finishTitle}
-		</h2>
+{#snippet problem(text: string)}
+	<p role="alert" class="rounded-control border border-danger px-3 py-2 text-sm text-danger">
+		{text}
+	</p>
+{/snippet}
 
-		<div class="flex flex-col gap-1 text-base text-muted">
-			{#if doneCount === 0}
-				<p>{w.noneDone}</p>
-			{:else}
-				<p>{w.doneCount(doneCount)}</p>
-				{#if notDoneCount > 0}
-					<p>{w.notDoneCount(notDoneCount)}</p>
-				{/if}
-			{/if}
-		</div>
-
-		{#if doneCount > 0}
-			<div class="flex flex-col gap-1.5">
-				<label for={nameId} class="text-sm font-semibold text-text">{w.name}</label>
-				<input
-					id={nameId}
-					type="text"
-					bind:value={name}
-					class="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-text"
-				>
-			</div>
-		{/if}
-
-		{#if finishError}
-			<p role="alert" class="rounded-lg border border-danger px-3 py-2 text-sm text-danger">
-				{w.finishFailed}
-			</p>
-		{/if}
-
-		<div class="flex flex-col gap-2 pt-1">
-			{#if doneCount > 0}
-				<Button type="submit" disabled={busy} class="w-full">{w.finishConfirm}</Button>
-			{/if}
-			<Button variant="quiet" disabled={busy} onclick={closeFinish} class="w-full">
-				{w.keepGoing}
-			</Button>
-			<button
-				type="button"
-				disabled={busy}
-				onclick={openDiscard}
-				class="discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-lg px-4 text-base font-semibold text-danger select-none"
-			>
-				{w.discard}
-			</button>
-		</div>
-	</form>
-</dialog>
-
-<dialog
-	bind:this={discardDialog}
-	aria-labelledby={discardTitleId}
-	oncancel={(event) => {
-		event.preventDefault();
-		if (!busy) cancelDiscard();
-	}}
-	class="workout-dialog m-auto w-[min(calc(100vw-2rem),26rem)] rounded-xl border border-line bg-bg p-5 text-text"
->
-	<div class="flex flex-col gap-4">
-		<h2 id={discardTitleId} class="text-xl font-bold tracking-tight text-text">{w.discardTitle}</h2>
-
-		{#if discardError}
-			<p role="alert" class="rounded-lg border border-danger px-3 py-2 text-sm text-danger">
-				{w.discardFailed}
-			</p>
-		{/if}
-
+<Sheet bind:this={sheet} title={isDiscarding ? w.discardTitle : w.finishTitle} locked={busy}>
+	{#if isDiscarding}
 		<div class="flex flex-col gap-2">
-			<button
-				type="button"
+			{#if discardError}
+				{@render problem(w.discardFailed)}
+			{/if}
+			<Button
+				variant="danger"
 				disabled={busy}
 				onclick={confirmDiscard}
-				class="confirm-discard-btn pressable inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-danger px-4 text-base font-semibold text-bg select-none"
+				class="w-full border border-danger"
 			>
 				{w.discardConfirm}
-			</button>
-			<Button variant="quiet" disabled={busy} onclick={cancelDiscard} class="w-full">
+			</Button>
+			<Button variant="quiet" disabled={busy} onclick={() => sheet?.dismiss()} class="w-full">
 				{w.keepGoing}
 			</Button>
 		</div>
-	</div>
-</dialog>
+	{:else}
+		<form class="flex flex-col gap-4" onsubmit={confirmFinish}>
+			<div class="-mt-2 flex flex-col gap-1 text-base text-ink-2">
+				{#if doneCount === 0}
+					<p>{w.noneDone}</p>
+				{:else}
+					<p>{w.doneCount(doneCount)}</p>
+					{#if notDoneCount > 0}
+						<p>{w.notDoneCount(notDoneCount)}</p>
+					{/if}
+				{/if}
+			</div>
 
-<style>
-.workout-dialog {
-	max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem);
-	overflow-y: auto;
-}
+			{#if doneCount > 0}
+				<div class="flex flex-col gap-2">
+					<label for={nameId} class="text-sm font-semibold text-ink">{w.name}</label>
+					<input id={nameId} type="text" bind:value={name} class="field">
+				</div>
+			{/if}
 
-.workout-dialog::backdrop {
-	background-color: rgb(0 0 0 / 0.55);
-}
+			{#if finishError}
+				{@render problem(w.finishFailed)}
+			{/if}
 
-@media (hover: hover) and (pointer: fine) {
-	.discard-btn:hover {
-		background-color: var(--color-surface);
-	}
-
-	.confirm-discard-btn:hover {
-		opacity: 0.9;
-	}
-}
-</style>
+			<div class="flex flex-col gap-2">
+				{#if doneCount > 0}
+					<Button type="submit" disabled={busy} class="w-full">{w.finishConfirm}</Button>
+				{/if}
+				<Button variant="quiet" disabled={busy} onclick={() => sheet?.dismiss()} class="w-full">
+					{w.keepGoing}
+				</Button>
+				<Button variant="danger" disabled={busy} onclick={askDiscard} class="w-full">
+					{w.discard}
+				</Button>
+			</div>
+		</form>
+	{/if}
+</Sheet>

@@ -1,7 +1,7 @@
 import { readSetting, writeSetting } from './storage';
 
 const KEY = 'theme';
-const BAR_COLOUR = { light: '#fafafa', dark: '#0a0a0a' } as const;
+const BAR_COLOUR = { light: '#f4f4f5', dark: '#0b0b0c' } as const;
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 

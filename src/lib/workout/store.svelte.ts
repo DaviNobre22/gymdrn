@@ -9,12 +9,20 @@ import {
 	type WorkoutSet,
 } from '#lib/db/types.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
+import { rest } from './rest.svelte';
 import { type SetField, type SetNumbers, SetState } from './set.svelte';
 
 export type { SetError, SetField } from './set.svelte';
 export type { SetState };
 export type WorkoutStatus = 'idle' | 'loading' | 'failed' | 'none' | 'open';
 export type ActionError = 'startFailed' | 'actionFailed' | 'changedElsewhere' | null;
+
+export interface CurrentSet {
+	exerciseId: string;
+	entry: SetState;
+	index: number;
+	count: number;
+}
 
 const UNDO_MS = 8000;
 
@@ -30,11 +38,12 @@ interface Batch {
 }
 
 let status = $state<WorkoutStatus>('idle');
+let loaded = $state(false);
 let workout = $state<Unstamped<Workout> | null>(null);
 let setsByExercise = $state<Record<string, SetState[]>>({});
 let lastSetsByExercise = $state.raw<Record<string, WorkoutSet[]>>({});
 let exercisesById = $state.raw<Record<string, Exercise>>({});
-let savedNotice = $state(false);
+let savedNotice = $state<{ id: string; name: string } | null>(null);
 let actionError = $state<ActionError>(null);
 let undoItem = $state.raw<UndoItem | null>(null);
 
@@ -123,11 +132,20 @@ function pending(): Batch | null {
 		},
 		remove: { sets: sent.flatMap(({ entry, row }) => (row ? [] : entry.id)) },
 		saved() {
+			let latest: { entry: SetState; doneAt: number } | null = null;
 			for (const { entry, rev, row } of sent) {
-				const late = entry.saved(rev, row?.doneAt ?? null);
+				const wasDone = entry.confirmedDoneAt;
+				const doneAt = row?.doneAt ?? null;
+				const late = entry.saved(rev, doneAt);
 				if (entry.rev === rev) dirty.delete(entry);
 				if (late) mark(entry, true);
+				if (row && doneAt === null && wasDone !== null) rest.unmark(entry.id);
+				if (entry.justMarked && doneAt !== null && doneAt > (latest?.doneAt ?? 0)) {
+					latest = { entry, doneAt };
+				}
+				if (doneAt !== null || !row) entry.justMarked = false;
 			}
+			if (latest) rest.start(latest.entry.workoutId, latest.entry.id, latest.doneAt);
 			savedWorkoutRev = rev;
 			if (dirty.size === 0 && workoutRev === rev) reported = false;
 		},
@@ -163,9 +181,10 @@ function finished(name: string): Batch | null {
 		put: { workouts: [record], sets: kept },
 		remove: { sets: gone },
 		saved() {
+			rest.clear();
 			reset('none');
 			actionError = null;
-			savedNotice = true;
+			savedNotice = { id: record.id, name: record.name };
 		},
 	};
 }
@@ -176,6 +195,7 @@ function discarded(): Batch | null {
 		put: {},
 		remove: { workouts: [workout.id] },
 		saved() {
+			rest.clear();
 			reset('none');
 			actionError = null;
 		},
@@ -198,11 +218,14 @@ async function read() {
 
 /** Puts what was read on screen, in place of everything in memory. */
 function show(data: Awaited<ReturnType<typeof read>>): void {
+	loaded = true;
 	if (!data) {
+		if (rest.workoutId !== null) rest.clear();
 		reset('none');
 		return;
 	}
 	const { open, sets, last } = data;
+	if (rest.workoutId !== null && rest.workoutId !== open.id) rest.clear();
 	const grouped: Record<string, SetState[]> = {};
 	for (const id of open.exerciseIds) grouped[id] = [];
 	for (const row of sets) {
@@ -211,7 +234,7 @@ function show(data: Awaited<ReturnType<typeof read>>): void {
 	}
 
 	reset('open');
-	savedNotice = false;
+	savedNotice = null;
 	seen = { id: open.id, updatedAt: open.updatedAt };
 	workout = {
 		id: open.id,
@@ -323,9 +346,62 @@ function fallbackValues(exerciseId: string, index: number): SetNumbers {
 	};
 }
 
+let lastRefresh = 0;
+
+/** Updates "Last" numbers after edits in history without touching typed values or pending writes. */
+async function refreshLastSets(shown: Unstamped<Workout>): Promise<void> {
+	const request = ++lastRefresh;
+	const ids = [...shown.exerciseIds];
+	try {
+		const db = await database();
+		const entries = await Promise.all(ids.map(async (id) => [id, await db.lastSets(id)] as const));
+		if (request !== lastRefresh || workout !== shown || status !== 'open') return;
+		const next = { ...lastSetsByExercise };
+		for (const [id, sets] of entries) {
+			if (workout.exerciseIds.includes(id)) next[id] = sets;
+		}
+		lastSetsByExercise = next;
+	} catch {
+		// Keep the old ones when the phone can't be read.
+	}
+}
+
+function currentSet(): CurrentSet | null {
+	if (status !== 'open' || !workout) return null;
+	const ids = workout.exerciseIds;
+	if (ids.length === 0) return null;
+
+	let lastDoneExerciseId: string | null = null;
+	let lastDoneAt = -Infinity;
+	for (const id of ids) {
+		for (const entry of setsByExercise[id] ?? []) {
+			if (entry.confirmedDoneAt !== null && entry.confirmedDoneAt >= lastDoneAt) {
+				lastDoneAt = entry.confirmedDoneAt;
+				lastDoneExerciseId = id;
+			}
+		}
+	}
+
+	const startIdx = lastDoneExerciseId ? Math.max(0, ids.indexOf(lastDoneExerciseId)) : 0;
+	for (let offset = 0; offset < ids.length; offset++) {
+		const exerciseId = ids[(startIdx + offset) % ids.length];
+		if (!exerciseId) continue;
+		const list = setsByExercise[exerciseId] ?? [];
+		const index = list.findIndex((entry) => entry.confirmedDoneAt === null);
+		if (index >= 0) {
+			const entry = list[index];
+			if (entry) return { exerciseId, entry, index, count: list.length };
+		}
+	}
+	return null;
+}
+
 export const workoutStore = {
 	get status() {
 		return status;
+	},
+	get loaded() {
+		return loaded;
 	},
 	get workout() {
 		return workout;
@@ -351,6 +427,9 @@ export const workoutStore = {
 	get notDoneCount(): number {
 		return allSets().filter((entry) => entry.confirmedDoneAt === null).length;
 	},
+	get current(): CurrentSet | null {
+		return currentSet();
+	},
 
 	/** The exercise just added, told once: the screen brings it into view. */
 	takeAdded(): string | null {
@@ -360,7 +439,12 @@ export const workoutStore = {
 	},
 
 	dismissSavedNotice(): void {
-		savedNotice = false;
+		savedNotice = null;
+	},
+
+	/** For a screen that tells it itself. */
+	dismissStartError(): void {
+		if (actionError === 'startFailed') actionError = null;
 	},
 
 	dismissChangeNotice(): void {
@@ -370,6 +454,7 @@ export const workoutStore = {
 	load(): Promise<void> {
 		if (status === 'open') {
 			void refreshExercises(false).catch(() => {});
+			if (workout) void refreshLastSets(workout);
 			return Promise.resolve();
 		}
 		if (loadPromise) return loadPromise;
@@ -379,6 +464,7 @@ export const workoutStore = {
 			try {
 				show(await read());
 			} catch {
+				loaded = true;
 				status = 'failed';
 			} finally {
 				loadPromise = null;
@@ -388,29 +474,79 @@ export const workoutStore = {
 		return loadPromise;
 	},
 
-	async start(): Promise<boolean> {
+	/** Loads the exercise names ahead, so that starting a routine needs no download. */
+	prepare(): void {
+		void refreshExercises(true).catch(() => {});
+	},
+
+	async start(routineId?: string): Promise<boolean> {
 		if (starting || status === 'open') return false;
 		starting = true;
-		savedNotice = false;
+		savedNotice = null;
 		if (actionError === 'startFailed') actionError = null;
+		let wrote = false;
 		try {
 			const db = await database();
 			// Another copy of the app may have started one.
 			if (!(await db.openWorkout())) {
-				const fresh: Unstamped<Workout> = {
-					id: newId(),
-					name: '',
-					startedAt: Date.now(),
-					finishedAt: OPEN,
-					exerciseIds: [],
-				};
-				await db.save({ workouts: [fresh] });
+				const workoutId = newId();
+				let fresh: Unstamped<Workout>;
+				let sets: Unstamped<WorkoutSet>[] = [];
+				if (routineId !== undefined) {
+					const routine = await db.get('routines', routineId);
+					if (!routine) {
+						actionError = 'startFailed';
+						return false;
+					}
+					const exerciseIds: string[] = [];
+					const seenIds = new Set<string>();
+					for (const exercise of routine.exercises) {
+						if (seenIds.has(exercise.exerciseId) || exercise.sets.length === 0) continue;
+						seenIds.add(exercise.exerciseId);
+						exerciseIds.push(exercise.exerciseId);
+						for (const [order, set] of exercise.sets.entries()) {
+							sets.push({
+								id: newId(),
+								workoutId,
+								exerciseId: exercise.exerciseId,
+								order,
+								kind: set.kind,
+								weight: set.weight,
+								reps: set.reps,
+								seconds: set.seconds,
+								doneAt: null,
+							});
+						}
+					}
+					fresh = {
+						id: workoutId,
+						name: routine.name,
+						startedAt: Date.now(),
+						finishedAt: OPEN,
+						exerciseIds,
+					};
+				} else {
+					fresh = {
+						id: workoutId,
+						name: '',
+						startedAt: Date.now(),
+						finishedAt: OPEN,
+						exerciseIds: [],
+					};
+				}
+				await db.save(sets.length > 0 ? { workouts: [fresh], sets } : { workouts: [fresh] });
+				wrote = true;
 			}
 			show(await read());
 			actionError = null;
 			return true;
 		} catch {
-			actionError = 'startFailed';
+			if (wrote) {
+				reset('failed');
+				actionError = null;
+			} else {
+				actionError = 'startFailed';
+			}
 			return false;
 		} finally {
 			starting = false;
@@ -522,13 +658,17 @@ export const workoutStore = {
 			const focusField = entry.fill(fallbackValues(entry.exerciseId, index));
 			if (focusField) {
 				entry.error = 'fillFirst';
+				entry.markFailed = false;
 				return { focusField };
 			}
 			entry.desiredDoneAt = Date.now();
+			entry.justMarked = true;
 		} else {
 			entry.desiredDoneAt = null;
+			entry.justMarked = false;
 		}
 		entry.error = null;
+		entry.markFailed = false;
 		mark(entry, true);
 		void write();
 		return {};
