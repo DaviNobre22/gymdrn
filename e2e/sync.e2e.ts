@@ -213,7 +213,7 @@ test('the history says that workouts are on their way instead of that there are 
 	await expect(second.getByText('Ana', { exact: true })).toBeVisible();
 	await second.getByRole('link', { name: 'History' }).tap();
 	await expect(second.getByText('Getting your workouts')).toBeVisible();
-	await expect(second.getByText(/No workouts yet/)).toHaveCount(0);
+	await expect(second.getByText('Finished workouts will show up here.')).toHaveCount(0);
 	release();
 	// Without leaving the screen.
 	await expect(second.getByRole('link', { name: /From the old phone/ })).toBeVisible();
