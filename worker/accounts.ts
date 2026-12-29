@@ -57,7 +57,7 @@ export async function readJson(
 	}
 }
 
-function readToken(header: string | undefined): string | null {
+export function readToken(header: string | undefined): string | null {
 	if (!header) return null;
 	const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header);
 	return match?.[1] ?? null;

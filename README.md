@@ -26,6 +26,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **Custom exercises:** add the ones the library doesn't have.
 - **History and records:** past workouts, a progress chart per exercise, and personal records.
 - **Account and sync:** sign in with a one-time invite code to back up your data and use it on another phone.
+- **Your own AI agent:** connect the Claude or ChatGPT you already use, to look at your training and change your routines. It can never change past workouts. (Being built.)
 - **Portuguese and English**, light and dark themes, weights in kg.
 
 ## Out of scope
@@ -33,7 +34,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - Publishing to the App Store and Google Play (the next stage, after the trial passes)
 - Exercise photos, animations and videos
 - Social feed, sharing and following friends
-- AI coach, ready-made training plans, nutrition and body measurements
+- An AI coach of our own, ready-made training plans, nutrition and body measurements
 - Smartwatch and health app integrations
 - Distance tracking for cardio
 - Weights in pounds
