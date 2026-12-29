@@ -112,7 +112,7 @@ async function handleStart(routineId?: string): Promise<void> {
 }
 
 /** After a failed start or a sync. What is on screen stays until the new list is read. */
-async function refreshRoutines(): Promise<void> {
+async function refreshRoutines(arrived?: Event): Promise<void> {
 	if (loadState === 'loading') return loadRoutines();
 	const request = ++loadRequest;
 	try {
@@ -123,7 +123,8 @@ async function refreshRoutines(): Promise<void> {
 		routines = list;
 		finished = past;
 		loadState = 'ready';
-		if (ordered.map(({ id }) => id).join() !== before) movedAt = performance.now();
+		// After a failed start the next tap is meant.
+		if (arrived && ordered.map(({ id }) => id).join() !== before) movedAt = performance.now();
 	} catch {
 		// The old list is still good, and a failed start is told by itself.
 	}
