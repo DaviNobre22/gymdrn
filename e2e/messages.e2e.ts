@@ -462,7 +462,7 @@ test.describe('with motion', () => {
 			await seed(page, { open });
 			// The first time ever, reading may take so long that the tab bar comes to help.
 			await page.goto('/');
-			await expect(page.locator('.glass')).toBeVisible();
+			await expect(page.locator('nav.glass, section.glass')).toBeVisible();
 			await page.addInitScript(() => {
 				window.seen = [];
 				const look = () => {

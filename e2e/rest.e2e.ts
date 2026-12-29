@@ -323,6 +323,7 @@ test('the Dock always has the next thing to do', async ({ page }) => {
 	// Nothing in it yet: the way to add the first exercise is here, and only here.
 	await expect(dock(page).getByRole('link', { name: 'Add exercise' })).toBeVisible();
 	await expect(page.getByRole('main')).toContainText('No exercises yet.');
+	await still(page);
 	const height = (await dock(page).boundingBox())?.height;
 	expect(height).toBe(72);
 	const same = async () => expect((await dock(page).boundingBox())?.height).toBe(height);
