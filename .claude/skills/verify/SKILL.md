@@ -13,27 +13,27 @@ Windows PowerShell 5.1, from the root of the checkout that has the change. Never
 This makes a new folder in `%TEMP%` for the server's database, logs and captures, and uses two free ports. A new port also means an empty phone database, and no service worker left from another checkout. Don't use 4173: `bun run perf` needs it.
 
 ```powershell
-bun install --frozen-lockfile
-bun run build
-if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
-
 function Get-FreePort { $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop(); $p }
 $run = Join-Path $env:TEMP ('gymdrn-verify-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory $run | Out-Null
+"run folder: $run"
+bun install --frozen-lockfile
+bun run build
+if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
 $port = Get-FreePort
 $inspector = Get-FreePort
 $env:CI = '1'
-node node_modules/wrangler/bin/wrangler.js d1 migrations apply gymdrn --local --persist-to "$run\state" | Select-Object -Last 5
+node node_modules/wrangler/bin/wrangler.js d1 migrations apply gymdrn --local --persist-to "$run\state" > "$run\migrations.log"
+if ($LASTEXITCODE -ne 0) { throw 'The migrations failed' }
 $server = Start-Process node -PassThru -WindowStyle Hidden -RedirectStandardOutput "$run\out.log" -RedirectStandardError "$run\err.log" -ArgumentList "node_modules/wrangler/bin/wrangler.js dev --port $port --inspector-port $inspector --persist-to `"$run\state`""
 @{ port = $port; id = $server.Id; started = $server.StartTime.ToString('o') } | ConvertTo-Json | Set-Content "$run\run.json"
 $ready = $false
 foreach ($i in 1..30) { try { if ((Invoke-RestMethod "http://127.0.0.1:$port/api/health" -TimeoutSec 5).ok) { $ready = $true; break } } catch { Start-Sleep 1 } }
 if (-not $ready) { Get-Content "$run\err.log" -Tail 20; throw 'The server is not ready' }
-"run folder: $run"
 "address: http://127.0.0.1:$port"
 ```
 
-Ready means the last two lines were printed. Keep both: variables don't survive to the next command. If it stops before that, still do part 5 with the newest `gymdrn-verify-*` folder. Use `127.0.0.1`, not `localhost`: Windows tries IPv6 first there, and each check would time out.
+Ready means the address was printed. Keep it and the run folder, printed first: variables don't survive to the next command. If it stops before the address, still do part 5, only with the folder this run printed. Never pick one by date: it can be another run's. Use `127.0.0.1`, not `localhost`: Windows tries IPv6 first there, and each check would time out.
 
 ## 2. Check first: right app, right build
 
@@ -144,6 +144,7 @@ Close the tab you opened with `t3_preview_close`. Then stop only the server this
 
 ```powershell
 $run = '<run folder>'
+if (-not (Test-Path "$run\run.json")) { 'No server was started'; return }
 $saved = Get-Content "$run\run.json" -Raw | ConvertFrom-Json
 $p = Get-Process -Id $saved.id -ErrorAction SilentlyContinue
 if ($p -and $p.StartTime.ToString('o') -eq $saved.started) { taskkill /PID $saved.id /T /F }
@@ -152,7 +153,7 @@ Start-Sleep 1
 git status --short
 ```
 
-`port free` must be `True`, and git must show only your change. The run folder can stay: it is in `%TEMP%` and has only made-up data.
+`port free` must be `True` if a server was started, and git must show only your change. The run folder can stay: it is in `%TEMP%` and has only made-up data.
 
 ## The live app, read-only
 

@@ -6,7 +6,7 @@ description: How the owner of gymdrn chooses between two good options. Read it b
 
 # Design principles
 
-Taken from what the owner decided up to 2026-12-29. The project is days old, so most rest on two decisions. When two principles disagree, ask.
+Taken from what the owner decided up to 2026-12-29. The project is days old, so most rest on one or two decisions. When two principles disagree, ask.
 
 1. **Pick what feels faster on the phone, even if it is less familiar or costs some download.** Keep the code small, trim first, and ask for a higher limit only when a feature or a smoother feel needs it.
    - Gives up: well-known libraries, and size limits that never move.
@@ -32,5 +32,5 @@ Taken from what the owner decided up to 2026-12-29. The project is days old, so 
 
 2026-12-29: 4 of 5 set-aside decisions (#16, #33, #40 and #42's half-made routine right; #17 missed). It wasn't a blind test: the tester's context had project notes and commit titles that gave away #33 and touched #17, #40 and #42. Only #16 was clean.
 
-- **The miss is an exception, not a principle:** for the new look, the owner started from zero instead of improving the screens there were (#17). One case is too few for a rule, so ask before a redesign.
+- **The miss is an exception, not a principle:** the owner chose to start the new look from zero instead of improving the screens there were. #17 is its first step, but doesn't record that choice. One case is too few for a rule, so ask before a redesign.
 - A small sample. Always ask about money, sign-in, migrations and deleting data.

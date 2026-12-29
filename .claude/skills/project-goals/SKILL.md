@@ -26,7 +26,7 @@ Values are from 2026-12-29, commit `5dce936`. A goal isn't a gate: bug fixes, se
 
 ## What must not get worse
 
-Build with `bun run build`, then run `node node_modules/@playwright/test/cli.js test <file>`, one at a time. `bun run perf` runs them all. From one PC, with Chrome slowed 4 times; CI's `perf` job is steadier. First-load code is full: a feature on the first screen trims first, then asks for more.
+Build with `bun run build`, then run `node node_modules/@playwright/test/cli.js test <file>`, one at a time. `bun run perf` runs them all, and the README has every limit. From one PC, with Chrome slowed 4 times; CI's `perf` job is steadier, but the syncing row is close to its limit there too. First-load code is full: a feature on the first screen trims first, then asks for more.
 
 | What                        | File in `e2e/`    | Today                       | Limit           |
 | --------------------------- | ----------------- | --------------------------- | --------------- |
