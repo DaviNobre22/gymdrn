@@ -430,25 +430,35 @@ test('with no routines, making the first one is the main thing to do', async ({ 
 	await title(page, 'New routine');
 });
 
-test('the shape shown while loading has the buttons where they will be', async ({
-	page,
-	context,
-}) => {
+test('the shape shown while the routines load is where they will be', async ({ page, context }) => {
 	await addRoutines(page, [
 		{ id: 'push', name: 'Push A' },
 		{ id: 'pull', name: 'Pull A' },
 	]);
-	const release = await holdDatabase(context);
-	await page.bringToFront();
-	await page.goto('/');
-	const shapes = page.locator('[data-skeleton] .grid > *');
+	const slow = await context.newPage();
+	// The answer with the routines never comes.
+	await slow.addInitScript(() => {
+		for (const { prototype } of [IDBObjectStore, IDBIndex]) {
+			const { getAll } = prototype;
+			prototype.getAll = function (this: IDBObjectStore & IDBIndex, ...args: []) {
+				const request = getAll.apply(this, args);
+				if ((this.objectStore ?? this).name === 'routines') {
+					request.addEventListener('success', (event) => event.stopImmediatePropagation());
+				}
+				return request;
+			};
+		}
+	});
+	await slow.goto('/');
+	const shapes = slow.locator('[data-skeleton] .grid > *');
 	await expect(shapes).toHaveCount(2);
 	const before = await place(shapes.first());
-	await release();
+	await page.bringToFront();
+	await page.goto('/');
 	const after = await place(link(page, 'New routine'));
-	// The card above can have a longer name, but not at first.
-	expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(24);
-	expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1);
+	for (const side of ['x', 'y', 'width', 'height'] as const) {
+		expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
+	}
 });
 
 test('exercises are moved, removed and brought back without dragging', async ({ page }) => {
