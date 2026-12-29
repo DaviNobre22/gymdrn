@@ -211,7 +211,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 	const send: Send = options.send ?? ((path, init) => fetch(path, init));
 	const onReceived = options.onReceived;
 	let running: Promise<RunResult> | null = null;
-	// Halved each time a request doesn't get through, so a weak signal still sends something.
+	// Halved each time a run doesn't get through, so a weak signal still sends something.
 	let batchBytes = MAX_BATCH_BYTES;
 
 	async function postJson(
@@ -462,10 +462,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				documents: batch.map((item) => item.doc),
 			};
 			const fetched = await postJson('/api/sync', request, token);
-			if (!fetched.ok) {
-				batchBytes = Math.max(MIN_BATCH_BYTES, batchBytes / 2);
-				return 'offline';
-			}
+			if (!fetched.ok) return 'offline';
 			const { response } = fetched;
 
 			if (response.status === 401) {
@@ -635,9 +632,16 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 
 		run(): Promise<RunResult> {
 			if (!running) {
-				running = withLock(executeRun).finally(() => {
-					running = null;
-				});
+				running = withLock(executeRun)
+					.then((result) => {
+						if (result === 'offline' || result === 'failed') {
+							batchBytes = Math.max(MIN_BATCH_BYTES, batchBytes / 2);
+						}
+						return result;
+					})
+					.finally(() => {
+						running = null;
+					});
 			}
 			return running;
 		},

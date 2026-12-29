@@ -12,7 +12,8 @@ app.use('/api/*', async (c, next) => {
 });
 
 app.onError((err, c) => {
-	console.error(err);
+	// Drizzle's own message lists the query's values: names, addresses and hashes.
+	console.error(err.cause ?? err);
 	const headers =
 		c.req.path.startsWith('/api/') && c.req.path !== '/api/health'
 			? { 'Cache-Control': 'no-store' }

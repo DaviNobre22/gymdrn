@@ -331,6 +331,21 @@ export async function applyDocument(
 			local.deletedAt !== next.deletedAt ||
 			!sameDocument(localDoc, merged)
 		) {
+			// As for workouts above: an open routine must notice an edit that won with the same time.
+			// A move alone is not one.
+			const { order, orderedAt } = merged.data;
+			if (
+				localDoc?.kind === 'routines' &&
+				next.deletedAt === null &&
+				next.updatedAt === localDoc.data.updatedAt &&
+				!sameDocument({ ...localDoc, data: { ...localDoc.data, order, orderedAt } }, merged)
+			) {
+				next.updatedAt += 1;
+				writes.push(
+					track(tx.objectStore('outbox').put({ kind: 'routines', id: next.id, change: newId() })),
+				);
+				bumped = true;
+			}
 			writes.push(track(store.put(next)));
 			changed = true;
 		}

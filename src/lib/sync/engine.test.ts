@@ -813,6 +813,47 @@ test('every request gives up after 30 seconds at most', async () => {
 	expect(await a.engine.run()).toBe('offline');
 });
 
+test('an open routine that lost to another edit with the same time is not written over', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const reps = (weight: number) => ({ kind: 'weight' as const, weight, reps: 8, seconds: null });
+	const push = routine({ exercises: [{ exerciseId: 'bench', sets: [80, 81, 82].map(reps) }] });
+	// Saved with a clock ahead, so the next edit on any phone gets the same time.
+	const now = Date.now();
+	vi.useFakeTimers({ toFake: ['Date'], now: now + 600_000 });
+	await a.db.save({ routines: [push] });
+	await settle(a, b);
+	vi.setSystemTime(now);
+	const open = [];
+	for (const phone of [a, b]) {
+		inHand.db = phone.db;
+		const editor = new RoutineEditor(push.id);
+		await editor.load();
+		open.push({ phone, editor });
+	}
+	for (const { phone, editor } of open) {
+		inHand.db = phone.db;
+		const edit =
+			phone === a
+				? editor.removeSet('bench', 0)
+				: editor.setNumbers('bench', 2, { weight: 99, reps: 8, seconds: null });
+		expect(await edit).toBe('saved');
+	}
+	await settle(a, b);
+	let lost = 0;
+	for (const { phone, editor } of open) {
+		const stored = await phone.db.get('routines', push.id);
+		if (JSON.stringify(stored?.exercises) === JSON.stringify(editor.routine?.exercises)) continue;
+		lost++;
+		inHand.db = phone.db;
+		expect(await editor.removeSet('bench', 0)).toBe('changed');
+		expect((await phone.db.get('routines', push.id))?.exercises).toEqual(stored?.exercises);
+	}
+	expect(lost).toBe(1);
+	await settle(a, b);
+	expect(await visible(a)).toEqual(await visible(b));
+	for (const phone of [a, b]) expect((await phone.engine.status()).waiting).toBe(0);
+});
+
 test('deleting a routine saved before places had their own time is not a move', async () => {
 	const a = await signedIn();
 	const r = routine();
@@ -832,7 +873,16 @@ test('deleting a routine saved before places had their own time is not a move', 
 	expect(kept).toMatchObject({ orderedAt: old.updatedAt });
 });
 
-test('a signal too weak for a full upload still gets everything through', async () => {
+test.each<[string, () => Response]>([
+	[
+		'the request never arrives',
+		() => {
+			throw new DOMException('Too slow', 'TimeoutError');
+		},
+	],
+	['the answer is cut', () => new Response('{"cursor":')],
+	['the server gives up', () => new Response(null, { status: 503 })],
+])('an upload too large to work, because %s, gets through in smaller parts', async (_, fail) => {
 	const [a, b] = [await signedIn(), await signedIn()];
 	const name = 'x'.repeat(20_000);
 	await a.db.save({ routines: Array.from({ length: 12 }, () => routine({ name })) });
@@ -842,7 +892,7 @@ test('a signal too weak for a full upload still gets everything through', async 
 		async (path, init) => {
 			const size = String(init?.body ?? '').length;
 			sizes.push(size);
-			if (size > limit) throw new DOMException('Too slow', 'TimeoutError');
+			if (size > limit) return fail();
 			return server.fetchApi(path, init);
 		};
 	a.signal.send = upTo(50_000);

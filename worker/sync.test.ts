@@ -150,6 +150,36 @@ test('an upload that fails halfway saves nothing, and works when sent again', as
 	expect(await everything(anaToo)).toEqual(upload);
 });
 
+test('the log of a failed query holds nothing about the person', async () => {
+	const { DB } = server.env;
+	const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+	server.env.DB = {
+		prepare: () => {
+			const statement = {
+				bind: () => statement,
+				raw: () => Promise.reject(new Error('D1 is gone')),
+				all: () => Promise.reject(new Error('D1 is gone')),
+				run: () => Promise.reject(new Error('D1 is gone')),
+				first: () => Promise.reject(new Error('D1 is gone')),
+			};
+			return statement;
+		},
+	} as unknown as D1Database;
+	const failed = await server.call('POST', '/api/sync', {
+		token: ana,
+		body: { cursor: 0, documents: [] },
+	});
+	server.env.DB = DB;
+	const text = logged.mock.calls
+		.flat()
+		.map((one) => String(one))
+		.join();
+	logged.mockRestore();
+	expect(failed.status).toBe(500);
+	expect(text).toContain('D1 is gone');
+	expect(text).not.toContain('params');
+});
+
 test('a page ends where the next one starts', async () => {
 	const ids = Array.from({ length: PAGE * 2 + 5 }, (_, i) => `w${String(i).padStart(3, '0')}`);
 	for (let i = 0; i < ids.length; i += MAX_DOCUMENTS) {
