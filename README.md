@@ -27,6 +27,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **History and records:** past workouts, a progress chart per exercise, and personal records.
 - **Account and sync:** sign in with a one-time invite code to back up your data and use it on another phone.
 - **Your own AI agent:** connect the Claude or ChatGPT you already use, to look at your training and change your routines. It can never change past workouts. (Being built.)
+- **Import from Hevy:** load the workouts file Hevy exports, to start with your past workouts. (Being built.)
 - **Portuguese and English**, light and dark themes, weights in kg.
 
 ## Out of scope
@@ -38,7 +39,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - Smartwatch and health app integrations
 - Distance tracking for cardio
 - Weights in pounds
-- Importing data from other apps
+- Importing data from apps other than Hevy
 - Public sign-up and payments
 
 ## Constraints
@@ -50,7 +51,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
   - first visit is usable in under 2.5 seconds on 4G
   - opening, exercise search and marking a set done take at most half of Hevy's time on the same phone
 - **Size and memory:**
-  - app code on first load: 86.5 KB compressed
+  - app code on first load: 87.5 KB compressed
   - total first download: 1 MB
   - storage on the phone: 5 MB when installed, 25 MB after 5 years of workouts
   - memory used by our code and data: 20 MB with 5 years of workouts, with no growth during a 90-minute workout

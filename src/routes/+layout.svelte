@@ -14,7 +14,14 @@ import type { LayoutProps } from './$types';
 
 let { children }: LayoutProps = $props();
 
-const onWorkoutScreen = $derived(page.url.pathname === '/');
+const path = $derived(page.url.pathname);
+const onWorkoutScreen = $derived(path === '/');
+const inNewRoutine = $derived(
+	path === '/routines/draft' ||
+		path === '/routines/draft/add' ||
+		(path === '/routines/new' && !page.url.searchParams.get('from')) ||
+		(path === '/exercises/new' && page.url.searchParams.get('routine') === 'draft'),
+);
 const showDock = $derived(onWorkoutScreen && workoutStore.status === 'open');
 let waitDone = $state(false);
 
@@ -32,7 +39,8 @@ $effect(() => {
 });
 
 const showTabBar = $derived(
-	!onWorkoutScreen || (workoutStore.status !== 'open' && (workoutStore.loaded || waitDone)),
+	!inNewRoutine &&
+		(!onWorkoutScreen || (workoutStore.status !== 'open' && (workoutStore.loaded || waitDone))),
 );
 
 onNavigate((navigation) => {

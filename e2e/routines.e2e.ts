@@ -195,7 +195,7 @@ test('a routine is made from scratch, and starts with one tap', async ({ page })
 	await title(page, 'New routine');
 	const name = page.getByRole('textbox', { name: 'Name', exact: true });
 	await expect(name).toBeFocused();
-	await button(page, 'Save routine').tap();
+	await button(page, 'Continue').tap();
 	await expect(page.getByRole('alert')).toHaveText('Give the routine a name.');
 	await expect(name).toBeFocused();
 	await name.fill('  Push A ');
@@ -204,7 +204,6 @@ test('a routine is made from scratch, and starts with one tap', async ({ page })
 
 	await title(page, 'Push A');
 	await expect(main(page)).toContainText('No exercises yet.');
-	await expect(button(page, 'Start Push A')).toHaveCount(0);
 	for (const exercise of ['Barbell Squat', 'Plank']) {
 		await link(page, 'Add exercise').tap();
 		await page.getByRole('searchbox').fill(exercise);
@@ -240,8 +239,7 @@ test('a routine is made from scratch, and starts with one tap', async ({ page })
 
 	await page.reload();
 	await expect(row(page, 'Barbell Squat', 2, '82.5 kg × last reps')).toBeVisible();
-	// Back is the start screen, not the form that is over.
-	await link(page, 'Workout').tap();
+	await button(page, 'Save routine').tap();
 	await title(page, 'Workout');
 	await expect(main(page)).toContainText('2 exercises · 3 sets');
 	await button(page, 'Start Push A').tap();
@@ -627,7 +625,7 @@ test('starting says it is under way, and a failed start can be tried again', asy
 
 test('a change that could not be saved says so, and works again', async ({ page }) => {
 	await addRoutines(page, [
-		{ id: 'push', name: 'Push A' },
+		{ id: 'push', name: 'Push A', daysAgo: 1 },
 		{ id: 'pull', name: 'Pull A' },
 	]);
 	await limitDatabase(page);
@@ -663,9 +661,10 @@ test('a change that could not be saved says so, and works again', async ({ page 
 	await expect(main(page).getByRole('listitem').first()).toContainText('Pull A');
 	await expect(main(page).getByRole('alert')).toHaveCount(0);
 
-	await page.goto('/routines/new');
-	await setFull(page, true);
+	await page.goto('/routines/new?from=past-push');
 	const name = page.getByRole('textbox', { name: 'Name', exact: true });
+	await expect(name).toHaveValue('Push A');
+	await setFull(page, true);
 	await name.fill('Legs');
 	await button(page, 'Save routine').tap();
 	await expect(page.getByRole('alert')).toHaveText(failed);
