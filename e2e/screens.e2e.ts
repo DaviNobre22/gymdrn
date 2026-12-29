@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { addDatabase } from './support/database';
+import { hiddenFocus, tooWide } from './support/layout';
 
 // Checks that every screen has to pass. Screens are found by themselves, but only in the state a
 // new phone shows. One with a parameter needs an example here, one that sends people elsewhere
@@ -96,35 +97,6 @@ async function open(page: Page, screen: string, workout: boolean) {
 	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
 }
 
-/** What sticks out of the page sideways, or '' when it all fits. */
-const tooWide = (page: Page) =>
-	page.evaluate(() => {
-		const { scrollWidth, clientWidth } = document.documentElement;
-		if (scrollWidth <= clientWidth) return '';
-		// The innermost element whose text sticks out of it.
-		const wide = [...document.querySelectorAll('main *')].findLast(
-			(element) => element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1,
-		);
-		return `${scrollWidth - clientWidth} px too wide: ${wide?.outerHTML.slice(0, 120)}`;
-	});
-
-/** What the focus is on when something covers it or it is off the screen, or ''. */
-const hiddenFocus = (page: Page) =>
-	page.evaluate(() => {
-		const focused = document.activeElement;
-		if (!focused || focused === document.body) return '';
-		// These are hidden, and what people see is the label or the chart around them.
-		const seen = focused.matches('[type="checkbox"], [type="radio"], [type="range"]')
-			? (focused.closest('label, [data-chart]') ?? focused)
-			: focused;
-		const { left, width, top, bottom } = seen.getBoundingClientRect();
-		const clear = [top + 4, bottom - 4].every((y) => {
-			const above = document.elementFromPoint(left + width / 2, y);
-			return !!above && seen.contains(above);
-		});
-		return clear ? '' : seen.outerHTML.slice(0, 120);
-	});
-
 for (const { screen, workout } of cases) {
 	test.describe(`/${screen}${workout ? ' with an open workout' : ''}`, () => {
 		for (const width of [360, 390]) {
@@ -133,7 +105,7 @@ for (const { screen, workout } of cases) {
 				await open(page, screen, workout);
 				expect(await tooWide(page)).toBe('');
 				const fields = page.locator(
-					'main :is(textarea, input:not([type="checkbox"], [type="radio"], [type="number"]))',
+					'main :is(textarea, input:not([type="checkbox"], [type="radio"], [type="number"], [type="file"]))',
 				);
 				for (const field of await fields.all()) {
 					// A search finds the saved name, and then nothing, which offers to create it.

@@ -610,6 +610,19 @@ test('remembers how an exercise was matched last time', async () => {
 	]);
 });
 
+test('a look tells the dates of the new workouts only', async () => {
+	const first = file(bench());
+	const [{ startedAt: march9 = 0 } = {}] = first.workouts;
+	expect(await checkImport(db, first)).toMatchObject({ from: march9, to: march9 });
+	await saveImport(db, first, matches);
+	expect(await checkImport(db, first)).toMatchObject({ from: null, to: null });
+
+	const third = { start_time: '12 Mar 2026, 08:00', end_time: '12 Mar 2026, 09:00' };
+	const newer = file(bench({ ...third }), bench(), bench({ ...second }));
+	const [, march11, march12] = newer.workouts.map(({ startedAt }) => startedAt);
+	expect(await checkImport(db, newer)).toMatchObject({ from: march11, to: march12 });
+});
+
 test('saves 5 years of workouts', async () => {
 	const rows: Row[] = [];
 	for (let day = 0; day < 1000; day++) {

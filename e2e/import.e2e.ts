@@ -1,0 +1,400 @@
+import { expect, type Page, test } from '@playwright/test';
+import type { CustomExercise, Workout, WorkoutSet } from '../src/lib/db/types';
+import { hevyFile, type Row, row } from '../src/lib/import/test/hevy-file';
+import { scan } from './support/accessibility';
+import { addDatabase } from './support/database';
+import { hiddenFocus, tooWide } from './support/layout';
+import { ownerApi } from './support/server';
+import { controlWrites } from './support/writes';
+
+const SCREEN = '/settings/import';
+const day2 = { start_time: '11 Mar 2026, 08:00', end_time: '11 Mar 2026, 09:00' };
+const day3 = { start_time: '12 Mar 2026, 08:00', end_time: '12 Mar 2026, 09:00' };
+const bench = (more: Partial<Row> = {}) => row(more);
+const squat = (more: Partial<Row> = {}) => row({ exercise_title: 'Squat (Barbell)', ...more });
+const sled = (more: Partial<Row> = {}) => row({ exercise_title: 'Sled (Machine)', ...more });
+/** 2 workouts, 4 sets, 3 exercises: 2 the library has and 1 it doesn't. */
+const usual = [bench(), bench({ set_index: '1', reps: '6' }), sled(), squat(day2)];
+
+const BENCH = 'Barbell Bench Press - Medium Grip';
+const OWN = 'Added as your own exercises';
+const MATCHED = 'Matched to our library';
+const ALREADY_OWN = 'Already your own exercises';
+
+const title = (page: Page) => page.getByRole('heading', { level: 1 });
+const button = (page: Page, name: string | RegExp) =>
+	page.getByRole('button', { name, exact: typeof name === 'string' });
+const group = (page: Page, name: string) =>
+	page.getByRole('region', { name: new RegExp(`^${name} · \\d+$`) });
+const rows = (page: Page, name: string) => group(page, name).getByRole('listitem');
+const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+
+async function pick(page: Page, text: string, name = 'Choose file') {
+	const chooser = page.waitForEvent('filechooser');
+	await button(page, name).tap();
+	await (await chooser).setFiles({
+		...{ name: 'workouts.csv', mimeType: 'text/csv' },
+		buffer: Buffer.from(text),
+	});
+}
+
+async function review(page: Page, all: readonly Row[]) {
+	await page.goto(SCREEN);
+	await pick(page, hevyFile(all));
+	await expect(title(page)).toHaveText('Check your import');
+}
+
+async function importAll(page: Page, all: readonly Row[], count: number) {
+	await review(page, all);
+	await button(page, /^Import \d/).tap();
+	await expect(title(page)).toHaveText(count === 1 ? '1 workout added' : `${count} workouts added`);
+}
+
+/** Everything on the phone, as the app reads it. */
+async function saved(page: Page) {
+	await addDatabase(page);
+	return page.evaluate(async () => {
+		const db = await gymdrnDatabase.openDatabase();
+		const rows = await db.transact(
+			['workouts', 'sets', 'customExercises'],
+			'readonly',
+			undefined,
+			(tx) =>
+				Promise.all([
+					tx.objectStore('workouts').getAll(),
+					tx.objectStore('sets').getAll(),
+					tx.objectStore('customExercises').getAll(),
+				]),
+		);
+		db.close();
+		return rows as unknown as [Workout[], WorkoutSet[], CustomExercise[]];
+	});
+}
+
+const exerciseIds = async (page: Page) => {
+	const [, sets] = await saved(page);
+	return [...new Set(sets.map((set) => set.exerciseId))].sort();
+};
+
+test('a Hevy file is shown first, then saved, and is in the history', async ({ page }) => {
+	await page.goto('/settings');
+	await page.getByRole('link', { name: /^Import from Hevy/ }).tap();
+	await expect(title(page)).toHaveText('Import from Hevy');
+	await expect(page.getByText('Export Data, then Export Workouts')).toBeVisible();
+	await pick(page, hevyFile(usual));
+
+	await expect(title(page)).toHaveText('Check your import');
+	await expect(title(page)).toBeFocused();
+	const main = page.getByRole('main');
+	for (const text of [/2\s*workouts/, /4\s*sets/, /3\s*exercises/]) {
+		await expect(main).toContainText(text);
+	}
+	await expect(main).toContainText('Mar 9, 2026 – Mar 11, 2026');
+	await expect(rows(page, OWN)).toHaveCount(1);
+	await expect(rows(page, OWN)).toContainText('Sled (Machine)');
+	await expect(rows(page, OWN)).toContainText('Your own exercise');
+	await expect(rows(page, OWN)).toContainText('1 set');
+	await expect(rows(page, MATCHED)).toHaveCount(2);
+	await expect(rows(page, MATCHED).first()).toContainText(BENCH);
+	await expect(rows(page, MATCHED).first()).toContainText('Hevy: Bench Press (Barbell)');
+	await expect(rows(page, MATCHED).first()).toContainText('2 sets');
+	await expect(group(page, ALREADY_OWN)).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Stays in Hevy' })).toHaveCount(0);
+	const [before] = await saved(page);
+	expect(before, 'nothing is saved before the button').toEqual([]);
+
+	await button(page, 'Import 2 workouts').tap();
+	await expect(title(page)).toHaveText('2 workouts added');
+	await expect(title(page)).toBeFocused();
+	await expect(main).toContainText('They are saved on this phone.');
+	await expect(main, 'there is no account').not.toContainText('backup');
+	const [workouts, sets, own] = await saved(page);
+	expect([workouts.length, sets.length]).toEqual([2, 4]);
+	expect(own).toMatchObject([{ name: 'Sled (Machine)' }]);
+
+	await page.getByRole('link', { name: 'See history' }).tap();
+	await expect(title(page)).toHaveText('History');
+	await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2);
+	await page.getByRole('main').getByRole('listitem').last().tap();
+	await expect(page.getByRole('main')).toContainText(BENCH);
+	await expect(page.getByRole('main')).toContainText('Sled (Machine)');
+});
+
+test('matches are fixed by hand, and a newer export remembers them', async ({ page }) => {
+	await review(page, usual);
+	// An own exercise becomes one of the library's, found by searching.
+	await button(page, /^Sled \(Machine\)/).tap();
+	const sledSheet = sheet(page, 'Sled (Machine)');
+	await expect(sledSheet).toContainText('1 set in Hevy');
+	const keep = (name: string) =>
+		sheet(page, name).getByRole('button', { name: /^Keep as my own exercise/ });
+	await expect(keep('Sled (Machine)')).toHaveAttribute('aria-pressed', 'true');
+	await sledSheet.getByRole('button', { name: 'Search the library' }).tap();
+	const search = sledSheet.getByRole('searchbox', { name: 'Search exercises' });
+	await expect(search).toBeFocused();
+	await expect(sledSheet.getByRole('listitem')).toHaveCount(20);
+	await expect(sledSheet).toContainText('Type more to see others.');
+	await search.fill('plank');
+	await expect(sledSheet, 'a plank is timed, a sled is not').toContainText('No exercises found.');
+	await search.fill('leg press');
+	await sledSheet.getByRole('listitem').getByText('Leg Press', { exact: true }).tap();
+	const legPress = sledSheet.getByRole('button', { name: /^Leg Press/ });
+	await expect(legPress).toHaveAttribute('aria-pressed', 'true');
+	await expect(legPress).toBeFocused();
+	await expect(search).toHaveCount(0);
+	await sledSheet.getByRole('button', { name: 'Done' }).tap();
+	await expect(sledSheet).toBeHidden();
+	await expect(group(page, OWN)).toHaveCount(0);
+	await expect(button(page, /^Leg Press.*Hevy: Sled \(Machine\)/)).toBeFocused();
+
+	// A match that is wrong becomes an own exercise, also when the sheet is just dismissed.
+	await button(page, /^Barbell Squat/).tap();
+	await expect(
+		sheet(page, 'Squat (Barbell)').getByRole('button', { name: /^Barbell Squat/ }),
+	).toHaveAttribute('aria-pressed', 'true');
+	await keep('Squat (Barbell)').tap();
+	await page.keyboard.press('Escape');
+	await expect(rows(page, OWN)).toContainText('Squat (Barbell)');
+	await expect(button(page, /^Squat \(Barbell\)/)).toBeFocused();
+
+	await button(page, 'Import 2 workouts').tap();
+	await expect(title(page)).toHaveText('2 workouts added');
+	const [, sets, own] = await saved(page);
+	expect(own.map(({ name }) => name)).toEqual(['Squat (Barbell)']);
+	const ids = [...new Set(sets.map((set) => set.exerciseId))].sort();
+	expect(ids).toEqual(['Barbell_Bench_Press_-_Medium_Grip', 'Leg_Press', own[0]?.id].sort());
+
+	await review(page, [...usual, sled(day3), squat(day3)]);
+	const main = page.getByRole('main');
+	await expect(main).toContainText('2 workouts in this file are already in gymdrn.');
+	await expect(main).toContainText(/1\s*workout\b/);
+	await expect(main).toContainText('Mar 12, 2026');
+	await expect(main).not.toContainText('Mar 9, 2026');
+	await expect(rows(page, MATCHED)).toHaveText([/^Leg Press/]);
+	await expect(rows(page, ALREADY_OWN)).toHaveText([/^Squat \(Barbell\)/]);
+	await button(page, 'Import 1 workout').tap();
+	await expect(title(page)).toHaveText('1 workout added');
+	expect(await exerciseIds(page)).toEqual(ids);
+});
+
+test('the same file again adds nothing and says so', async ({ page }) => {
+	await importAll(page, usual, 2);
+	const before = await saved(page);
+	await page.goto(SCREEN);
+	await pick(page, hevyFile(usual));
+	await expect(title(page)).toHaveText('Nothing new');
+	await expect(title(page)).toBeFocused();
+	await expect(page.getByRole('main')).toContainText(
+		'All 2 workouts in this file are already in gymdrn. Nothing was changed.',
+	);
+	expect(await saved(page)).toEqual(before);
+	await pick(page, hevyFile([sled(day3)]), 'Choose another file');
+	await expect(title(page)).toHaveText('Check your import');
+});
+
+test('a file that can’t be imported gets a clear reason, and another can be chosen', async ({
+	page,
+}) => {
+	await page.goto(SCREEN);
+	const whole = hevyFile(usual);
+	const cases = [
+		['measurements,weight\n1,2', 'This isn’t a Hevy workouts file.'],
+		[hevyFile([]), 'This file has no workouts to import.'],
+		[hevyFile([bench({ start_time: 'someday' })]), 'We couldn’t read the dates in this file.'],
+		[whole.slice(0, -40), 'This file is damaged or incomplete.'],
+		[' '.repeat(20_000_001), 'This isn’t a Hevy workouts file.'],
+	] as const;
+	let name = 'Choose file';
+	for (const [text, reason] of cases) {
+		await pick(page, text, name);
+		name = 'Choose another file';
+		await expect(page.getByRole('alert')).toContainText(reason);
+		await expect(page.getByRole('alert')).toContainText('Nothing was saved.');
+		await expect(button(page, name)).toBeFocused();
+	}
+	// The same file, chosen twice, is read twice.
+	await pick(page, cases[0][0], name);
+	await expect(page.getByRole('alert')).toContainText(cases[0][1]);
+	await pick(page, whole, name);
+	await expect(title(page)).toHaveText('Check your import');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('everything that stays in Hevy is listed', async ({ page }) => {
+	await review(page, [
+		bench({ set_type: 'warmup' }),
+		bench({ set_index: '1', exercise_notes: 'Slow', description: 'Good day', superset_id: '0' }),
+		bench({ set_index: '2', rpe: '8', distance_km: '1', duration_seconds: '30' }),
+		bench({ set_index: '3', reps: '', weight_kg: '' }),
+		row({ exercise_title: 'Carry', reps: '', weight_kg: '20', duration_seconds: '40' }),
+		row({ exercise_title: 'Carry', set_index: '1', reps: '', duration_seconds: '40' }),
+	]);
+	const stays = page.getByRole('region', { name: 'Stays in Hevy' });
+	for (const text of [
+		'1 warm-up set',
+		'1 exercise note',
+		'1 workout description',
+		'Supersets on 1 exercise.',
+		'The effort (RPE) of 1 set.',
+		'The distance of 1 set.',
+		'1 set with no reps or time',
+		'The weight of 2 timed sets.',
+		'The time of 1 set with reps.',
+	]) {
+		await expect(stays).toContainText(text);
+	}
+});
+
+test('long groups show 4 exercises until asked, and a fixed one is never hidden', async ({
+	page,
+}) => {
+	const many = Array.from({ length: 7 }, (_, i) =>
+		Array.from({ length: 9 - i }, (_, n) =>
+			row({ exercise_title: `Odd machine ${i + 1}`, set_index: String(n) }),
+		),
+	).flat();
+	await review(page, [...many, bench()]);
+	await expect(rows(page, OWN)).toHaveCount(4);
+	// Has the fewest sets, so it goes last.
+	await button(page, /^Barbell Bench Press/).tap();
+	const dialog = sheet(page, 'Bench Press (Barbell)');
+	await dialog.getByRole('button', { name: /^Keep as my own/ }).tap();
+	await dialog.getByRole('button', { name: 'Done' }).tap();
+	await expect(rows(page, OWN)).toHaveCount(8);
+	await expect(button(page, /^Bench Press \(Barbell\)/)).toBeFocused();
+	await expect.poll(() => hiddenFocus(page)).toBe('');
+
+	await review(page, many);
+	await button(page, 'Show all 7').tap();
+	await expect(rows(page, OWN)).toHaveCount(7);
+	await expect(button(page, /^Odd machine 5/)).toBeFocused();
+	await expect(button(page, 'Show all 7')).toHaveCount(0);
+});
+
+test('a failed save adds nothing, keeps the choices and can be tried again', async ({ page }) => {
+	await controlWrites(page);
+	await review(page, usual);
+	await button(page, /^Barbell Squat/).tap();
+	const dialog = sheet(page, 'Squat (Barbell)');
+	await dialog.getByRole('button', { name: /^Keep as my own/ }).tap();
+	await dialog.getByRole('button', { name: 'Done' }).tap();
+	await page.evaluate(() => {
+		window.writes = 'abort';
+	});
+	await button(page, 'Import 2 workouts').tap();
+	await expect(page.getByRole('alert')).toContainText(
+		'Couldn’t save the import. Nothing was added.',
+	);
+	expect(await saved(page)).toEqual([[], [], []]);
+	await expect(rows(page, OWN)).toHaveCount(2);
+
+	// A slow save says so, and a second tap changes nothing.
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await button(page, 'Import 2 workouts').tap();
+	await expect(button(page, 'Importing…')).toHaveAttribute('aria-disabled', 'true');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await button(page, 'Importing…').dispatchEvent('click');
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await expect(title(page)).toHaveText('2 workouts added');
+	const [workouts, sets, own] = await saved(page);
+	expect([workouts.length, sets.length, own.length]).toEqual([2, 4, 2]);
+});
+
+test('imports with no signal', async ({ page, context }) => {
+	await page.goto('/');
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await expect(title(page)).toBeVisible();
+	await context.setOffline(true);
+	await importAll(page, usual, 2);
+	expect((await saved(page))[0]).toHaveLength(2);
+});
+
+test('with an account, a stuck network never holds the import, and it is backed up after', async ({
+	page,
+	context,
+	request,
+}) => {
+	const owner = await ownerApi(request);
+	const { id, code } = await owner.invite('Ana');
+	await page.goto('/settings/account');
+	await page.getByRole('textbox', { name: 'Invite code' }).fill(code);
+	await button(page, 'Sign in').tap();
+	await expect(page.getByTestId('sync-status')).toContainText('Everything is backed up');
+
+	let asked = 0;
+	await context.route('**/api/sync', () => {
+		asked++;
+	});
+	await importAll(page, usual, 2);
+	expect(asked, 'it looks for newer data first').toBeGreaterThan(0);
+	await expect(page.getByRole('main')).toContainText(
+		'Your backup catches up when there is signal.',
+	);
+
+	await context.unroute('**/api/sync');
+	await page.goto('/settings/account');
+	await expect(page.getByTestId('sync-status')).toContainText('Everything is backed up');
+	const documents = await owner.saved(id);
+	expect(documents.filter(({ data }) => data.id.startsWith('hevy-2026'))).toHaveLength(2);
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+	test.describe(colorScheme, () => {
+		test.use({ colorScheme, viewport: { width: 360, height: 740 } });
+
+		test('every step fits a small phone and is accessible', async ({ page }) => {
+			const long = 'Desenvolvimento'.repeat(6);
+			const check = async (step: string) => {
+				expect(await tooWide(page), step).toBe('');
+				expect((await scan(page)).violations, step).toEqual([]);
+			};
+			await page.goto(SCREEN);
+			await check('start');
+			await pick(page, 'no');
+			await expect(page.getByRole('alert')).toBeVisible();
+			await check('error');
+			await review(page, [
+				row({ exercise_title: long }),
+				bench({ set_type: 'warmup' }),
+				...Array.from({ length: 6 }, (_, i) => row({ exercise_title: `Odd machine ${i}` })),
+				...usual,
+			]);
+			await check('review');
+			for (let stop = 1; stop <= 14; stop++) {
+				await page.keyboard.press('Tab');
+				await expect.poll(() => hiddenFocus(page), `Tab ${stop}`).toBe('');
+			}
+			await button(page, new RegExp(`^${long}`)).tap();
+			await expect(sheet(page, long)).toBeVisible();
+			await page.waitForTimeout(400);
+			await check('sheet');
+			await sheet(page, long).getByRole('button', { name: 'Search the library' }).tap();
+			await expect(sheet(page, long).getByRole('listitem')).toHaveCount(20);
+			await page.waitForTimeout(400);
+			await check('search');
+			await page.keyboard.press('Escape');
+			await button(page, 'Import 2 workouts').tap();
+			await expect(title(page)).toHaveText('2 workouts added');
+			await check('done');
+		});
+	});
+}
+
+test.describe('in Portuguese', () => {
+	test.use({ locale: 'pt-BR' });
+
+	test('the import speaks Portuguese and matches Portuguese names', async ({ page }) => {
+		await page.goto('/settings');
+		await page.getByRole('link', { name: /^Importar do Hevy/ }).tap();
+		await pick(page, hevyFile([squat(), sled()]), 'Escolher arquivo');
+		await expect(title(page)).toHaveText('Confira a importação');
+		await expect(button(page, /^Agachamento com Barra.*Hevy: Squat \(Barbell\)/)).toBeVisible();
+		await button(page, 'Importar 1 treino').tap();
+		await expect(title(page)).toHaveText('1 treino adicionado');
+	});
+});
