@@ -9,4 +9,5 @@
 - No exercise photos, no scraped content: exercise text comes from `yuhonas/free-exercise-db` (EN) and `gugeldev/exercicios-bd-ptbr` (PT). Ask before adding another source.
 - `bun run perf` tests the built app through `wrangler dev`; the service worker doesn't exist in `bun run dev`.
 - `perf` runs in Chrome only. Changes to storage, the service worker or the rest timer also need a check on a real iPhone.
-- Deploys are mine to run.
+- Merging into `main` puts it live: Cloudflare applies the migrations, then deploys. Never run the `go-live` script or a remote `wrangler` command yourself.
+- A migration must also work with the version already live, because a rollback doesn't undo it. I merge every PR that has one, also under `/autopilot`.

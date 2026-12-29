@@ -7,6 +7,8 @@
 			"PowerShell(bun install --frozen-lockfile)"
 		],
 		"deny": [
+			"Bash(*go-live*)",
+			"PowerShell(*go-live*)",
 			"Bash(*wrangler*deploy*)",
 			"PowerShell(*wrangler*deploy*)",
 			"Bash(*wrangler*delete*)",

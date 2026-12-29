@@ -19,7 +19,7 @@ You are the orchestrator, in this session. You plan, write the red tests, verify
 | C    | #4                 | Needs the library                                      |
 | D    | #5 and #7 together | Timer screen; history and records                      |
 | E    | #6 and #8 together | Routines; sync needs the save path that #7 finishes    |
-| F    | #9                 | Prepare only: the deploy and the phone checks are mine |
+| F    | #9                 | Prepare only: Cloudflare and the phone checks are mine |
 
 - At most two issues at once, each in its own worktree. If their specs turn out to share files (other than `package.json` and `bun.lock`), do them one by one.
 - Merge one PR at a time. The other then takes in `main`, passes the checks again, and gets a new gate.
@@ -58,13 +58,15 @@ If the PR only took in `main` since the review, reread the merged result and run
 
 **Guard and `main`:** `guard.ps1` puts every test file back to the red commit, and deletes newer ones. Run it before taking in `main`. After merging `main`, or adding tests yourself, commit that and record it as the new red commit. Never run the guard against an older one. Never set `review` to get past a red or missing check, and never touch branch protection.
 
-Then wait for CI with `watch_pull_request`, and run `gh pr merge <number> --squash --match-head-commit <sha>`. Confirm with `gh pr view <number> --json state`, whatever the merge command printed. Then update `main`, remove the worktrees, delete the local and remote branches, wait for CI on `main` to pass, and start whatever that unblocked.
+**A PR that adds or changes anything in `worker/migrations/` is mine to merge**, because merging puts it live and a rollback doesn't undo a migration. Gate it, leave it open, skip what depends on it, and list it at the end.
+
+For any other PR, wait for CI with `watch_pull_request`, and run `gh pr merge <number> --squash --match-head-commit <sha>`. Confirm with `gh pr view <number> --json state`, whatever the merge command printed. Then update `main`, remove the worktrees, delete the local and remote branches, wait for CI on `main` to pass, and start whatever that unblocked.
 
 ## Stop rules
 
 - An issue is stuck after three failed attempts or two rejected reviews: leave its PR as a draft with what failed, skip what depends on it, and go on with the rest.
-- `main` goes red after a merge: one attempt to fix it, then revert, both through a gated PR. If it's still red, stop merging and end the turn.
+- `main` goes red after a merge: one attempt to fix it, then revert, both through a gated PR. Reverting a PR with a migration is my call. If it's still red, stop merging and end the turn.
 - Out of quota, or no allowed writer or no Opus reviewer is left: save the progress file, say what's waiting, and end the turn.
-- Never deploy, run remote `wrangler` commands, raise a limit, or add an account or paid service.
+- Merging is what puts it live. Never deploy by hand, run remote `wrangler` commands, raise a limit, or add an account or paid service.
 
 At the end: what merged, what's stuck and why, decisions I might want to change, everything not verified (above all on the iPhone), and the exact steps for my part of #9.
