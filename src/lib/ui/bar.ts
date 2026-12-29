@@ -10,11 +10,7 @@ export function takePlace(bar: HTMLElement): void {
 	if (previous === null) return;
 
 	for (const child of bar.children) {
-		child.animate([{ opacity: 0 }, { opacity: 1 }], {
-			duration: 160,
-			easing: EASE,
-			fill: 'backwards',
-		});
+		child.animate({ opacity: [0, 1] }, { duration: 160, easing: EASE });
 	}
 	if (previous === height || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 	const padding = Number.parseFloat(getComputedStyle(bar).paddingTop);
@@ -22,8 +18,8 @@ export function takePlace(bar: HTMLElement): void {
 	bar.animate(
 		[
 			{ minHeight: `${previous}px`, paddingBlock: `${fromPadding}px` },
-			{ minHeight: `${height}px`, paddingBlock: `${padding}px` },
+			{ minHeight: `${height}px` },
 		],
-		{ duration: 160, easing: EASE, fill: 'backwards' },
+		{ duration: 160, easing: EASE },
 	);
 }

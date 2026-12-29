@@ -109,7 +109,7 @@ $effect(() => {
 
 <div aria-live="polite" class="sr-only">{rest.over ? w.dock.over : ''}</div>
 
-<aside aria-label={w.dock.over} class={['message alert-wrap fixed', showToast && 'open']}>
+<aside aria-label={w.dock.over} class={['message alert-wrap', showToast && 'open']}>
 	<div class="glass mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4">
 		<p class="min-w-0 truncate text-sm font-medium text-ink">{w.dock.over}</p>
 		<Button variant="plain" href="/" class="shrink-0 rounded-[20px]!">
