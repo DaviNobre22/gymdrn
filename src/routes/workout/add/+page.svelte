@@ -51,7 +51,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 	<ExerciseList
 		title={w.addExerciseTitle}
 		back={{ href: '/', label: w.back }}
-		addToWorkout
+		createQuery="add=1"
 		onSelect={handleSelect}
 		{selectError}
 	/>

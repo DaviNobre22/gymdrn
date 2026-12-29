@@ -1,0 +1,702 @@
+<script lang="ts">
+import { onMount, tick, untrack } from 'svelte';
+import type { RoutineExercise, WorkoutSet } from '#lib/db/types.ts';
+import { loadExercises } from '#lib/exercises/library.ts';
+import type { Exercise } from '#lib/exercises/types.ts';
+import { formatSet, formatValue } from '#lib/history/format.ts';
+import SetEditSheet from '#lib/history/SetEditSheet.svelte';
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import { type Result, RoutineEditor } from '#lib/routines/editor.svelte.ts';
+import { markRoutineDeleted, takeRoutineAdded } from '#lib/routines/list-state.ts';
+import RoutineOptionsSheet from '#lib/routines/RoutineOptionsSheet.svelte';
+import { setCount } from '#lib/routines/routines.ts';
+import Button from '#lib/ui/Button.svelte';
+import Icon from '#lib/ui/Icon.svelte';
+import Screen from '#lib/ui/Screen.svelte';
+import Sheet from '#lib/ui/Sheet.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
+import Toast from '#lib/ui/Toast.svelte';
+import { workoutStore } from '#lib/workout/store.svelte.ts';
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+
+const UNDO_MS = 8000;
+const STARTING_DELAY_MS = 150;
+
+const w = $derived(i18n.messages.workout);
+const h = $derived(i18n.messages.history);
+const r = $derived(i18n.messages.routines);
+const routineId = $derived(page.params.id ?? '');
+
+type RoutineSet = RoutineExercise['sets'][number];
+
+let editor = $state.raw<RoutineEditor | null>(null);
+let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
+let pageError = $state<'changed' | 'failed' | null>(null);
+let startError = $state(false);
+let starting = $state(false);
+let showStarting = $state(false);
+let startingTimer: ReturnType<typeof setTimeout> | null = null;
+
+let undoVisible = $state(false);
+let undoTimer: ReturnType<typeof setTimeout> | null = null;
+let undoInfo = $state.raw<
+	| { kind: 'set'; exerciseId: string; index: number }
+	| { kind: 'exercise'; exerciseId: string }
+	| null
+>(null);
+let undoBusy = false;
+let pendingReveal = $state<string | null>(null);
+let generation = 0;
+
+let optionsBtnEl = $state<HTMLElement | undefined>(undefined);
+let undoBtnEl = $state<HTMLElement | undefined>(undefined);
+let setSheet = $state<ReturnType<typeof SetEditSheet> | undefined>(undefined);
+let routineOptionsSheet = $state<ReturnType<typeof RoutineOptionsSheet> | undefined>(undefined);
+let exerciseOptionsSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
+let editingSet = $state.raw<{ exerciseId: string; index: number } | null>(null);
+let optionsFor = $state.raw<{
+	exerciseId: string;
+	name: string;
+	isFirst: boolean;
+	isLast: boolean;
+} | null>(null);
+
+const sectionEls: Record<string, HTMLElement | undefined> = {};
+const headingEls: Record<string, HTMLHeadingElement | undefined> = {};
+const exOptionsBtnEls: Record<string, HTMLElement | undefined> = {};
+const rowEls: Record<string, HTMLElement | undefined> = {};
+
+function clearUndoTimer(): void {
+	if (undoTimer !== null) {
+		clearTimeout(undoTimer);
+		undoTimer = null;
+	}
+}
+
+function clearStartingTimer(): void {
+	if (startingTimer !== null) {
+		clearTimeout(startingTimer);
+		startingTimer = null;
+	}
+}
+
+function hideUndo(): void {
+	clearUndoTimer();
+	undoVisible = false;
+}
+
+function showUndo(
+	info:
+		| { kind: 'set'; exerciseId: string; index: number }
+		| { kind: 'exercise'; exerciseId: string },
+): void {
+	clearUndoTimer();
+	undoInfo = info;
+	undoVisible = true;
+	undoTimer = setTimeout(() => {
+		undoTimer = null;
+		undoVisible = false;
+		editor?.dismissUndo();
+	}, UNDO_MS);
+}
+
+onMount(() => {
+	void workoutStore.load();
+});
+
+$effect(() => {
+	const id = routineId;
+	const run = ++generation;
+	clearUndoTimer();
+	clearStartingTimer();
+	undoVisible = false;
+	undoInfo = null;
+	pageError = null;
+	startError = false;
+	starting = false;
+	showStarting = false;
+	pendingReveal = takeRoutineAdded();
+	untrack(() => {
+		setSheet?.close();
+		routineOptionsSheet?.close();
+		exerciseOptionsSheet?.close();
+	});
+
+	const instance = new RoutineEditor(id);
+	editor = instance;
+	void instance.load();
+
+	loadExercises()
+		.then((list) => {
+			if (run !== generation) return;
+			const map: Record<string, Exercise> = {};
+			for (const item of list) map[item.id] = item;
+			exercisesById = map;
+		})
+		.catch(() => {
+			if (run === generation) exercisesById ??= {};
+		});
+
+	return () => {
+		generation++;
+		clearUndoTimer();
+		clearStartingTimer();
+	};
+});
+
+$effect(() => {
+	const target = pendingReveal;
+	if (!target || editor?.status !== 'ready' || !exercisesById) return;
+	pendingReveal = null;
+	void tick().then(() => {
+		headingEls[target]?.focus({ preventScroll: true });
+		sectionEls[target]?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	});
+});
+
+const title = $derived(
+	editor?.status === 'ready' && editor.routine?.name ? editor.routine.name : r.title,
+);
+
+function formatRoutineSet(set: RoutineSet): string {
+	const lang = i18n.language;
+	if (set.kind === 'time') return set.seconds === null ? r.likeLastTime : formatSet(set, lang);
+	if (set.kind === 'reps') return set.reps === null ? r.likeLastTime : formatSet(set, lang);
+	if (set.weight === null && set.reps === null) return r.likeLastTime;
+	if (set.weight === null && set.reps !== null) return r.weightEmpty(set.reps);
+	if (set.weight !== null && set.reps === null) {
+		return r.repsEmpty(formatValue(set.weight, 'weight', lang));
+	}
+	return formatSet(set, lang);
+}
+
+function exerciseName(id: string): string {
+	const found = exercisesById?.[id];
+	return found ? found[i18n.language] : w.unknownExercise;
+}
+
+const exerciseGroups = $derived(
+	(editor?.routine?.exercises ?? []).map((group, groupIndex, all) => {
+		const name = exerciseName(group.exerciseId);
+		return {
+			exerciseId: group.exerciseId,
+			headingId: `ex-${group.exerciseId}`,
+			name,
+			isFirst: groupIndex === 0,
+			isLast: groupIndex === all.length - 1,
+			sets: group.sets.map((set, index) => {
+				const text = formatRoutineSet(set);
+				return {
+					set,
+					index,
+					text,
+					key: `${group.exerciseId}:${index}`,
+					label: h.editSet(index + 1, text),
+				};
+			}),
+		};
+	}),
+);
+
+const facts = $derived.by(() => {
+	const current = editor?.routine;
+	if (!current) return '';
+	return `${h.exercises(current.exercises.length)} · ${r.sets(setCount(current.exercises))}`;
+});
+
+const undoText = $derived.by(() => {
+	if (!undoInfo) return '';
+	if (undoInfo.kind === 'set') return w.removedSet;
+	return w.removedExercise(exerciseName(undoInfo.exerciseId));
+});
+
+function clearProblem(): void {
+	pageError = null;
+	if (undoVisible && undoInfo && !undoTimer && !undoBusy) showUndo(undoInfo);
+}
+
+function dismissProblem(): void {
+	if (undoBusy) return;
+	if (pageError === 'failed') {
+		hideUndo();
+		editor?.dismissUndo();
+	}
+	pageError = null;
+}
+
+function openSetSheet(
+	exerciseId: string,
+	index: number,
+	set: RoutineSet,
+	name: string,
+	opener?: HTMLElement | null,
+): void {
+	editingSet = { exerciseId, index };
+	setSheet?.open(
+		{
+			id: `${exerciseId}:${index}`,
+			kind: set.kind,
+			weight: set.weight,
+			reps: set.reps,
+			seconds: set.seconds,
+		},
+		index + 1,
+		name,
+		opener,
+	);
+}
+
+async function handleSaveSet(
+	_setId: string,
+	numbers: Pick<WorkoutSet, 'weight' | 'reps' | 'seconds'>,
+): Promise<Result> {
+	const current = editor;
+	const target = editingSet;
+	const run = generation;
+	if (!current || !target) return 'failed';
+	const result = await current.setNumbers(target.exerciseId, target.index, numbers);
+	if (run !== generation) return result;
+	if (result === 'saved') clearProblem();
+	else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	}
+	return result;
+}
+
+async function handleRemoveSetFromSheet(): Promise<Result> {
+	const current = editor;
+	const target = editingSet;
+	const run = generation;
+	if (!current || !target) return 'failed';
+	const result = await current.removeSet(target.exerciseId, target.index);
+	if (run !== generation) return result;
+	if (result === 'saved') {
+		pageError = null;
+		showUndo({ kind: 'set', exerciseId: target.exerciseId, index: target.index });
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	}
+	return result;
+}
+
+async function handleSetSheetDone(action: 'save' | 'remove', result: Result): Promise<void> {
+	const target = editingSet;
+	if (result !== 'saved' || !target) return;
+	await tick();
+	if (action === 'save') rowEls[`${target.exerciseId}:${target.index}`]?.focus();
+	else undoBtnEl?.focus();
+}
+
+async function handleAddSet(exerciseId: string): Promise<void> {
+	const current = editor;
+	const run = generation;
+	if (!current) return;
+	const result = await current.addSet(exerciseId);
+	if (run !== generation) return;
+	if (result === 'saved') {
+		hideUndo();
+		clearProblem();
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	} else {
+		pageError = 'failed';
+	}
+}
+
+function openExerciseOptions(
+	group: { exerciseId: string; name: string; isFirst: boolean; isLast: boolean },
+	opener?: HTMLElement | null,
+): void {
+	optionsFor = group;
+	exerciseOptionsSheet?.open(opener);
+}
+
+async function handleMoveExercise(by: -1 | 1): Promise<void> {
+	const current = editor;
+	const target = optionsFor;
+	const run = generation;
+	if (!current || !target) return;
+	exerciseOptionsSheet?.close();
+	const result = await current.moveExercise(target.exerciseId, by);
+	if (run !== generation) return;
+	if (result === 'saved') {
+		hideUndo();
+		clearProblem();
+		await tick();
+		const btn = exOptionsBtnEls[target.exerciseId];
+		btn?.focus({ preventScroll: true });
+		btn?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	} else {
+		pageError = 'failed';
+	}
+}
+
+async function handleRemoveExercise(): Promise<void> {
+	const current = editor;
+	const target = optionsFor;
+	const run = generation;
+	if (!current || !target) return;
+	exerciseOptionsSheet?.close();
+	const result = await current.removeExercise(target.exerciseId);
+	if (run !== generation) return;
+	if (result === 'saved') {
+		pageError = null;
+		showUndo({ kind: 'exercise', exerciseId: target.exerciseId });
+		await tick();
+		undoBtnEl?.focus();
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	} else {
+		pageError = 'failed';
+	}
+}
+
+async function handleUndo(): Promise<void> {
+	const current = editor;
+	const info = undoInfo;
+	const run = generation;
+	if (!current || !info || undoBusy) return;
+	undoBusy = true;
+	clearUndoTimer();
+	const result = await current.undo();
+	undoBusy = false;
+	if (run !== generation) return;
+	if (result === 'saved') {
+		pageError = null;
+		hideUndo();
+		undoInfo = null;
+		await tick();
+		if (info.kind === 'exercise') {
+			exOptionsBtnEls[info.exerciseId]?.focus();
+		} else {
+			rowEls[`${info.exerciseId}:${info.index}`]?.focus();
+		}
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	} else {
+		pageError = 'failed';
+	}
+}
+
+async function handleRename(name: string): Promise<Result> {
+	const current = editor;
+	const run = generation;
+	if (!current) return 'failed';
+	const result = await current.rename(name);
+	if (run !== generation) return result;
+	if (result === 'saved') {
+		hideUndo();
+		clearProblem();
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	}
+	return result;
+}
+
+async function handleOptionsDone(action: 'rename' | 'delete', result: Result): Promise<void> {
+	if (action === 'rename' && result === 'saved') {
+		await tick();
+		optionsBtnEl?.focus();
+	}
+}
+
+async function handleDelete(): Promise<Result> {
+	const current = editor;
+	const run = generation;
+	if (!current) return 'failed';
+	const result = await current.remove();
+	if (run !== generation) return result;
+	if (result === 'saved') {
+		clearUndoTimer();
+		markRoutineDeleted();
+		await goto('/', { replaceState: true });
+	} else if (result === 'changed') {
+		hideUndo();
+		pageError = 'changed';
+	}
+	return result;
+}
+
+async function handleStart(): Promise<void> {
+	const current = editor?.routine;
+	if (!current || starting) return;
+	starting = true;
+	startError = false;
+	showStarting = false;
+	clearStartingTimer();
+	startingTimer = setTimeout(() => {
+		showStarting = true;
+	}, STARTING_DELAY_MS);
+	const ok = await workoutStore.start(current.id);
+	clearStartingTimer();
+	showStarting = false;
+	if (ok) {
+		await goto('/');
+	} else {
+		starting = false;
+		startError = workoutStore.actionError === 'startFailed';
+	}
+}
+</script>
+
+<Screen {title} back={{ href: '/', label: w.back }}>
+	{#snippet action()}
+		{#if editor?.status === 'ready' && exercisesById}
+			<Button
+				variant="quiet"
+				icon
+				bind:element={optionsBtnEl}
+				aria-label={r.options}
+				onclick={() => routineOptionsSheet?.open(editor?.routine?.name ?? '', optionsBtnEl)}
+			>
+				<Icon name="more" />
+			</Button>
+		{/if}
+	{/snippet}
+
+	{#if !editor || editor.status === 'loading' || (editor.status === 'ready' && !exercisesById)}
+		<Skeleton>
+			<div class="-mt-4 mb-6 h-4 w-1/2 rounded-chip bg-fill"></div>
+			<div class="mb-6 h-14 w-full rounded-control bg-fill"></div>
+			<div class="mb-3 h-6 w-2/5 rounded-chip bg-fill"></div>
+			<div class="overflow-hidden rounded-card bg-surface">
+				{#each Array.from({ length: 3 }).keys() as index (index)}
+					<div class="flex h-12 items-center px-4">
+						<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+					</div>
+				{/each}
+			</div>
+		</Skeleton>
+	{:else if editor.status === 'failed'}
+		<div class="flex flex-col items-start gap-4">
+			<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
+			<Button variant="quiet" onclick={() => editor?.load()}>
+				{i18n.messages.shell.failed.retry}
+			</Button>
+		</div>
+	{:else if editor.status === 'missing'}
+		<div class="flex flex-col items-start gap-4">
+			<p class="text-base text-ink-2">{r.missing}</p>
+			<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
+		</div>
+	{:else if editor.status === 'ready' && editor.routine}
+		<div class="flex flex-col gap-6 {undoVisible && editor.canUndo ? 'pb-16' : ''}">
+			<p class="-mt-5 text-base text-ink-2">{facts}</p>
+
+			{#if startError}
+				<div
+					class="flex items-center gap-2 rounded-control border border-danger bg-surface px-4 py-3"
+				>
+					<p role="alert" class="text-base text-danger">{w.startFailed}</p>
+				</div>
+			{/if}
+
+			{#if exerciseGroups.length > 0 && workoutStore.status === 'none'}
+				<Button
+					aria-disabled={starting || undefined}
+					onclick={handleStart}
+					class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
+				>
+					{showStarting ? r.starting : r.start(editor.routine.name)}
+				</Button>
+			{:else if workoutStore.status === 'open'}
+				<Button variant="quiet" href="/" class="w-full">{r.workoutOpen}</Button>
+			{/if}
+
+			{#if pageError}
+				<div
+					class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
+				>
+					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
+						{pageError === 'changed' ? r.changed : h.failed}
+					</p>
+					<Button variant="plain" onclick={dismissProblem} class="shrink-0">{w.dismiss}</Button>
+				</div>
+			{/if}
+
+			{#if exerciseGroups.length === 0}
+				<p class="text-base text-ink-2">{w.empty}</p>
+				<Button href={`/routines/${encodeURIComponent(routineId)}/add`} class="w-full">
+					<Icon name="plus" />
+					{w.addExercise}
+				</Button>
+			{:else}
+				<div class="flex flex-col gap-8">
+					{#each exerciseGroups as group (group.exerciseId)}
+						<section
+							bind:this={sectionEls[group.exerciseId]}
+							aria-labelledby={group.headingId}
+							class="flex flex-col gap-2"
+						>
+							<div class="flex min-h-12 items-start justify-between gap-2">
+								<h2
+									bind:this={headingEls[group.exerciseId]}
+									id={group.headingId}
+									tabindex="-1"
+									class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-ink wrap-anywhere focus:outline-none"
+								>
+									{group.name}
+								</h2>
+								<Button
+									variant="quiet"
+									icon
+									bind:element={exOptionsBtnEls[group.exerciseId]}
+									aria-label={w.exerciseOptions(group.name)}
+									aria-haspopup="dialog"
+									onclick={() => openExerciseOptions(group, exOptionsBtnEls[group.exerciseId])}
+								>
+									<Icon name="more" />
+								</Button>
+							</div>
+
+							<div class="overflow-hidden rounded-card bg-surface">
+								{#each group.sets as item (item.index)}
+									<button
+										bind:this={rowEls[item.key]}
+										type="button"
+										aria-label={item.label}
+										onclick={() =>
+											openSetSheet(
+												group.exerciseId,
+												item.index,
+												item.set,
+												group.name,
+												rowEls[item.key],
+											)}
+										class={[
+											'set-row pressable flex min-h-12 w-full items-center gap-4 px-4 py-2 text-left text-base',
+											item.index > 0 && 'divided',
+										]}
+									>
+										<span class="w-5 shrink-0 text-right text-sm font-medium text-ink-2">
+											{item.index + 1}
+										</span>
+										<span class="min-w-0 flex-1 font-[560] text-ink wrap-anywhere">
+											{item.text}
+										</span>
+										<Icon name="edit" class="size-5 shrink-0 text-ink-2" />
+									</button>
+								{/each}
+							</div>
+
+							<Button
+								variant="plain"
+								onclick={() => handleAddSet(group.exerciseId)}
+								class="mt-1 w-full"
+							>
+								<Icon name="plus" />
+								{w.addSet}
+							</Button>
+						</section>
+					{/each}
+				</div>
+
+				<Button
+					variant="quiet"
+					href={`/routines/${encodeURIComponent(routineId)}/add`}
+					class="w-full"
+				>
+					<Icon name="plus" />
+					{w.addExercise}
+				</Button>
+			{/if}
+		</div>
+
+		{#if undoVisible && editor.canUndo}
+			<Toast text={undoText}>
+				{#snippet action()}
+					<Button
+						variant="plain"
+						bind:element={undoBtnEl}
+						onclick={handleUndo}
+						class="shrink-0 rounded-[20px]!"
+					>
+						{w.undo}
+					</Button>
+				{/snippet}
+			</Toast>
+		{/if}
+	{/if}
+
+	<SetEditSheet
+		bind:this={setSheet}
+		allowEmpty
+		onSave={handleSaveSet}
+		onRemove={handleRemoveSetFromSheet}
+		onDone={handleSetSheetDone}
+	/>
+	<RoutineOptionsSheet
+		bind:this={routineOptionsSheet}
+		onRename={handleRename}
+		onDelete={handleDelete}
+		onDone={handleOptionsDone}
+	/>
+	<Sheet bind:this={exerciseOptionsSheet} title={optionsFor?.name ?? ''}>
+		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
+			<Button
+				variant="plain"
+				disabled={optionsFor?.isFirst}
+				onclick={() => handleMoveExercise(-1)}
+				class="min-h-14! justify-start! gap-3! rounded-none!"
+			>
+				<Icon name="arrow-up" />
+				{w.moveUp}
+			</Button>
+			<Button
+				variant="plain"
+				disabled={optionsFor?.isLast}
+				onclick={() => handleMoveExercise(1)}
+				class="min-h-14! justify-start! gap-3! rounded-none!"
+			>
+				<Icon name="arrow-down" />
+				{w.moveDown}
+			</Button>
+			<Button
+				variant="danger"
+				onclick={handleRemoveExercise}
+				class="min-h-14! justify-start! gap-3! rounded-none!"
+			>
+				<Icon name="trash" />
+				{w.removeExercise}
+			</Button>
+		</div>
+	</Sheet>
+</Screen>
+
+<style>
+.set-row {
+	position: relative;
+}
+
+.set-row.divided::before {
+	position: absolute;
+	inset: 0 0 auto 3.25rem;
+	height: 1px;
+	background-color: var(--color-line);
+	content: "";
+}
+
+.set-row:active {
+	background-color: var(--color-fill);
+}
+
+.set-row:focus-visible {
+	outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.set-row:hover {
+		background-color: var(--color-fill);
+	}
+}
+</style>

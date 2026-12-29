@@ -9,10 +9,13 @@ import { formatWeight, parseReps, parseTime, parseWeight, splitTime } from '#lib
 type Numbers = Pick<WorkoutSet, 'weight' | 'reps' | 'seconds'>;
 
 let {
+	allowEmpty = false,
 	onSave,
 	onRemove,
 	onDone,
 }: {
+	/** When true, empty fields save as `null` ("like last time"). */
+	allowEmpty?: boolean;
 	onSave: (setId: string, numbers: Numbers) => Promise<Result>;
 	onRemove: (setId: string) => Promise<Result>;
 	onDone?: (action: 'save' | 'remove', result: Result, setId: string) => void | Promise<void>;
@@ -43,7 +46,7 @@ let minutesEl = $state<HTMLInputElement | undefined>(undefined);
 let secondsEl = $state<HTMLInputElement | undefined>(undefined);
 
 export function open(
-	set: WorkoutSet,
+	set: Pick<WorkoutSet, 'id' | 'kind' | 'weight' | 'reps' | 'seconds'>,
 	number: number,
 	exerciseName: string,
 	opener?: HTMLElement | null,
@@ -95,7 +98,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 	let numbers: Numbers;
 	if (target.kind === 'time') {
 		const seconds = parseTime(minutesText, secondsText);
-		if (typeof seconds !== 'number') {
+		if (seconds === undefined || (!allowEmpty && seconds === null)) {
 			error = 'invalid';
 			const min = minutesText.trim();
 			const first =
@@ -110,7 +113,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 		numbers = { weight: null, reps: null, seconds };
 	} else if (target.kind === 'reps') {
 		const reps = parseReps(repsText);
-		if (typeof reps !== 'number') {
+		if (reps === undefined || (!allowEmpty && reps === null)) {
 			error = 'invalid';
 			focusInvalid('reps');
 			return;
@@ -119,12 +122,12 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 	} else {
 		const weight = parseWeight(weightText);
 		const reps = parseReps(repsText);
-		if (typeof weight !== 'number') {
+		if (weight === undefined || (!allowEmpty && weight === null)) {
 			error = 'invalid';
 			focusInvalid('weight');
 			return;
 		}
-		if (typeof reps !== 'number') {
+		if (reps === undefined || (!allowEmpty && reps === null)) {
 			error = 'invalid';
 			focusInvalid('reps');
 			return;
@@ -165,6 +168,9 @@ async function handleRemove(): Promise<void> {
 <Sheet bind:this={sheet} title={target?.title ?? ''} locked={busy}>
 	{#if target}
 		<form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
+			{#if allowEmpty}
+				<p class="-mt-2 text-sm text-ink-2">{i18n.messages.routines.sheetHint}</p>
+			{/if}
 			{#if target.kind === 'weight'}
 				<div class="grid grid-cols-2 gap-3">
 					<div class="flex flex-col gap-2">

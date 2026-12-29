@@ -1,0 +1,92 @@
+<script lang="ts">
+import { database } from '#lib/db/index.ts';
+import type { Exercise } from '#lib/exercises/types.ts';
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import { RoutineEditor } from '#lib/routines/editor.svelte.ts';
+import { markRoutineAdded } from '#lib/routines/list-state.ts';
+import { exercisesFrom } from '#lib/routines/routines.ts';
+import Button from '#lib/ui/Button.svelte';
+import ExerciseList from '#lib/ui/ExerciseList.svelte';
+import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+
+const w = $derived(i18n.messages.workout);
+const r = $derived(i18n.messages.routines);
+const routineId = $derived(page.params.id ?? '');
+
+let editor = $state.raw<RoutineEditor | null>(null);
+let selectError = $state('');
+let selecting = false;
+
+$effect(() => {
+	const id = routineId;
+	selectError = '';
+	const instance = new RoutineEditor(id);
+	editor = instance;
+	void instance.load();
+});
+
+async function handleSelect(exercise: Exercise): Promise<void> {
+	const current = editor;
+	if (!current || selecting) return;
+	selecting = true;
+	selectError = '';
+	try {
+		const db = await database();
+		const last = await db.lastSets(exercise.id);
+		const sets = exercisesFrom([exercise.id], last)[0]?.sets ?? [];
+		const result = await current.addExercise(exercise.id, exercise.kind, sets);
+		if (result === 'saved') {
+			markRoutineAdded(exercise.id);
+			await goto(`/routines/${encodeURIComponent(routineId)}`, { replaceState: true });
+		} else if (result !== 'changed' || current.status !== 'missing') {
+			selectError = w.addFailed;
+		}
+	} catch {
+		selectError = w.addFailed;
+	} finally {
+		selecting = false;
+	}
+}
+</script>
+
+{#if !editor || editor.status === 'loading'}
+	<Screen
+		title={w.addExerciseTitle}
+		back={{ href: `/routines/${encodeURIComponent(routineId)}`, label: r.title }}
+	>
+		<Skeleton><div class="h-64 rounded-card bg-surface"></div></Skeleton>
+	</Screen>
+{:else if editor.status === 'failed'}
+	<Screen
+		title={w.addExerciseTitle}
+		back={{ href: `/routines/${encodeURIComponent(routineId)}`, label: r.title }}
+	>
+		<div class="flex flex-col items-start gap-4">
+			<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
+			<Button variant="quiet" onclick={() => editor?.load()}>
+				{i18n.messages.shell.failed.retry}
+			</Button>
+		</div>
+	</Screen>
+{:else if editor.status === 'missing'}
+	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+		<div class="flex flex-col items-start gap-4">
+			<p class="text-base text-ink-2">{r.missing}</p>
+			<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
+		</div>
+	</Screen>
+{:else}
+	<ExerciseList
+		title={w.addExerciseTitle}
+		back={{
+			href: `/routines/${encodeURIComponent(routineId)}`,
+			label: editor.routine?.name || r.title,
+		}}
+		createQuery={`routine=${encodeURIComponent(routineId)}`}
+		onSelect={handleSelect}
+		{selectError}
+	/>
+{/if}

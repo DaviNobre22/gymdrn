@@ -1,6 +1,8 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { takeRoutineDeleted } from '#lib/routines/list-state.ts';
+import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
@@ -32,7 +34,13 @@ let optionsFor = $state.raw<{
 	isFirst: boolean;
 	isLast: boolean;
 } | null>(null);
+const TAP_GUARD_MS = 400;
+
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
+let deletedNotice = $state(false);
+let wantFocusStart = false;
+let startGuardAt = -Infinity;
+let workoutGuardAt = -Infinity;
 const blockRefs: Record<string, ReturnType<typeof ExerciseBlock> | undefined> = {};
 
 function exerciseName(id: string): string {
@@ -48,11 +56,13 @@ const undoText = $derived.by(() => {
 });
 
 onMount(() => {
+	deletedNotice = takeRoutineDeleted();
 	void workoutStore.load();
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
 afterNavigate(async () => {
+	if (takeRoutineDeleted()) deletedNotice = true;
 	const added = workoutStore.takeAdded();
 	if (!added) return;
 	await tick();
@@ -63,6 +73,7 @@ beforeNavigate(({ to }) => {
 	if (to?.url.pathname !== '/') {
 		workoutStore.dismissSavedNotice();
 		workoutStore.dismissChangeNotice();
+		deletedNotice = false;
 	}
 });
 
@@ -138,9 +149,34 @@ async function handleUndo(): Promise<void> {
 	}
 }
 
-async function focusStart(): Promise<void> {
+function handleLeftWorkout(): void {
+	startGuardAt = performance.now();
+	wantFocusStart = true;
+}
+
+async function handleStartReady(): Promise<void> {
+	if (!wantFocusStart) return;
+	wantFocusStart = false;
 	await tick();
 	startWrapEl?.querySelector<HTMLButtonElement>('button')?.focus();
+}
+
+function guard(at: number, event: MouseEvent): void {
+	if (event.timeStamp - at >= TAP_GUARD_MS) return;
+	event.preventDefault();
+	event.stopPropagation();
+}
+
+async function handleStart(routineId?: string): Promise<boolean> {
+	deletedNotice = false;
+	const ok = await workoutStore.start(routineId);
+	if (ok) {
+		workoutGuardAt = performance.now();
+		await tick();
+		const firstId = workoutStore.workout?.exerciseIds[0];
+		if (firstId) blockRefs[firstId]?.reveal();
+	}
+	return ok;
 }
 
 function revealCurrent(exerciseId: string, setId: string): void {
@@ -201,17 +237,20 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			</Button>
 		</div>
 	{:else if workoutStore.status === 'none'}
-		<div bind:this={startWrapEl} class="flex flex-col items-start gap-4">
-			{#if workoutStore.savedNotice}
-				<p role="status" class="text-base font-medium text-ink">{w.saved}</p>
-			{/if}
-			{@render alert()}
-			<Button onclick={() => workoutStore.start()} class="min-h-14 w-full text-lg">
-				{w.start}
-			</Button>
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			bind:this={startWrapEl}
+			onclickcapture={(event) => guard(startGuardAt, event)}
+			class="flex flex-col items-start gap-4"
+		>
+			<StartRoutines {deletedNotice} onStart={handleStart} onReady={handleStartReady} />
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
-		<div class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}">
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			onclickcapture={(event) => guard(workoutGuardAt, event)}
+			class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}"
+		>
 			{@render alert('sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10')}
 
 			{#if exerciseIds.length === 0}
@@ -311,7 +350,11 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	{/if}
 
 	<!-- Outside the open workout, so it can slide out after finishing it. -->
-	<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
+	<FinishDialog
+		bind:this={finishDialogRef}
+		onFinished={handleLeftWorkout}
+		onDiscarded={handleLeftWorkout}
+	/>
 </Screen>
 
 {#if workoutStore.status === 'open' && workoutStore.workout}

@@ -383,6 +383,9 @@ async function handleDelete(): Promise<Result> {
 		bind:this={optionsSheet}
 		onRename={handleRename}
 		onDelete={handleDelete}
+		onSaveAsRoutine={exerciseGroups.length > 0
+			? () => void goto(`/routines/new?from=${encodeURIComponent(workoutId)}`)
+			: undefined}
 		onDone={handleOptionsDone}
 	/>
 </Screen>

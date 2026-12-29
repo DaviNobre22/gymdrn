@@ -43,7 +43,7 @@ let workout = $state<Unstamped<Workout> | null>(null);
 let setsByExercise = $state<Record<string, SetState[]>>({});
 let lastSetsByExercise = $state.raw<Record<string, WorkoutSet[]>>({});
 let exercisesById = $state.raw<Record<string, Exercise>>({});
-let savedNotice = $state(false);
+let savedNotice = $state<{ id: string; name: string } | null>(null);
 let actionError = $state<ActionError>(null);
 let undoItem = $state.raw<UndoItem | null>(null);
 
@@ -184,7 +184,7 @@ function finished(name: string): Batch | null {
 			rest.clear();
 			reset('none');
 			actionError = null;
-			savedNotice = true;
+			savedNotice = { id: record.id, name: record.name };
 		},
 	};
 }
@@ -234,7 +234,7 @@ function show(data: Awaited<ReturnType<typeof read>>): void {
 	}
 
 	reset('open');
-	savedNotice = false;
+	savedNotice = null;
 	seen = { id: open.id, updatedAt: open.updatedAt };
 	workout = {
 		id: open.id,
@@ -439,7 +439,7 @@ export const workoutStore = {
 	},
 
 	dismissSavedNotice(): void {
-		savedNotice = false;
+		savedNotice = null;
 	},
 
 	dismissChangeNotice(): void {
@@ -469,29 +469,78 @@ export const workoutStore = {
 		return loadPromise;
 	},
 
-	async start(): Promise<boolean> {
+	prepare(): void {
+		void refreshExercises(true).catch(() => {});
+	},
+
+	async start(routineId?: string): Promise<boolean> {
 		if (starting || status === 'open') return false;
 		starting = true;
-		savedNotice = false;
+		savedNotice = null;
 		if (actionError === 'startFailed') actionError = null;
+		let wrote = false;
 		try {
 			const db = await database();
 			// Another copy of the app may have started one.
 			if (!(await db.openWorkout())) {
-				const fresh: Unstamped<Workout> = {
-					id: newId(),
-					name: '',
-					startedAt: Date.now(),
-					finishedAt: OPEN,
-					exerciseIds: [],
-				};
-				await db.save({ workouts: [fresh] });
+				const workoutId = newId();
+				let fresh: Unstamped<Workout>;
+				let sets: Unstamped<WorkoutSet>[] = [];
+				if (routineId !== undefined) {
+					const routine = await db.get('routines', routineId);
+					if (!routine) {
+						actionError = 'startFailed';
+						return false;
+					}
+					const exerciseIds: string[] = [];
+					const seenIds = new Set<string>();
+					for (const exercise of routine.exercises) {
+						if (seenIds.has(exercise.exerciseId) || exercise.sets.length === 0) continue;
+						seenIds.add(exercise.exerciseId);
+						exerciseIds.push(exercise.exerciseId);
+						for (const [order, set] of exercise.sets.entries()) {
+							sets.push({
+								id: newId(),
+								workoutId,
+								exerciseId: exercise.exerciseId,
+								order,
+								kind: set.kind,
+								weight: set.weight,
+								reps: set.reps,
+								seconds: set.seconds,
+								doneAt: null,
+							});
+						}
+					}
+					fresh = {
+						id: workoutId,
+						name: routine.name,
+						startedAt: Date.now(),
+						finishedAt: OPEN,
+						exerciseIds,
+					};
+				} else {
+					fresh = {
+						id: workoutId,
+						name: '',
+						startedAt: Date.now(),
+						finishedAt: OPEN,
+						exerciseIds: [],
+					};
+				}
+				await db.save(sets.length > 0 ? { workouts: [fresh], sets } : { workouts: [fresh] });
+				wrote = true;
 			}
 			show(await read());
 			actionError = null;
 			return true;
 		} catch {
-			actionError = 'startFailed';
+			if (wrote) {
+				reset('failed');
+				actionError = null;
+			} else {
+				actionError = 'startFailed';
+			}
 			return false;
 		} finally {
 			starting = false;

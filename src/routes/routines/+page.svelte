@@ -1,0 +1,158 @@
+<script lang="ts">
+import { onMount } from 'svelte';
+import { database } from '#lib/db/index.ts';
+import type { Routine } from '#lib/db/types.ts';
+import { i18n } from '#lib/i18n/index.svelte.ts';
+import { moveRoutine } from '#lib/routines/editor.svelte.ts';
+import { setCount } from '#lib/routines/routines.ts';
+import Button from '#lib/ui/Button.svelte';
+import Icon from '#lib/ui/Icon.svelte';
+import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
+
+const w = $derived(i18n.messages.workout);
+const h = $derived(i18n.messages.history);
+const r = $derived(i18n.messages.routines);
+
+let loadState = $state<'loading' | 'failed' | 'ready'>('loading');
+let routines = $state.raw<Routine[]>([]);
+let pageError = $state(false);
+let moving = false;
+let loadRequest = 0;
+
+async function loadList(): Promise<void> {
+	const request = ++loadRequest;
+	loadState = 'loading';
+	pageError = false;
+	try {
+		const db = await database();
+		const list = await db.list('routines');
+		if (request !== loadRequest) return;
+		routines = list;
+		loadState = 'ready';
+	} catch {
+		if (request !== loadRequest) return;
+		routines = [];
+		loadState = 'failed';
+	}
+}
+
+async function handleMove(id: string, by: -1 | 1): Promise<void> {
+	if (moving) return;
+	const index = routines.findIndex((item) => item.id === id);
+	const target = index + by;
+	if (index < 0 || target < 0 || target >= routines.length) return;
+	moving = true;
+	try {
+		const next = await moveRoutine(id, by);
+		routines = next;
+		pageError = false;
+	} catch {
+		pageError = true;
+	} finally {
+		moving = false;
+	}
+}
+
+function factsLine(item: Routine): string {
+	return `${h.exercises(item.exercises.length)} · ${r.sets(setCount(item.exercises))}`;
+}
+
+onMount(() => {
+	void loadList();
+	return () => {
+		loadRequest++;
+	};
+});
+</script>
+
+<Screen title={r.title} back={{ href: '/', label: w.back }}>
+	{#if loadState === 'loading'}
+		<Skeleton class="overflow-hidden rounded-card bg-surface">
+			{#each Array.from({ length: 3 }).keys() as index (index)}
+				<div class="flex h-16 flex-col justify-center gap-2 px-4">
+					<div class="h-4 w-2/5 rounded-chip bg-fill"></div>
+					<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
+				</div>
+			{/each}
+		</Skeleton>
+	{:else if loadState === 'failed'}
+		<div class="flex flex-col items-start gap-4">
+			<p role="alert" class="text-base text-danger">{r.listFailed}</p>
+			<Button variant="quiet" onclick={loadList}>
+				{i18n.messages.shell.failed.retry}
+			</Button>
+		</div>
+	{:else if routines.length === 0}
+		<div class="flex flex-col items-start gap-4">
+			<p class="text-base text-ink-2">{r.listEmpty}</p>
+			<Button href="/routines/new">{r.newRoutine}</Button>
+		</div>
+	{:else}
+		<div class="flex flex-col gap-4">
+			{#if pageError}
+				<div
+					class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
+				>
+					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{h.failed}</p>
+					<Button variant="plain" onclick={() => (pageError = false)} class="shrink-0">
+						{w.dismiss}
+					</Button>
+				</div>
+			{/if}
+
+			<ul class="overflow-hidden rounded-card bg-surface">
+				{#each routines as item, index (item.id)}
+					<li
+						class={[
+							'routine-row flex min-w-0 items-center gap-2 px-4 py-3',
+							index > 0 && 'divided',
+						]}
+					>
+						<a
+							href={`/routines/${encodeURIComponent(item.id)}`}
+							class="pressable flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-control underline-offset-4 hover:underline"
+						>
+							<span class="min-w-0 text-base leading-snug font-[560] text-ink wrap-anywhere">
+								{item.name}
+							</span>
+							<span class="text-[13px] leading-4 text-ink-2">{factsLine(item)}</span>
+						</a>
+						<Button
+							variant="quiet"
+							icon
+							aria-label={r.moveUp(item.name)}
+							aria-disabled={index === 0 || undefined}
+							onclick={() => handleMove(item.id, -1)}
+						>
+							<Icon name="arrow-up" />
+						</Button>
+						<Button
+							variant="quiet"
+							icon
+							aria-label={r.moveDown(item.name)}
+							aria-disabled={index === routines.length - 1 || undefined}
+							onclick={() => handleMove(item.id, 1)}
+						>
+							<Icon name="arrow-down" />
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+</Screen>
+
+<style>
+.routine-row {
+	position: relative;
+}
+
+.routine-row.divided::before {
+	position: absolute;
+	inset: 0 0 auto 1rem;
+	height: 1px;
+	background-color: var(--color-line);
+	content: "";
+}
+</style>

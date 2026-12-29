@@ -12,7 +12,8 @@ const baseTabs: { href: string; icon: IconName; label: () => string }[] = [
 
 function isCurrent(href: string): boolean {
 	const path = page.url.pathname;
-	return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+	if (href === '/') return path === '/' || path === '/routines' || path.startsWith('/routines/');
+	return path === href || path.startsWith(`${href}/`);
 }
 
 const tabs = $derived(
