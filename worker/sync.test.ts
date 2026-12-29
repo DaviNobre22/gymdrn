@@ -131,14 +131,20 @@ test('uploads at the same moment lose nothing', async () => {
 
 test('an upload that fails halfway saves nothing, and works when sent again', async () => {
 	const upload = [workoutDocument('w1'), workoutDocument('w2')];
-	const batch = vi.spyOn(server.env.DB, 'batch').mockRejectedValue(new Error('D1 is gone'));
+	const { DB } = server.env;
+	const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+	server.env.DB = {
+		prepare: (sql: string) => DB.prepare(sql),
+		batch: () => Promise.reject(new Error('D1 is gone')),
+	} as unknown as D1Database;
 	const failed = await server.call('POST', '/api/sync', {
 		token: ana,
 		body: { cursor: 0, documents: upload },
 	});
 	expect(failed.status).toBeGreaterThanOrEqual(500);
 	expect(await failed.text()).not.toContain('D1 is gone');
-	batch.mockRestore();
+	server.env.DB = DB;
+	logged.mockRestore();
 	expect(await everything(anaToo)).toEqual([]);
 	await server.sync(ana, upload);
 	expect(await everything(anaToo)).toEqual(upload);

@@ -23,8 +23,9 @@ export type SyncDocument = {
 	[K in DocumentKind]: { kind: K; data: Documents[K] };
 }[DocumentKind];
 
-export const MAX_DOCUMENTS = 100;
-export const MAX_REQUEST_BYTES = 1_000_000;
+/** Keeps an upload near a third of the 10 ms the free plan gives a request. */
+export const MAX_DOCUMENTS = 30;
+export const MAX_REQUEST_BYTES = 300_000;
 export const MAX_DOCUMENT_BYTES = 200_000;
 /** Documents in one answer. */
 export const PAGE = 50;

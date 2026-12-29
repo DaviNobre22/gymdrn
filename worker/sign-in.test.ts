@@ -228,7 +228,10 @@ test('nothing works without a session', async () => {
 		['DELETE', `/api/phones/${id}`],
 	] as const) {
 		for (const token of [undefined, newToken(), 'x', '']) {
-			const response = await server.call(method, path, { token, body: {} });
+			const response = await server.call(method, path, {
+				token,
+				body: method === 'GET' ? undefined : {},
+			});
 			expect(response.status, `${method} ${path}`).toBe(401);
 			expect(await error(response)).toBe('session');
 		}

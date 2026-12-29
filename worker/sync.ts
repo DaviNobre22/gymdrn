@@ -1,5 +1,5 @@
 import type { Hono } from 'hono';
-import { merge, stableJson } from '../src/lib/sync/merge';
+import { merge, sameDocument } from '../src/lib/sync/merge';
 import {
 	type DocumentKind,
 	MAX_DOCUMENTS,
@@ -108,44 +108,61 @@ async function pull(
 	return syncJson(c, results, pageRows, nextCursor, more);
 }
 
+interface Merged {
+	stored: string | null;
+	doc: SyncDocument;
+	text: string;
+}
+
+/**
+ * Works on text while nothing differs: most uploads are new documents or repeats, and there are
+ * 10 ms for all of them.
+ */
 function prepareMerge(
 	storedRows: StoredRow[],
 	validItems: ValidItem[],
 	resultsTemplate: (SyncResult | undefined)[],
 ): { changed: [DocumentKind, string, string][]; results: SyncResult[] } {
-	const storedCanonical = new Map<string, string>();
-	const finalByKey = new Map<string, SyncDocument>();
+	const stored = new Map(
+		storedRows.map(({ kind, id, data }) => [JSON.stringify([kind, id]), data] as const),
+	);
+	const merged = new Map<string, Merged>();
+	const sent = validItems.map((item) => {
+		// With itself, which sorts its sets.
+		const doc = merge(item.doc, item.doc);
+		return { ...item, doc, text: JSON.stringify(doc) };
+	});
 
-	for (const row of storedRows) {
-		const key = JSON.stringify([row.kind, row.id]);
-		const doc = JSON.parse(row.data) as SyncDocument;
-		storedCanonical.set(key, stableJson(doc));
-		finalByKey.set(key, doc);
-	}
-
-	for (const item of validItems) {
-		const prev = finalByKey.get(item.key);
-		finalByKey.set(item.key, prev ? merge(prev, item.doc) : merge(item.doc, item.doc));
-	}
-
-	const finalCanonical = new Map<string, string>();
-	const changed: [DocumentKind, string, string][] = [];
-	for (const [key, doc] of finalByKey) {
-		const canonical = stableJson(doc);
-		finalCanonical.set(key, canonical);
-		if (storedCanonical.get(key) !== canonical) {
-			changed.push([doc.kind, doc.data.id, JSON.stringify(doc)]);
+	for (const { key, doc, text } of sent) {
+		const before = merged.get(key);
+		const beforeText = before?.text ?? stored.get(key);
+		if (beforeText === undefined) {
+			merged.set(key, { stored: null, doc, text });
+		} else if (beforeText === text) {
+			if (!before) merged.set(key, { stored: beforeText, doc, text });
+		} else {
+			const next = merge(before?.doc ?? (JSON.parse(beforeText) as SyncDocument), doc);
+			merged.set(key, {
+				stored: before ? before.stored : beforeText,
+				doc: next,
+				text: JSON.stringify(next),
+			});
 		}
 	}
 
+	const changed: [DocumentKind, string, string][] = [];
+	for (const entry of merged.values()) {
+		if (entry.stored === entry.text) continue;
+		if (entry.stored !== null && sameDocument(JSON.parse(entry.stored), entry.doc)) continue;
+		changed.push([entry.doc.kind, entry.doc.data.id, entry.text]);
+	}
+
 	const results = resultsTemplate.slice() as SyncResult[];
-	for (const item of validItems) {
-		const finalDoc = finalByKey.get(item.key);
-		if (!finalDoc) throw new Error('Merged document missing');
-		const sentCanonical = stableJson(merge(item.doc, item.doc));
-		const result: SyncResult = { kind: item.doc.kind, id: item.doc.data.id };
-		if (sentCanonical !== finalCanonical.get(item.key)) result.document = finalDoc;
-		results[item.index] = result;
+	for (const { index, key, doc, text } of sent) {
+		const result: SyncResult = { kind: doc.kind, id: doc.data.id };
+		const entry = merged.get(key);
+		if (entry && entry.text !== text && !sameDocument(entry.doc, doc)) result.document = entry.doc;
+		results[index] = result;
 	}
 	return { changed, results };
 }

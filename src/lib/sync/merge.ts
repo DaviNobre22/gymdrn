@@ -1,7 +1,7 @@
 import type { SharedSet, SharedWorkout, SyncDocument } from './protocol';
 
 /** JSON text that does not depend on object key order. */
-export function stableJson(value: unknown): string {
+function stableJson(value: unknown): string {
 	if (Array.isArray(value)) {
 		return `[${value.map((item) => (item === undefined ? 'null' : stableJson(item))).join(',')}]`;
 	}
@@ -18,7 +18,10 @@ export function stableJson(value: unknown): string {
 }
 
 function newer<T extends { updatedAt: number }>(a: T, b: T): T {
+	if (a === b) return a;
 	if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
+	// Almost always the same thing seen again: sorting every key would cost far more.
+	if (JSON.stringify(a) === JSON.stringify(b)) return a;
 	return stableJson(a) >= stableJson(b) ? a : b;
 }
 
@@ -36,6 +39,10 @@ function mergeWorkout(a: SharedWorkout, b: SharedWorkout): SharedWorkout {
 	}
 	const sets = [...byId.values()].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 	return { ...newer(aRest, bRest), sets };
+}
+
+export function sameDocument(a: SyncDocument, b: SyncDocument): boolean {
+	return JSON.stringify(a) === JSON.stringify(b) || stableJson(a) === stableJson(b);
 }
 
 export function merge(a: SyncDocument, b: SyncDocument): SyncDocument {
