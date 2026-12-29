@@ -185,7 +185,7 @@ test('a failed write changes nothing, and works when tried again', async () => {
 	]);
 });
 
-test('a removed set leaves no gap, and Undo puts it back as it was', async () => {
+test('removing a set writes nothing to the others, and Undo puts it back as it was', async () => {
 	const { id, sets } = await add({
 		bench: [
 			[80, 8],
@@ -194,12 +194,14 @@ test('a removed set leaves no gap, and Undo puts it back as it was', async () =>
 		],
 	});
 	const past = await open(id);
+	const untouched = await db.get('sets', idAt(sets, 2));
 	expect(await past.removeSet(idAt(sets, 1))).toBe('saved');
 	expect(past.canUndo).toBe(true);
 	expect(await stored(id)).toEqual([
 		['bench', 0, 80],
-		['bench', 1, 100],
+		['bench', 2, 100],
 	]);
+	expect(await db.get('sets', idAt(sets, 2))).toMatchObject({ updatedAt: untouched?.updatedAt });
 	// A correction in between stays.
 	await past.correct(idAt(sets, 2), { weight: 105, reps: 5, seconds: null });
 	expect(await past.undo()).toBe('saved');
@@ -240,7 +242,7 @@ test('only the last removal can be undone, and not after it was dismissed', asyn
 	expect(past.status).toBe('ready');
 	expect(past.exercises).toEqual([]);
 	await past.undo();
-	expect(await stored(id)).toEqual([['bench', 0, 90]]);
+	expect(await stored(id)).toEqual([['bench', 1, 90]]);
 	await past.removeSet(idAt(sets, 1));
 	past.dismissUndo();
 	expect(past.canUndo).toBe(false);
@@ -265,8 +267,8 @@ test('two changes at once are both kept', async () => {
 		]),
 	).toEqual(['saved', 'saved', 'saved']);
 	expect(await stored(id)).toEqual([
-		['bench', 0, 90],
-		['bench', 1, 110],
+		['bench', 1, 90],
+		['bench', 2, 110],
 	]);
 	expect((await db.get('workouts', id))?.name).toBe('Legs');
 	expect(past.workout?.name).toBe('Legs');

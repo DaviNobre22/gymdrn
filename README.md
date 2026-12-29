@@ -100,7 +100,7 @@ To sign in on this computer, run `bun run owner-code`, run the command it prints
 Signing in is optional. Without it, everything stays on the phone and nothing is sent.
 
 - **What is synced:** finished workouts, routines and custom exercises, with their edits and deletions. A workout under way is sent when it is finished.
-- **When both phones change something:** the last change wins, separately for each set, for the workout's name and notes, for each routine, for a routine's place in the list, and for each custom exercise. Two phones that change different sets of one workout keep both.
+- **When both phones change something:** the last change wins, separately for each set, for the workout's name, for each routine, for a routine's place in the list, and for each custom exercise. Two phones that change different sets of one workout keep both.
 - **Clocks:** a change made after seeing another one always wins over it, even if the phone's clock is wrong. Only when two phones change the same thing without having seen each other does the later clock win.
 - **Codes:** a code works once and expires after 7 days. The server keeps only a hash of codes and sign-ins.
 - **The owner** is whoever can write to the database: `bun run owner-code` prints a code and the command that saves it, which needs the owner's Cloudflare login. It also gets the owner back in after losing the phone. The owner invites people and ends sessions from Settings.

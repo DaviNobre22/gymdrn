@@ -75,6 +75,7 @@ function isWorkout(data: Record<string, unknown>): boolean {
 		finishedAt <= 0 ||
 		!isStringArray(own(data, 'exerciseIds')) ||
 		!isTime(own(data, 'updatedAt')) ||
+		!isTime(own(data, 'namedAt')) ||
 		!isBool(own(data, 'deleted')) ||
 		!Array.isArray(sets)
 	) {

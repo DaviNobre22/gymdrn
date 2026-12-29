@@ -83,7 +83,8 @@ export function moveRoutine(id: string, by: -1 | 1): Promise<Routine[]> {
 				const list = rows.filter((row) => row.deletedAt === null);
 				const index = list.findIndex((row) => row.id === id);
 				const target = index + by;
-				const [item] = target < 0 || target >= list.length ? [] : list.splice(index, 1);
+				const [item] =
+					index < 0 || target < 0 || target >= list.length ? [] : list.splice(index, 1);
 				if (!item) return list;
 				list.splice(target, 0, item);
 

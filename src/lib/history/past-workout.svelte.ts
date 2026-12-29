@@ -130,12 +130,11 @@ export class PastWorkout {
 			const target = this.#sets.find((set) => set.id === setId);
 			if (this.#status !== 'ready' || !workout || !target) return 'failed';
 
-			const others = this.#sets
-				.filter((set) => set.exerciseId === target.exerciseId && set.id !== setId)
-				.sort((a, b) => a.order - b.order);
-			const renumbered = others.map((set, order) => ({ ...unstampSet(set), order }));
+			const isLast = !this.#sets.some(
+				(set) => set.exerciseId === target.exerciseId && set.id !== setId,
+			);
 			const exerciseIndex = workout.exerciseIds.indexOf(target.exerciseId);
-			const removedExercise = others.length === 0 && exerciseIndex >= 0;
+			const removedExercise = isLast && exerciseIndex >= 0;
 			const nextExerciseIds = removedExercise
 				? workout.exerciseIds.filter((id) => id !== target.exerciseId)
 				: workout.exerciseIds;
@@ -144,19 +143,16 @@ export class PastWorkout {
 			const putWorkout = removedExercise
 				? { ...unstampWorkout(workout), exerciseIds: nextExerciseIds }
 				: undefined;
+			// The other sets keep their place, gap and all: writing them would undo what another
+			// phone changed in them meanwhile.
 			const updatedAt = await db.save(
-				{ workouts: putWorkout ? [putWorkout] : [], sets: renumbered },
+				{ workouts: putWorkout ? [putWorkout] : [] },
 				{ sets: [setId] },
 				workout,
 			);
 			const nextUpdatedAt = updatedAt ?? workout.updatedAt;
-			const updatedById = new Map(
-				renumbered.map((set) => [set.id, { ...set, updatedAt: nextUpdatedAt, deletedAt: null }]),
-			);
 			this.#workout = { ...workout, exerciseIds: [...nextExerciseIds], updatedAt: nextUpdatedAt };
-			this.#sets = this.#sets
-				.filter((set) => set.id !== setId)
-				.map((set) => updatedById.get(set.id) ?? set);
+			this.#sets = this.#sets.filter((set) => set.id !== setId);
 			this.#removed = { set: { ...target }, exerciseIndex, removedExercise };
 			return 'saved';
 		});
@@ -169,14 +165,6 @@ export class PastWorkout {
 			if (this.#status !== 'ready' || !workout || !removed) return 'failed';
 
 			const { set: target, exerciseIndex, removedExercise } = removed;
-			const current = this.#sets
-				.filter((set) => set.exerciseId === target.exerciseId)
-				.sort((a, b) => a.order - b.order);
-			const at = Math.min(Math.max(0, target.order), current.length);
-			const restoredList = [...current];
-			restoredList.splice(at, 0, target);
-			const renumbered = restoredList.map((set, order) => ({ ...unstampSet(set), order }));
-
 			const needsExercise = removedExercise && !workout.exerciseIds.includes(target.exerciseId);
 			const nextExerciseIds = [...workout.exerciseIds];
 			if (needsExercise) {
@@ -192,20 +180,13 @@ export class PastWorkout {
 				? { ...unstampWorkout(workout), exerciseIds: nextExerciseIds }
 				: undefined;
 			const updatedAt = await db.save(
-				{ workouts: putWorkout ? [putWorkout] : [], sets: renumbered },
+				{ workouts: putWorkout ? [putWorkout] : [], sets: [unstampSet(target)] },
 				{},
 				workout,
 			);
 			const nextUpdatedAt = updatedAt ?? workout.updatedAt;
-			const updatedById = new Map(
-				renumbered.map((set) => [set.id, { ...set, updatedAt: nextUpdatedAt, deletedAt: null }]),
-			);
-			const restoredRow = updatedById.get(target.id);
 			this.#workout = { ...workout, exerciseIds: nextExerciseIds, updatedAt: nextUpdatedAt };
-			this.#sets = [
-				...this.#sets.map((set) => updatedById.get(set.id) ?? set),
-				...(restoredRow ? [restoredRow] : []),
-			];
+			this.#sets = [...this.#sets, { ...target, updatedAt: nextUpdatedAt }];
 			this.#removed = null;
 			return 'saved';
 		});

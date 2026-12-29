@@ -89,6 +89,7 @@ test('gives the same result in any order, any grouping and any number of times',
 		workoutDocument('w', {
 			name: `name ${random(3)}`,
 			updatedAt: random(4),
+			namedAt: random(4),
 			deleted: random(3) === 0,
 			sets: ['1', '2', '3']
 				.filter(() => random(3) > 0)

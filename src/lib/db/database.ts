@@ -41,6 +41,11 @@ function nextUpdatedAt(now: number, previous: number | undefined): number {
 	return previous === undefined ? now : Math.max(now, previous + 1);
 }
 
+/** Workouts saved before sync existed have none. */
+function namedAt(workout: Workout): number {
+	return workout.namedAt ?? workout.updatedAt;
+}
+
 function assertFinite(value: number | null, label: string): void {
 	if (value !== null && !Number.isFinite(value)) {
 		throw new Error(`Invalid number for ${label}`);
@@ -337,8 +342,13 @@ export async function openDatabase(
 							if (table === 'routines') {
 								const [row, old] = [next as Routine, prev as Routine | undefined];
 								const orderedAt = old && (old.orderedAt ?? old.updatedAt);
+								if (old && seen?.table) row.order = old.order;
 								row.orderedAt =
 									old?.order === row.order ? orderedAt : nextUpdatedAt(now, orderedAt);
+							} else if (table === 'workouts') {
+								const [row, old] = [next as Workout, prev as Workout | undefined];
+								const at = old && namedAt(old);
+								row.namedAt = old?.name === row.name ? at : nextUpdatedAt(now, at);
 							}
 							writes.push(track(store.put(next)));
 							if (table === 'sets') mark('workouts', (record as WorkoutSet).workoutId);
@@ -367,7 +377,9 @@ export async function openDatabase(
 							const row = previous[i];
 							if (!id || !row || row.deletedAt !== null) continue;
 							const updatedAt = nextUpdatedAt(now, row.updatedAt);
-							writes.push(track(store.put({ ...row, updatedAt, deletedAt: updatedAt })));
+							const next = { ...row, updatedAt, deletedAt: updatedAt };
+							if (table === 'workouts') (next as Workout).namedAt = namedAt(row as Workout);
+							writes.push(track(store.put(next)));
 							if (table === 'sets') mark('workouts', (row as WorkoutSet).workoutId);
 							else mark(table, id);
 							if (table === 'workouts') removedWorkouts.set(id, updatedAt);
@@ -410,7 +422,8 @@ export async function openDatabase(
 						putCopy.workouts?.some(({ id }) => id === base?.id) ||
 						removeCopy.workouts?.includes(base?.id ?? '');
 					if (base && updatedAt !== undefined && !written) {
-						writes.push(track(tx.objectStore('workouts').put({ ...base, updatedAt })));
+						const next = { ...base, updatedAt, namedAt: namedAt(base) };
+						writes.push(track(tx.objectStore('workouts').put(next)));
 						mark('workouts', base.id);
 					}
 

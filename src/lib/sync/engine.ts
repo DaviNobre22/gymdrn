@@ -535,7 +535,12 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 	return {
 		async signIn(code: string, phone: string): Promise<SignInResult> {
 			return withLock(async () => {
-				const typed = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
+				// As the server reads it, so a code typed in another way keeps its token.
+				const typed = code
+					.toUpperCase()
+					.replace(/[^0-9A-Z]/g, '')
+					.replaceAll('O', '0')
+					.replace(/[IL]/g, '1');
 				let prep: { token: string; lastUserId: string | undefined };
 				try {
 					prep = await db.transact(['meta'], 'readwrite', STRICT, async (tx, done) => {

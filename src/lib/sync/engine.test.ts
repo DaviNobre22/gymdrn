@@ -10,6 +10,7 @@ import {
 	type Workout,
 	type WorkoutSet,
 } from '#lib/db/types.ts';
+import { PastWorkout } from '#lib/history/past-workout.svelte.ts';
 import { moveRoutine, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { createEngine } from './engine';
 import { MAX_DOCUMENT_BYTES, type SyncDocument, type SyncResponse } from './protocol';
@@ -303,6 +304,71 @@ test('two phones that correct different sets of a workout keep both corrections'
 	const seen = await visible(a);
 	expect(seen).toEqual(await visible(b));
 	expect(seen.workouts[0]?.sets.map(({ weight }) => weight).sort()).toEqual([80, 91, 92, 93]);
+});
+
+// Through the history screen's own code. The second phone acts later, without having seen the first.
+type Past = (past: PastWorkout, ids: string[]) => Promise<unknown>;
+const correctTo99 =
+	(index: number): Past =>
+	(past, ids) =>
+		past.correct(ids[index] ?? '', { weight: 99, reps: 8, seconds: null });
+const removeSet =
+	(index: number): Past =>
+	(past, ids) =>
+		past.removeSet(ids[index] ?? '');
+const removeAndUndo: Past = async (past, ids) => {
+	await past.removeSet(ids[0] ?? '');
+	return past.undo();
+};
+const rename: Past = (past) => past.rename('Renamed');
+
+test.each<[string, Past, Past, string, number[]]>([
+	[
+		'one corrects a set, the other deletes the one before',
+		correctTo99(1),
+		removeSet(0),
+		'Push A',
+		[99, 80],
+	],
+	[
+		'one corrects a set, the other deletes the last one',
+		correctTo99(0),
+		removeSet(2),
+		'Push A',
+		[99, 80],
+	],
+	[
+		'one corrects a set, the other takes back a removal',
+		correctTo99(1),
+		removeAndUndo,
+		'Push A',
+		[80, 99, 80],
+	],
+	['one deletes a set, the other deletes another', removeSet(1), removeSet(0), 'Push A', [80]],
+	['one renames it, the other corrects a set', rename, correctTo99(0), 'Renamed', [99, 80, 80]],
+	['one renames it, the other deletes a set', rename, removeSet(0), 'Renamed', [80, 80]],
+	['one corrects a set, the other renames it', correctTo99(0), rename, 'Renamed', [99, 80, 80]],
+])('in a past workout, %s: both stay', async (_, first, second, name, weights) => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const w = await saveWorkout(a.db, 3);
+	const ids = w.sets.map(({ id }) => id);
+	await settle(a, b);
+	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+	for (const [phone, act] of [
+		[a, first],
+		[b, second],
+	] as const) {
+		inHand.db = phone.db;
+		const past = new PastWorkout(w.id);
+		await past.load();
+		expect(await act(past, ids)).toBe('saved');
+		vi.setSystemTime(Date.now() + 1000);
+	}
+	await settle(a, b);
+	for (const { db } of [a, b]) {
+		expect((await db.get('workouts', w.id))?.name).toBe(name);
+		expect((await db.setsOf(w.id)).map(({ weight }) => weight)).toEqual(weights);
+	}
 });
 
 test.each([
@@ -640,6 +706,18 @@ test('a new code works after a sign-in whose answer was lost, and the first one 
 	expect(await other.engine.signIn(await server.newCode(owner, ana), 'iPhone')).toBe('ok');
 });
 
+test('a code typed again with O for 0 is the same code', async () => {
+	const phone = await newPhone();
+	let code = '';
+	while (!/[01]/.test(code)) code = await server.newCode(owner, ana);
+	phone.signal.send = answerLost;
+	expect(await phone.engine.signIn(code.replaceAll('0', 'o').replaceAll('1', 'l'), 'x')).toBe(
+		'offline',
+	);
+	phone.signal.send = server.fetchApi;
+	expect(await phone.engine.signIn(code, 'x')).toBe('ok');
+});
+
 test('says why a sign-in did not work', async () => {
 	const phone = await newPhone();
 	expect(await phone.engine.signIn('0000-0000-0000-0000', 'iPhone')).toBe('code');
@@ -720,6 +798,20 @@ test('a server restored to an earlier day gets everything again', async () => {
 	await server.DB.prepare(`UPDATE users SET rev = 0 WHERE id = '${ana}'`).run();
 	await settle(a, b);
 	expect((await visible(b)).workouts).toHaveLength(2);
+});
+
+test('a restored server that new uploads push past the old place still gets everything', async () => {
+	const phone = await signedIn();
+	for (let count = 0; count < 3; count++) await saveWorkout(phone.db);
+	await phone.engine.run();
+	await server.DB.prepare(`DELETE FROM records WHERE user_id = '${ana}' AND seq > 2`).run();
+	await server.DB.prepare(`UPDATE users SET rev = 2 WHERE id = '${ana}'`).run();
+	await saveWorkout(phone.db);
+	await saveWorkout(phone.db);
+	await settle(phone);
+	const fresh = await signedIn();
+	await settle(fresh);
+	expect((await visible(fresh)).workouts).toHaveLength(5);
 });
 
 test('an arrival that can’t be saved, such as on a full phone, comes again', async () => {

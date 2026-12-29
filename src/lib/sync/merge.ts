@@ -26,8 +26,8 @@ function newer<T extends { updatedAt: number }>(a: T, b: T): T {
 }
 
 function mergeWorkout(a: SharedWorkout, b: SharedWorkout): SharedWorkout {
-	const { sets: aSets, ...aRest } = a;
-	const { sets: bSets, ...bRest } = b;
+	const { sets: aSets, name: aName, namedAt: aNamedAt, ...aRest } = a;
+	const { sets: bSets, name: bName, namedAt: bNamedAt, ...bRest } = b;
 	const byId = new Map<string, SharedSet>();
 	for (const set of aSets) {
 		const prev = byId.get(set.id);
@@ -38,7 +38,10 @@ function mergeWorkout(a: SharedWorkout, b: SharedWorkout): SharedWorkout {
 		byId.set(set.id, prev ? newer(prev, set) : set);
 	}
 	const sets = [...byId.values()].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
-	return { ...newer(aRest, bRest), sets };
+	// By itself, because changing a set moves the workout's `updatedAt` as well.
+	const isA = aNamedAt === bNamedAt ? aName >= bName : aNamedAt > bNamedAt;
+	const named = isA ? { name: aName, namedAt: aNamedAt } : { name: bName, namedAt: bNamedAt };
+	return { ...newer(aRest, bRest), ...named, sets };
 }
 
 /** Its place in the list and all the rest win separately: a move touches several routines at once. */

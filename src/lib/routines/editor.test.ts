@@ -239,3 +239,26 @@ test('a move changes only the place, so it never counts as an edit of the routin
 	expect(await editor.addSet('squat')).toBe('saved');
 	expect(await list()).toEqual(['b', 'a']);
 });
+
+test('moving a routine that is no longer there moves nothing', async () => {
+	for (const id of ['a', 'b', 'c', 'gone']) await createRoutine(id, id, PLAN);
+	await real.save({}, { routines: ['gone'] });
+	await moveRoutine('gone', 1);
+	await moveRoutine('gone', -1);
+	expect(await list()).toEqual(['a', 'b', 'c']);
+});
+
+test('a move that lands while an edit is being saved is kept', async () => {
+	const editor = await open();
+	await createRoutine('b', 'Pull A', []);
+	const working = phone.database as Database;
+	phone.database = {
+		...working,
+		save: async (...args: Parameters<Database['save']>) => {
+			await moveRoutine('b', -1);
+			return real.save(...args);
+		},
+	} satisfies Database;
+	expect(await editor.addSet('squat')).toBe('saved');
+	expect(await list()).toEqual(['b', 'a']);
+});

@@ -15,6 +15,8 @@ export const OPEN = 0;
 export interface Workout extends Stamps {
 	id: string;
 	name: string;
+	/** When `name` last changed. Set by the database: changing a set moves `updatedAt` too. */
+	namedAt?: number;
 	startedAt: number;
 	finishedAt: number;
 	/** In the order shown. An exercise appears once per workout. */
@@ -85,7 +87,7 @@ export interface Database {
 	 * `seen` is a workout as the caller last read or wrote it. If it has since changed
 	 * or gone, nothing is written and this rejects with a `StaleError`. Otherwise its
 	 * `updatedAt` moves on, whatever was written, and this resolves with the new one.
-	 * With `table: 'routines'` it is a routine, and is only checked.
+	 * With `table: 'routines'` it is a routine: only checked, and its place in the list is kept.
 	 */
 	save(put: Changes, remove?: Removals, seen?: Seen): Promise<number | undefined>;
 	get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined>;

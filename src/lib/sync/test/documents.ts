@@ -30,6 +30,7 @@ export const workoutDocument = (
 		finishedAt: 2000,
 		exerciseIds: ['bench'],
 		updatedAt: 2000,
+		namedAt: more.updatedAt ?? 2000,
 		deleted: false,
 		sets: [sharedSet(`${id}-1`)],
 		...more,

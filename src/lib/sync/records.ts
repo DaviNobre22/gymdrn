@@ -87,6 +87,7 @@ export function toSharedWorkout(workout: Workout, sets: WorkoutSet[]): SyncDocum
 			finishedAt: workout.finishedAt,
 			exerciseIds: workout.exerciseIds,
 			updatedAt: workout.updatedAt,
+			namedAt: workout.namedAt ?? workout.updatedAt,
 			deleted: workout.deletedAt !== null,
 			sets: sets.map(toSharedSet).sort(byId),
 		},
@@ -130,6 +131,7 @@ function fromSharedWorkout(data: SharedWorkout): { workout: Workout; sets: Worko
 	const workout: Workout = {
 		id: data.id,
 		name: data.name,
+		namedAt: data.namedAt,
 		startedAt: data.startedAt,
 		finishedAt: data.finishedAt,
 		exerciseIds: data.exerciseIds,
@@ -196,6 +198,7 @@ function sameWorkout(a: Workout, b: Workout): boolean {
 	return (
 		a.id === b.id &&
 		a.name === b.name &&
+		a.namedAt === b.namedAt &&
 		a.startedAt === b.startedAt &&
 		a.finishedAt === b.finishedAt &&
 		a.updatedAt === b.updatedAt &&

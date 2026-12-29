@@ -269,6 +269,9 @@ async function handleSync(c: AppContext): Promise<Response> {
 		}
 
 		const newRev = oldRev + changed.length;
+		// The database was restored to an earlier day. Said now, because after more uploads `rev` is
+		// past this phone's cursor and nothing would show it. A lower cursor makes it send everything.
+		if (request.cursor > oldRev) return syncJson(c, results, [], 0, true);
 		if (request.cursor === oldRev) {
 			return syncJson(c, results, [], newRev, false);
 		}
