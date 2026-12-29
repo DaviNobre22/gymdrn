@@ -1,7 +1,8 @@
 <script lang="ts">
-import { tick } from 'svelte';
+import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import { takePlace } from '#lib/ui/bar.ts';
 import Icon from '#lib/ui/Icon.svelte';
 import { rest } from '#lib/workout/rest.svelte.ts';
 import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
@@ -82,6 +83,10 @@ let mainBtnEl = $state<HTMLElement | undefined>(undefined);
 let lastMode: DockMode | null = null;
 let swappedAt = -Infinity;
 let waitingRevealFrom: string | null = null;
+
+onMount(() => {
+	if (dockEl) takePlace(dockEl);
+});
 
 // Scroll the next current row into view once the set logged from the Dock is confirmed.
 $effect(() => {

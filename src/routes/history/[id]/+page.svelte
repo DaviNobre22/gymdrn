@@ -11,6 +11,7 @@ import WorkoutOptionsSheet from '#lib/history/WorkoutOptionsSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
+import { LEAVE_MS } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
@@ -56,9 +57,11 @@ function showUndo(setId: string): void {
 	undoSetId = setId;
 	undoVisible = true;
 	undoTimer = setTimeout(() => {
-		undoTimer = null;
 		undoVisible = false;
-		past?.dismissUndo();
+		undoTimer = setTimeout(() => {
+			undoTimer = null;
+			past?.dismissUndo();
+		}, LEAVE_MS);
 	}, UNDO_MS);
 }
 
@@ -175,10 +178,11 @@ async function handleSetSheetDone(
 async function handleUndo(): Promise<void> {
 	const current = past;
 	const run = generation;
-	if (!current || undoBusy) return;
+	if (!current?.canUndo || undoBusy) return;
 	undoBusy = true;
 	// It must not go away while it is being used.
 	clearUndoTimer();
+	undoVisible = true;
 	const result = await current.undo();
 	undoBusy = false;
 	if (run !== generation) return;
@@ -294,7 +298,7 @@ async function handleDelete(): Promise<Result> {
 			<Button variant="quiet" href="/history">{h.missingBack}</Button>
 		</div>
 	{:else if past.status === 'ready'}
-		<div class="flex flex-col gap-6 {undoVisible && past.canUndo ? 'pb-16' : ''}">
+		<div class="flex flex-col gap-6">
 			<p class="-mt-5 text-base text-ink-2">{metaLine()}</p>
 
 			{#if pageError}
@@ -356,22 +360,20 @@ async function handleDelete(): Promise<Result> {
 				</div>
 			{/if}
 		</div>
-
-		{#if undoVisible && past.canUndo}
-			<Toast text={w.removedSet}>
-				{#snippet action()}
-					<Button
-						variant="plain"
-						bind:element={undoBtnEl}
-						onclick={handleUndo}
-						class="shrink-0 rounded-[20px]!"
-					>
-						{w.undo}
-					</Button>
-				{/snippet}
-			</Toast>
-		{/if}
 	{/if}
+
+	<Toast open={Boolean(undoVisible && past?.canUndo)} text={w.removedSet}>
+		{#snippet action()}
+			<Button
+				variant="plain"
+				bind:element={undoBtnEl}
+				onclick={handleUndo}
+				class="shrink-0 rounded-[20px]!"
+			>
+				{w.undo}
+			</Button>
+		{/snippet}
+	</Toast>
 
 	<SetEditSheet
 		bind:this={setSheet}
