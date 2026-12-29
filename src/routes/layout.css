@@ -58,8 +58,13 @@
 /* Also kept inline in app.html so there is no flash before this stylesheet arrives.
    Lightning CSS needs these here so it generates the light-dark() variables. */
 html {
-	/* What gets the focus or is scrolled to stops above the tab bar, and above the undo message while there is one. */
-	scroll-padding-bottom: calc(var(--tab-bar-space) + var(--toast-space, 0rem) + 0.5rem);
+	/* What gets the focus or is scrolled to stops above the tab bar, and above any message while there is one. */
+	scroll-padding-bottom: calc(
+		var(--tab-bar-space) +
+		var(--toast-space, 0rem) +
+		var(--rest-space, 0rem) +
+		0.5rem
+	);
 	color-scheme: light dark;
 }
 

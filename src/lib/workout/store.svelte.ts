@@ -9,12 +9,20 @@ import {
 	type WorkoutSet,
 } from '#lib/db/types.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
+import { rest } from './rest.svelte';
 import { type SetField, type SetNumbers, SetState } from './set.svelte';
 
 export type { SetError, SetField } from './set.svelte';
 export type { SetState };
 export type WorkoutStatus = 'idle' | 'loading' | 'failed' | 'none' | 'open';
 export type ActionError = 'startFailed' | 'actionFailed' | 'changedElsewhere' | null;
+
+export interface CurrentSet {
+	exerciseId: string;
+	entry: SetState;
+	index: number;
+	count: number;
+}
 
 const UNDO_MS = 8000;
 
@@ -30,6 +38,7 @@ interface Batch {
 }
 
 let status = $state<WorkoutStatus>('idle');
+let loaded = $state(false);
 let workout = $state<Unstamped<Workout> | null>(null);
 let setsByExercise = $state<Record<string, SetState[]>>({});
 let lastSetsByExercise = $state.raw<Record<string, WorkoutSet[]>>({});
@@ -123,11 +132,20 @@ function pending(): Batch | null {
 		},
 		remove: { sets: sent.flatMap(({ entry, row }) => (row ? [] : entry.id)) },
 		saved() {
+			let latest: { entry: SetState; doneAt: number } | null = null;
 			for (const { entry, rev, row } of sent) {
-				const late = entry.saved(rev, row?.doneAt ?? null);
+				const wasDone = entry.confirmedDoneAt;
+				const doneAt = row?.doneAt ?? null;
+				const late = entry.saved(rev, doneAt);
 				if (entry.rev === rev) dirty.delete(entry);
 				if (late) mark(entry, true);
+				if (row && doneAt === null && wasDone !== null) rest.unmark(entry.id);
+				if (entry.justMarked && doneAt !== null && doneAt > (latest?.doneAt ?? 0)) {
+					latest = { entry, doneAt };
+				}
+				if (doneAt !== null || !row) entry.justMarked = false;
 			}
+			if (latest) rest.start(latest.entry.workoutId, latest.entry.id, latest.doneAt);
 			savedWorkoutRev = rev;
 			if (dirty.size === 0 && workoutRev === rev) reported = false;
 		},
@@ -163,6 +181,7 @@ function finished(name: string): Batch | null {
 		put: { workouts: [record], sets: kept },
 		remove: { sets: gone },
 		saved() {
+			rest.clear();
 			reset('none');
 			actionError = null;
 			savedNotice = true;
@@ -176,6 +195,7 @@ function discarded(): Batch | null {
 		put: {},
 		remove: { workouts: [workout.id] },
 		saved() {
+			rest.clear();
 			reset('none');
 			actionError = null;
 		},
@@ -198,11 +218,14 @@ async function read() {
 
 /** Puts what was read on screen, in place of everything in memory. */
 function show(data: Awaited<ReturnType<typeof read>>): void {
+	loaded = true;
 	if (!data) {
+		if (rest.workoutId !== null) rest.clear();
 		reset('none');
 		return;
 	}
 	const { open, sets, last } = data;
+	if (rest.workoutId !== null && rest.workoutId !== open.id) rest.clear();
 	const grouped: Record<string, SetState[]> = {};
 	for (const id of open.exerciseIds) grouped[id] = [];
 	for (const row of sets) {
@@ -343,9 +366,42 @@ async function refreshLastSets(shown: Unstamped<Workout>): Promise<void> {
 	}
 }
 
+function currentSet(): CurrentSet | null {
+	if (status !== 'open' || !workout) return null;
+	const ids = workout.exerciseIds;
+	if (ids.length === 0) return null;
+
+	let lastDoneExerciseId: string | null = null;
+	let lastDoneAt = -Infinity;
+	for (const id of ids) {
+		for (const entry of setsByExercise[id] ?? []) {
+			if (entry.confirmedDoneAt !== null && entry.confirmedDoneAt >= lastDoneAt) {
+				lastDoneAt = entry.confirmedDoneAt;
+				lastDoneExerciseId = id;
+			}
+		}
+	}
+
+	const startIdx = lastDoneExerciseId ? Math.max(0, ids.indexOf(lastDoneExerciseId)) : 0;
+	for (let offset = 0; offset < ids.length; offset++) {
+		const exerciseId = ids[(startIdx + offset) % ids.length];
+		if (!exerciseId) continue;
+		const list = setsByExercise[exerciseId] ?? [];
+		const index = list.findIndex((entry) => entry.confirmedDoneAt === null);
+		if (index >= 0) {
+			const entry = list[index];
+			if (entry) return { exerciseId, entry, index, count: list.length };
+		}
+	}
+	return null;
+}
+
 export const workoutStore = {
 	get status() {
 		return status;
+	},
+	get loaded() {
+		return loaded;
 	},
 	get workout() {
 		return workout;
@@ -370,6 +426,9 @@ export const workoutStore = {
 	},
 	get notDoneCount(): number {
 		return allSets().filter((entry) => entry.confirmedDoneAt === null).length;
+	},
+	get current(): CurrentSet | null {
+		return currentSet();
 	},
 
 	/** The exercise just added, told once: the screen brings it into view. */
@@ -400,6 +459,7 @@ export const workoutStore = {
 			try {
 				show(await read());
 			} catch {
+				loaded = true;
 				status = 'failed';
 			} finally {
 				loadPromise = null;
@@ -543,13 +603,17 @@ export const workoutStore = {
 			const focusField = entry.fill(fallbackValues(entry.exerciseId, index));
 			if (focusField) {
 				entry.error = 'fillFirst';
+				entry.markFailed = false;
 				return { focusField };
 			}
 			entry.desiredDoneAt = Date.now();
+			entry.justMarked = true;
 		} else {
 			entry.desiredDoneAt = null;
+			entry.justMarked = false;
 		}
 		entry.error = null;
+		entry.markFailed = false;
 		mark(entry, true);
 		void write();
 		return {};

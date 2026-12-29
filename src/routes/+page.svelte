@@ -8,17 +8,21 @@ import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
-import { workoutStore } from '#lib/workout/store.svelte.ts';
+import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
 
 const w = $derived(i18n.messages.workout);
 const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
+const currentSet = $derived(workoutStore.current);
+const noSets = $derived(workoutStore.doneCount === 0 && workoutStore.notDoneCount === 0);
 const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] : '');
 
 let finishBtnEl = $state<HTMLElement | undefined>(undefined);
+let menuBtnEl = $state<HTMLElement | undefined>(undefined);
 let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
 let undoBtnEl = $state<HTMLElement | undefined>(undefined);
 let optionsSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
+let navSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 // As it was when the sheet opened: it is still on screen after the change it made.
 let optionsFor = $state.raw<{
 	exerciseId: string;
@@ -137,6 +141,14 @@ async function focusStart(): Promise<void> {
 	await tick();
 	startWrapEl?.querySelector<HTMLButtonElement>('button')?.focus();
 }
+
+function revealCurrent(exerciseId: string, setId: string): void {
+	blockRefs[exerciseId]?.revealSet(setId);
+}
+
+function focusSetField(exerciseId: string, setId: string, field: SetField): void {
+	blockRefs[exerciseId]?.focusSetField(setId, field);
+}
 </script>
 
 {#snippet alert(place = '')}
@@ -158,13 +170,25 @@ async function focusStart(): Promise<void> {
 <Screen title={i18n.messages.shell.tabs.workout}>
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
-			<Button
-				variant={exerciseIds.length ? 'primary' : 'quiet'}
-				bind:element={finishBtnEl}
-				onclick={() => finishDialogRef?.open(finishBtnEl)}
-			>
-				{w.finish}
-			</Button>
+			<div class="flex items-center gap-2">
+				<Button
+					variant="quiet"
+					bind:element={finishBtnEl}
+					onclick={() => finishDialogRef?.open(finishBtnEl)}
+				>
+					{w.finish}
+				</Button>
+				<Button
+					variant="quiet"
+					icon
+					bind:element={menuBtnEl}
+					aria-label={w.menu}
+					aria-haspopup="dialog"
+					onclick={() => navSheet?.open(menuBtnEl)}
+				>
+					<Icon name="list" />
+				</Button>
+			</div>
 		{/if}
 	{/snippet}
 
@@ -189,21 +213,28 @@ async function focusStart(): Promise<void> {
 		<div class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}">
 			{@render alert('sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10')}
 
+			{#if exerciseIds.length === 0}
+				<p class="text-base text-ink-2">{w.empty}</p>
+			{/if}
+
 			{#each exerciseIds as exerciseId (exerciseId)}
 				<ExerciseBlock
 					bind:this={blockRefs[exerciseId]}
 					{exerciseId}
 					name={exerciseName(exerciseId)}
 					sets={workoutStore.setsByExercise[exerciseId] ?? []}
+					currentSetId={currentSet?.exerciseId === exerciseId ? currentSet.entry.id : null}
 					onOptions={(opener) => openOptions(opener, exerciseId)}
 					onSetOptions={(setId, opener) => openOptions(opener, exerciseId, setId)}
 				/>
 			{/each}
 
-			<Button href="/workout/add" variant={exerciseIds.length ? 'quiet' : 'primary'} class="w-full">
-				<Icon name="plus" />
-				{w.addExercise}
-			</Button>
+			{#if !noSets}
+				<Button href="/workout/add" variant="quiet" class="w-full">
+					<Icon name="plus" />
+					{w.addExercise}
+				</Button>
+			{/if}
 		</div>
 
 		{#if workoutStore.undoItem}
@@ -256,6 +287,24 @@ async function focusStart(): Promise<void> {
 				</Button>
 			</div>
 		</Sheet>
+		<Sheet bind:this={navSheet} title={w.goTo}>
+			<div class="flex flex-col gap-3">
+				<p class="-mt-2 text-base text-ink-2">{w.staysOpen}</p>
+				<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
+					{#each ['exercises', 'history', 'settings'] as const as tab (tab)}
+						<Button
+							variant="plain"
+							href="/{tab}"
+							onclick={() => navSheet?.close()}
+							class="min-h-14! justify-start! gap-3! rounded-none!"
+						>
+							<Icon name={tab} />
+							{i18n.messages.shell.tabs[tab]}
+						</Button>
+					{/each}
+				</div>
+			</div>
+		</Sheet>
 	{:else}
 		<Skeleton><div class="h-14 rounded-control bg-fill"></div></Skeleton>
 	{/if}
@@ -263,6 +312,17 @@ async function focusStart(): Promise<void> {
 	<!-- Outside the open workout, so it can slide out after finishing it. -->
 	<FinishDialog bind:this={finishDialogRef} onFinished={focusStart} onDiscarded={focusStart} />
 </Screen>
+
+{#if workoutStore.status === 'open' && workoutStore.workout}
+	<!-- Loaded with the first workout, to keep the first visit small. -->
+	{#await import('#lib/ui/Dock.svelte') then { default: Dock }}
+		<Dock
+			onFinish={(opener) => finishDialogRef?.open(opener)}
+			onRevealCurrent={revealCurrent}
+			onFocusField={focusSetField}
+		/>
+	{/await}
+{/if}
 
 <style>
 .undo-wrap {

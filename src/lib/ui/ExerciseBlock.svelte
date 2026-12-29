@@ -3,18 +3,20 @@ import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import SetRow from '#lib/ui/SetRow.svelte';
-import { type SetState, workoutStore } from '#lib/workout/store.svelte.ts';
+import { type SetField, type SetState, workoutStore } from '#lib/workout/store.svelte.ts';
 
 let {
 	exerciseId,
 	name,
 	sets,
+	currentSetId = null,
 	onOptions,
 	onSetOptions,
 }: {
 	exerciseId: string;
 	name: string;
 	sets: SetState[];
+	currentSetId?: string | null;
 	onOptions: (opener: HTMLElement | undefined) => void;
 	onSetOptions: (setId: string, opener: HTMLElement | undefined) => void;
 } = $props();
@@ -55,6 +57,14 @@ export function followOptions(): void {
 
 export function focusSetOptions(setId: string): void {
 	setRefs[setId]?.focusOptions();
+}
+
+export function revealSet(setId: string): void {
+	bringIn(setRefs[setId]?.element());
+}
+
+export function focusSetField(setId: string, field: SetField): void {
+	setRefs[setId]?.focusField(field);
 }
 </script>
 
@@ -108,6 +118,7 @@ export function focusSetOptions(setId: string): void {
 				bind:this={setRefs[entry.id]}
 				{entry}
 				{index}
+				current={currentSetId === entry.id}
 				lastSet={workoutStore.lastSetFor(exerciseId, index)}
 				fallback={workoutStore.fallbackRowFor(exerciseId, index)}
 				onOptions={(opener) => onSetOptions(entry.id, opener)}
