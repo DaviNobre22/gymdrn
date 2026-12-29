@@ -9,6 +9,7 @@ import {
 	takeWorkoutDeleted,
 } from '#lib/history/list-state.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { sync } from '#lib/sync/sync.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -31,6 +32,7 @@ let pendingScrollY: number | null = navigating.from?.url.pathname.startsWith('/h
 	? peekHistoryScroll()
 	: null;
 let loadRequest = 0;
+let lastReceived = sync.received;
 
 export const snapshot: Snapshot<number> = {
 	capture: () => window.scrollY,
@@ -49,16 +51,16 @@ afterNavigate(({ from, type }) => {
 	}
 });
 
-function loadList(): void {
+function loadList(silent = false): void {
 	const request = ++loadRequest;
-	status = 'loading';
+	if (!silent) status = 'loading';
 	database()
 		.then((db) => db.finishedWorkouts())
 		.then(async (list) => {
 			if (request !== loadRequest) return;
 			workouts = list;
 			status = 'ready';
-			if (pendingScrollY !== null) {
+			if (!silent && pendingScrollY !== null) {
 				const target = pendingScrollY;
 				pendingScrollY = null;
 				await tick();
@@ -68,7 +70,7 @@ function loadList(): void {
 			}
 		})
 		.catch(() => {
-			if (request !== loadRequest) return;
+			if (request !== loadRequest || silent) return;
 			status = 'failed';
 		});
 }
@@ -78,6 +80,13 @@ $effect(() => {
 	return () => {
 		loadRequest++;
 	};
+});
+
+$effect(() => {
+	const current = sync.received;
+	if (current === lastReceived) return;
+	lastReceived = current;
+	loadList(true);
 });
 
 $effect(() => {
@@ -102,10 +111,10 @@ function rowMeta(workout: Workout): string {
 	{#if status === 'failed'}
 		<div class="flex flex-col items-start gap-4">
 			<p role="alert" class="text-base text-ink-2">{h.listFailed}</p>
-			<Button variant="quiet" onclick={loadList}>{i18n.messages.shell.failed.retry}</Button>
+			<Button variant="quiet" onclick={() => loadList()}>{i18n.messages.shell.failed.retry}</Button>
 		</div>
 	{:else if status === 'ready' && workouts.length === 0}
-		<p class="text-base text-ink-2">{h.empty}</p>
+		<p class="text-base text-ink-2">{sync.firstDownload ? h.gettingWorkouts : h.empty}</p>
 	{:else if status === 'ready'}
 		<VirtualList
 			items={workouts}

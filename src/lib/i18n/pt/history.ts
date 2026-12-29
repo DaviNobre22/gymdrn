@@ -1,5 +1,6 @@
 export const history: typeof import('../en/history').history = {
 	empty: 'Os treinos concluídos vão aparecer aqui.',
+	gettingWorkouts: 'Buscando seus treinos…',
 	unnamed: 'Treino',
 	exercises: (count) => (count === 1 ? '1 exercício' : `${count} exercícios`),
 	listFailed: 'Não foi possível abrir seu histórico.',

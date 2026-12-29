@@ -2,6 +2,7 @@ import { newId } from '../db/database';
 import { type Database, OPEN, type Store, type Workout } from '../db/types';
 import {
 	type Account,
+	type ApiError,
 	type DocumentKind,
 	MAX_DOCUMENT_BYTES,
 	MAX_DOCUMENTS,
@@ -40,6 +41,9 @@ export interface PhoneStatus {
 	lastSyncedAt: number | null;
 }
 
+export type CallResult =
+	{ ok: true; data: unknown } | { ok: false; error: ApiError | 'offline' | 'failed' };
+
 export interface Engine {
 	signIn(code: string, phone: string): Promise<SignInResult>;
 	signOut(): Promise<void>;
@@ -48,6 +52,8 @@ export interface Engine {
 	/** Sends refused documents again on the next run. */
 	retryRefused(): Promise<void>;
 	status(): Promise<PhoneStatus>;
+	/** Sends an authorised JSON request without exposing the token. */
+	call(method: string, path: string, body?: unknown): Promise<CallResult>;
 }
 
 export interface EngineOptions {
@@ -174,6 +180,17 @@ function parseSyncResponse(raw: unknown, sent: BatchItem[]): SyncResponse | null
 	};
 }
 
+const API_ERRORS: ReadonlySet<string> = new Set<ApiError>([
+	'invalid',
+	'code',
+	'session',
+	'forbidden',
+	'missing',
+	'other-account',
+	'too-large',
+	'too-many',
+]);
+
 async function readErrorCode(response: Response): Promise<string | undefined> {
 	try {
 		const body = await response.json();
@@ -181,6 +198,10 @@ async function readErrorCode(response: Response): Promise<string | undefined> {
 	} catch {
 		return undefined;
 	}
+}
+
+function isApiError(value: string | undefined): value is ApiError {
+	return value !== undefined && API_ERRORS.has(value);
 }
 
 export function createEngine(db: Database, options: EngineOptions = {}): Engine {
@@ -383,6 +404,16 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		});
 	}
 
+	async function endSession(token: string): Promise<void> {
+		await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
+			const current = await readMeta<StoredAccount | null>(tx, 'account');
+			if (current?.token !== token) return;
+			await putMeta(tx, 'account', null);
+			await putMeta(tx, 'ended', true);
+			await done;
+		});
+	}
+
 	async function executeRun(): Promise<RunResult> {
 		let mustPull = true;
 
@@ -434,13 +465,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				const errorCode = await readErrorCode(response);
 				if (errorCode !== 'session') return 'failed';
 				try {
-					await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
-						const current = await readMeta<StoredAccount | null>(tx, 'account');
-						if (current?.token !== token) return;
-						await putMeta(tx, 'account', null);
-						await putMeta(tx, 'ended', true);
-						await done;
-					});
+					await endSession(token);
 				} catch {
 					return 'failed';
 				}
@@ -659,6 +684,61 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 					lastSyncedAt: lastSyncedAt ?? null,
 				};
 			});
+		},
+
+		async call(method: string, path: string, body?: unknown): Promise<CallResult> {
+			let account: StoredAccount | null | undefined;
+			try {
+				account = await db.transact(['meta'], 'readonly', undefined, (tx) =>
+					readMeta<StoredAccount | null>(tx, 'account'),
+				);
+			} catch {
+				return { ok: false, error: 'failed' };
+			}
+			if (!account) return { ok: false, error: 'session' };
+
+			const headers: Record<string, string> = { Authorization: `Bearer ${account.token}` };
+			const init: RequestInit = {
+				method,
+				headers,
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			};
+			if (body !== undefined) {
+				headers['Content-Type'] = 'application/json';
+				init.body = JSON.stringify(body);
+			}
+
+			let response: Response;
+			try {
+				response = await send(path, init);
+			} catch {
+				return { ok: false, error: 'offline' };
+			}
+
+			if (response.status === 401) {
+				const errorCode = await readErrorCode(response);
+				if (errorCode === 'session') {
+					try {
+						await endSession(account.token);
+					} catch {
+						return { ok: false, error: 'failed' };
+					}
+					return { ok: false, error: 'session' };
+				}
+				return { ok: false, error: isApiError(errorCode) ? errorCode : 'failed' };
+			}
+
+			if (!response.ok) {
+				const errorCode = await readErrorCode(response);
+				return { ok: false, error: isApiError(errorCode) ? errorCode : 'failed' };
+			}
+
+			if (response.status === 204) return { ok: true, data: undefined };
+			try {
+				return { ok: true, data: await response.json() };
+			} catch {
+				return { ok: false, error: 'failed' };
+			}
 		},
 	};
 }

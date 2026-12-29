@@ -1,0 +1,112 @@
+export const account = {
+	title: 'Backup and sync',
+	settingsBack: 'Settings',
+	shortStatus: {
+		signedOut: 'Not signed in',
+		ended: 'Signed out by the owner',
+		backedUp: 'Backed up',
+		syncing: 'Backing up…',
+		offline: 'No signal',
+		offlineWaiting: (count: number) =>
+			count === 1 ? 'No signal, 1 change waiting' : `No signal, ${count} changes waiting`,
+		failed: 'Couldn’t reach the server',
+		waiting: (count: number) => (count === 1 ? '1 change waiting' : `${count} changes waiting`),
+		refused: (count: number) =>
+			count === 1 ? '1 item couldn’t be backed up' : `${count} items couldn’t be backed up`,
+	},
+	intro:
+		'Everything is saved on this phone only. Sign in to back it up and use it on another phone. Codes come from the owner of this app.',
+	iosNote:
+		'Add gymdrn to the Home Screen and sign in there. The installed app keeps its own data, and a code works once.',
+	endedNotice: 'This phone was signed out. Your workouts are still here.',
+	codeLabel: 'Invite code',
+	signIn: 'Sign in',
+	signingIn: 'Signing in…',
+	errors: {
+		code: 'That code didn’t work. Ask the owner for a new one.',
+		tooMany: 'Too many tries. Wait 15 minutes and try again.',
+		offline: 'No signal. Your code is still here — try again when the signal is back.',
+		otherAccount: 'This phone has another person’s workouts. Ask for a code for that person.',
+		failed: 'Something went wrong on the server. Try again in a moment.',
+	},
+	syncStatus: {
+		backedUp: 'Everything is backed up',
+		syncing: 'Backing up…',
+		offline: 'No signal. We’ll check again when the signal is back.',
+		offlineWaiting: (count: number) =>
+			count === 1
+				? 'No signal. 1 change is saved on this phone and goes up when the signal is back.'
+				: `No signal. ${count} changes are saved on this phone and go up when the signal is back.`,
+		failed: 'Couldn’t reach the server. Trying again soon.',
+		failedWaiting: (count: number) =>
+			count === 1
+				? 'Couldn’t reach the server. 1 change is saved on this phone. Trying again soon.'
+				: `Couldn’t reach the server. ${count} changes are saved on this phone. Trying again soon.`,
+		waiting: (count: number) =>
+			count === 1
+				? '1 change is saved on this phone and goes up soon.'
+				: `${count} changes are saved on this phone and go up soon.`,
+		underWay: 'Everything else is backed up. The workout under way goes up when you finish it.',
+		refused: (count: number) =>
+			count === 1
+				? '1 item couldn’t be backed up. It is still on this phone.'
+				: `${count} items couldn’t be backed up. They are still on this phone.`,
+	},
+	lastSynced: (when: string) => `Last backed up ${when}`,
+	backUpNow: 'Back up now',
+	peopleLink: 'People and phones',
+	signOut: 'Sign out',
+	signOutSheet: {
+		title: 'Sign out of this phone?',
+		text: 'Your workouts stay on this phone. New ones won’t be backed up, and signing in again needs a new code.',
+		waiting: (count: number) =>
+			count === 1 ? '1 change is not backed up yet.' : `${count} changes are not backed up yet.`,
+		confirm: 'Sign out',
+		cancel: 'Cancel',
+	},
+	peopleTitle: 'People and phones',
+	you: 'You',
+	thisPhone: 'This phone',
+	lastSeen: (when: string) => `Last seen ${when}`,
+	noPhones: 'No phones yet',
+	codeUntil: (date: string) => `Unused code works until ${date}`,
+	newCode: 'New code',
+	endSession: 'End session',
+	endSessionLabel: (phone: string) => `End session on ${phone}`,
+	notOwner: 'Only the owner of this app can manage people and phones.',
+	loadFailed: 'Couldn’t load people and phones.',
+	offline: 'No signal. Connect to the internet to manage people and phones.',
+	retry: 'Try again',
+	endSheet: {
+		title: 'End this session?',
+		text: (phone: string) => `${phone} stops backing up. Its workouts stay on it.`,
+		confirm: 'End session',
+		cancel: 'Cancel',
+	},
+	invite: 'Invite someone',
+	inviteSheet: {
+		title: 'Invite someone',
+		nameLabel: 'Name',
+		nameRequired: 'Enter a name to make a code.',
+		makeCode: 'Make code',
+		making: 'Making code…',
+		cancel: 'Cancel',
+	},
+	codeSheet: {
+		title: (name: string) => `Code for ${name}`,
+		worksUntil: (date: string) => `Works once, until ${date}.`,
+		shownOnce: 'It won’t be shown again.',
+		share: 'Share',
+		copy: 'Copy',
+		copied: 'Copied',
+		close: 'Close',
+		copyFailed: 'Couldn’t copy. Select the code and copy it.',
+	},
+	actionErrors: {
+		offline: 'No signal. Try again when the signal is back.',
+		forbidden: 'Only the owner of this app can do this.',
+		missing: 'This person is no longer here.',
+		failed: 'Something went wrong. Try again.',
+		invalid: 'Check what you typed and try again.',
+	},
+};

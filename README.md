@@ -79,13 +79,21 @@ You need [Bun](https://bun.sh) and Node 22.19 or newer. The performance check al
 bun install
 bun run dev        # the app, with live reload
 bun run dev:api    # the API, in a second terminal (needs a build first)
+bun run owner-code # prints a first owner invite code and the SQL to save it
 ```
 
-| Command             | What it does                                                             |
-| ------------------- | ------------------------------------------------------------------------ |
-| `bun run test`      | Unit tests                                                               |
-| `bun run lint`      | Code style and formatting check                                          |
-| `bun run typecheck` | Type check                                                               |
-| `bun run format`    | Fix formatting                                                           |
-| `bun run build`     | Production build                                                         |
-| `bun run perf`      | Builds the app and fails if it breaks the size, memory or offline limits |
+To create the first owner account on this computer, run `bun run owner-code` and then execute the printed `wrangler d1 execute` command with `--local` in place of `--remote`.
+
+Finished workouts (with all of their sets), routines and custom exercises are synced between your phones. A workout under way stays on the phone until you finish it. When two phones change the same workout, routine or custom exercise, the later `updatedAt` wins for each field and each set, and sets from both phones are combined.
+
+| Command               | What it does                                                             |
+| --------------------- | ------------------------------------------------------------------------ |
+| `bun run test`        | Unit tests                                                               |
+| `bun run lint`        | Code style and formatting check                                          |
+| `bun run typecheck`   | Type check                                                               |
+| `bun run format`      | Fix formatting                                                           |
+| `bun run build`       | Production build                                                         |
+| `bun run perf`        | Builds the app and fails if it breaks the size, memory or offline limits |
+| `bun run db:generate` | Generates D1 migrations from `worker/schema.ts`                          |
+| `bun run db:migrate`  | Applies D1 migrations to the local database                              |
+| `bun run owner-code`  | Prints a one-time owner invite code and the SQL to save its hash         |
