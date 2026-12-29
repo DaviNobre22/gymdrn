@@ -326,7 +326,10 @@ test('the Dock always has the next thing to do', async ({ page }) => {
 	await still(page);
 	const height = (await dock(page).boundingBox())?.height;
 	expect(height).toBe(72);
-	const same = async () => expect((await dock(page).boundingBox())?.height).toBe(height);
+	const same = async () => {
+		await still(page);
+		expect((await dock(page).boundingBox())?.height).toBe(height);
+	};
 
 	await add(page, 'Barbell Squat', 2);
 	await add(page, 'Plank');

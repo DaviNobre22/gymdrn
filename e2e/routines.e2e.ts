@@ -1,7 +1,8 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import type { Kind, Routine } from '../src/lib/db/types';
 import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
+import { still } from './support/motion';
 
 declare global {
 	interface Window {
@@ -361,6 +362,113 @@ test('the start screen offers the next routine first, and every one starts with 
 	).toHaveAttribute('placeholder', '80');
 });
 
+/** Where something is on the screen, scrolled or not. */
+async function place(target: Locator) {
+	await expect(target).toBeVisible();
+	await still(target.page());
+	const box = await target.boundingBox();
+	if (!box) throw new Error(`Not on the screen: ${target}`);
+	return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+}
+
+test('with routines, the next one comes first, then two big buttons, then the others', async ({
+	page,
+}) => {
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/');
+	await expect(link(page, 'New routine')).toBeVisible();
+	await expect(link(page, 'Change order')).toHaveCount(0);
+	await addRoutines(page, [
+		{ id: 'pull', name: 'Pull A' },
+		{ id: 'legs', name: 'Legs' },
+	]);
+	await page.goto('/');
+	const others = region(page, 'Other routines');
+	await expect(others).toBeVisible();
+	const next = await place(region(page, 'Next in your rotation'));
+	const make = await place(link(page, 'New routine'));
+	const empty = await place(button(page, 'Start empty workout'));
+	expect(make.y).toBeGreaterThan(next.bottom);
+	// Side by side, the same size, and together as wide as the card above.
+	expect(make.height).toBeGreaterThanOrEqual(96);
+	expect([empty.y, empty.height]).toEqual([make.y, make.height]);
+	expect(Math.abs(empty.width - make.width)).toBeLessThanOrEqual(1);
+	expect(empty.x).toBeGreaterThan(make.right);
+	expect(Math.abs(make.x - next.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(empty.right - next.right)).toBeLessThanOrEqual(1);
+	expect((await place(others)).y).toBeGreaterThan(make.bottom);
+	// On the line of the heading.
+	const heading = await place(others.getByRole('heading'));
+	const order = await place(others.getByRole('link', { name: 'Change order', exact: true }));
+	expect(Math.abs(heading.y + heading.height / 2 - (order.y + order.height / 2))).toBeLessThan(2);
+	expect(order.x).toBeGreaterThan(heading.right);
+	// Its text ends where the card below it ends.
+	const words = await others.getByRole('link', { name: 'Change order' }).evaluate((element) => {
+		const range = document.createRange();
+		range.selectNodeContents(element);
+		return range.getBoundingClientRect().right;
+	});
+	expect(Math.abs(words - next.right)).toBeLessThanOrEqual(2);
+	await button(page, 'Start empty workout').tap();
+	await expect(button(page, 'Finish')).toBeVisible();
+});
+
+test('with no routines, making the first one is the main thing to do', async ({ page }) => {
+	await page.goto('/');
+	const card = region(page, 'Make your first routine');
+	await expect(card).toContainText('Pick the exercises once, then start with one tap.');
+	const make = card.getByRole('link', { name: 'New routine', exact: true });
+	const start = button(page, 'Start workout');
+	await expect(start).toBeVisible();
+	const color = (target: Locator) =>
+		target.evaluate((element) => getComputedStyle(element).backgroundColor);
+	// The light one is the one main button of a screen.
+	expect(await color(make)).not.toBe(await color(start));
+	expect(await color(make)).toBe(
+		await page.evaluate(() => {
+			const probe = document.body.appendChild(document.createElement('i'));
+			probe.style.backgroundColor = 'var(--color-primary)';
+			const { backgroundColor } = getComputedStyle(probe);
+			probe.remove();
+			return backgroundColor;
+		}),
+	);
+	expect((await place(start)).y).toBeGreaterThan((await place(card)).bottom);
+	await make.tap();
+	await title(page, 'New routine');
+});
+
+test('the shape shown while the routines load is where they will be', async ({ page, context }) => {
+	await addRoutines(page, [
+		{ id: 'push', name: 'Push A' },
+		{ id: 'pull', name: 'Pull A' },
+	]);
+	const slow = await context.newPage();
+	// The answer with the routines never comes.
+	await slow.addInitScript(() => {
+		for (const { prototype } of [IDBObjectStore, IDBIndex]) {
+			const { getAll } = prototype;
+			prototype.getAll = function (this: IDBObjectStore & IDBIndex, ...args: []) {
+				const request = getAll.apply(this, args);
+				if ((this.objectStore ?? this).name === 'routines') {
+					request.addEventListener('success', (event) => event.stopImmediatePropagation());
+				}
+				return request;
+			};
+		}
+	});
+	await slow.goto('/');
+	const shapes = slow.locator('[data-skeleton] .grid > *');
+	await expect(shapes).toHaveCount(2);
+	const before = await place(shapes.first());
+	await page.bringToFront();
+	await page.goto('/');
+	const after = await place(link(page, 'New routine'));
+	for (const side of ['x', 'y', 'width', 'height'] as const) {
+		expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
+	}
+});
+
 test('exercises are moved, removed and brought back without dragging', async ({ page }) => {
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	await page.goto('/routines/push');
@@ -621,6 +729,82 @@ test('starting says it is under way, and a failed start can be tried again', asy
 	await release();
 	await expect(region(page, 'Barbell Squat')).toBeVisible();
 	expect((await saved(page)).sets).toHaveLength(4);
+});
+
+test('the two big buttons change colour while pressed, also with less motion', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/');
+	for (const target of [link(page, 'New routine'), button(page, 'Start empty workout')]) {
+		const { x, y, width, height } = await place(target);
+		const color = () => target.evaluate((element) => getComputedStyle(element).backgroundColor);
+		const before = await color();
+		await page.mouse.move(x + width / 2, y + height / 2);
+		await page.mouse.down();
+		await expect.poll(color).not.toBe(before);
+		// Let go elsewhere, so that nothing opens.
+		await page.mouse.move(2, 2);
+		await page.mouse.up();
+		await expect.poll(color).toBe(before);
+	}
+	await title(page, 'Workout');
+});
+
+test('nothing moves while an empty workout is starting', async ({ page, context }) => {
+	await addRoutines(page, [
+		{ id: 'push', name: 'Push A' },
+		{ id: 'pull', name: 'Pull A' },
+	]);
+	await page.goto('/');
+	const others = region(page, 'Other routines');
+	const before = await place(others);
+	const release = await holdDatabase(context);
+	await page.bringToFront();
+	await button(page, 'Start empty workout').tap();
+	await expect(button(page, 'Starting…')).toBeVisible();
+	expect((await place(others)).y).toBe(before.y);
+	await release();
+	await expect(button(page, 'Finish')).toBeVisible();
+});
+
+test('the focus stays on what it was on when routines come and go on another phone', async ({
+	page,
+}) => {
+	await page.goto('/');
+	const arrive = () => page.evaluate(() => dispatchEvent(new Event('gymdrn:received')));
+	const add = () => addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	const remove = () =>
+		page.evaluate(async () => {
+			const db = await gymdrnDatabase.openDatabase();
+			await db.save({}, { routines: ['push'] });
+			db.close();
+		});
+	const make = link(page, 'New routine');
+	const start = button(page, 'Start workout');
+	const startEmpty = button(page, 'Start empty workout');
+	// The same action, not the first button: Enter must never start something else.
+	for (const [none, some] of [
+		[start, startEmpty],
+		[make, make],
+	] as const) {
+		await expect(start).toBeVisible();
+		await none.focus();
+		await add();
+		await arrive();
+		await expect(startEmpty).toBeVisible();
+		await expect(some).toBeFocused();
+		await remove();
+		await arrive();
+		await expect(start).toBeVisible();
+		await expect(none).toBeFocused();
+	}
+	// Anywhere else it is left alone.
+	const tab = page.getByRole('navigation').getByRole('link', { name: 'History' });
+	await tab.focus();
+	await add();
+	await arrive();
+	await expect(startEmpty).toBeVisible();
+	await expect(tab).toBeFocused();
 });
 
 test('a change that could not be saved says so, and works again', async ({ page }) => {

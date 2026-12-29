@@ -121,22 +121,12 @@ async function handleMove(by: -1 | 1): Promise<void> {
 	blockRefs[exerciseId]?.followOptions();
 }
 
-function handleRemove(): void {
+async function handleRemove(): Promise<void> {
 	if (!optionsFor) return;
 	const { exerciseId, setId } = optionsFor;
 	optionsSheet?.close();
-	if (setId) void handleRemoveSet(exerciseId, setId);
-	else void handleRemoveExercise(exerciseId);
-}
-
-async function handleRemoveSet(exerciseId: string, setId: string): Promise<void> {
-	workoutStore.removeSet(exerciseId, setId);
-	await tick();
-	undoBtnEl?.focus();
-}
-
-async function handleRemoveExercise(exerciseId: string): Promise<void> {
-	workoutStore.removeExercise(exerciseId);
+	if (setId) workoutStore.removeSet(exerciseId, setId);
+	else workoutStore.removeExercise(exerciseId);
 	await tick();
 	undoBtnEl?.focus();
 }

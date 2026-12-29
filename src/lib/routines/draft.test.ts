@@ -179,6 +179,17 @@ test('two changes within the same millisecond are still two changes', async () =
 	}
 });
 
+test('a routine whose last exercise is just being removed is not finished', async () => {
+	await startDraft('Legs B');
+	const editor = await open();
+	await editor.addExercise('squat', 'weight', []);
+	const [removed, finished] = await Promise.all([editor.removeExercise('squat'), editor.finish()]);
+	expect([removed, finished]).toEqual(['saved', 'failed']);
+	expect(editor.status).toBe('ready');
+	expect(await real.list('routines')).toEqual([]);
+	expect(await readDraft()).toMatchObject({ name: 'Legs B', exercises: [] });
+});
+
 test('only a draft can be finished', async () => {
 	await createRoutine('a', 'Push A', []);
 	const editor = new RoutineEditor('a');

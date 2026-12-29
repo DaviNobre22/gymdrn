@@ -718,7 +718,8 @@ test('a removal that could not be saved is saved later, and never comes back', a
 	});
 	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
 	await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).tap();
-	await expect(page.getByRole('status')).toHaveText('Workout saved.');
+	// The Undo message may still be leaving.
+	await expect(page.getByRole('status').filter({ hasText: 'Workout saved.' })).toBeVisible();
 	const phone = await saved(page);
 	expect(phone.workouts[0]?.exerciseIds).toEqual(['Pullups']);
 	expect(phone.sets).toMatchObject([{ exerciseId: 'Pullups', reps: 12 }]);

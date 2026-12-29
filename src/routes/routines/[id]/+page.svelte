@@ -520,6 +520,19 @@ async function handleStart(): Promise<void> {
 }
 </script>
 
+{#snippet problemAlert()}
+	{#if pageError}
+		<div
+			class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
+		>
+			<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
+				{pageError === 'changed' ? r.changed : h.failed}
+			</p>
+			<Button variant="plain" onclick={dismissProblem} class="shrink-0">{w.dismiss}</Button>
+		</div>
+	{/if}
+{/snippet}
+
 <Screen {title} back={isDraft ? undefined : { href: '/', label: w.back }}>
 	{#snippet action()}
 		{#if editor?.status === 'ready' && exercisesById}
@@ -539,6 +552,7 @@ async function handleStart(): Promise<void> {
 		editor.status === 'loading' ||
 		(editor.status === 'ready' && !exercisesById) ||
 		(isDraft && editor.status === 'missing')}
+		{@render problemAlert()}
 		<Skeleton>
 			<div class="-mt-4 mb-6 h-4 w-1/2 rounded-chip bg-fill"></div>
 			<div class="mb-6 h-14 w-full rounded-control bg-fill"></div>
@@ -591,16 +605,7 @@ async function handleStart(): Promise<void> {
 				<Button variant="quiet" href="/" class="w-full">{r.workoutOpen}</Button>
 			{/if}
 
-			{#if pageError}
-				<div
-					class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-				>
-					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
-						{pageError === 'changed' ? r.changed : h.failed}
-					</p>
-					<Button variant="plain" onclick={dismissProblem} class="shrink-0">{w.dismiss}</Button>
-				</div>
-			{/if}
+			{@render problemAlert()}
 
 			{#if exerciseGroups.length === 0}
 				<p class="text-base text-ink-2">{w.empty}</p>

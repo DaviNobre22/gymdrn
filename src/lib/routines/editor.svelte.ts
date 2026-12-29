@@ -331,7 +331,7 @@ export class RoutineEditor {
 		const job = this.#queue.then(async (): Promise<Result> => {
 			try {
 				const last = this.#routine;
-				if (this.#status !== 'ready' || !last) return 'failed';
+				if (this.#status !== 'ready' || !last || !last.exercises.length) return 'failed';
 				const db = await database();
 				let made = false;
 				const result = await db.transact(
