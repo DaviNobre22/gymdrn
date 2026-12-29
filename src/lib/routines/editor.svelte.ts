@@ -2,6 +2,7 @@ import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import type { Kind, Routine, RoutineExercise, Unstamped, WorkoutSet } from '#lib/db/types.ts';
 import type { Result } from '#lib/history/past-workout.svelte.ts';
+import { DRAFT_ID, DRAFT_KEY, type Draft, readDraft } from './draft.ts';
 
 export type { Result };
 export type RoutineStatus = 'loading' | 'failed' | 'missing' | 'ready' | 'deleted';
@@ -43,6 +44,17 @@ function plainExercise(exercise: RoutineExercise): RoutineExercise {
 
 function plainExercises(exercises: RoutineExercise[]): RoutineExercise[] {
 	return exercises.map(plainExercise);
+}
+
+function toRoutine(draft: Draft): Routine {
+	return {
+		id: DRAFT_ID,
+		name: draft.name,
+		order: 0,
+		exercises: draft.exercises,
+		updatedAt: draft.updatedAt,
+		deletedAt: null,
+	};
 }
 
 let moveQueue: Promise<unknown> = Promise.resolve();
@@ -148,6 +160,17 @@ export class RoutineEditor {
 		this.#status = 'loading';
 		this.#removed = null;
 		try {
+			if (this.id === DRAFT_ID) {
+				const draft = await readDraft();
+				if (!draft) {
+					this.#routine = null;
+					this.#status = 'missing';
+					return;
+				}
+				this.#routine = toRoutine(draft);
+				this.#status = 'ready';
+				return;
+			}
 			const db = await database();
 			const row = await db.get('routines', this.id);
 			if (!row) {
@@ -303,6 +326,73 @@ export class RoutineEditor {
 		return this.#mutate(() => ({ remove: true }));
 	}
 
+	finish(): Promise<Result> {
+		if (this.id !== DRAFT_ID) return Promise.resolve('failed');
+		const job = this.#queue.then(async (): Promise<Result> => {
+			try {
+				const last = this.#routine;
+				if (this.#status !== 'ready' || !last) return 'failed';
+				const db = await database();
+				let made = false;
+				const result = await db.transact(
+					['meta', 'routines', 'outbox'],
+					'readwrite',
+					{ durability: 'strict' },
+					async (tx, done) => {
+						const meta = tx.objectStore('meta');
+						const row = (await meta.get(DRAFT_KEY)) as { key: string; value: Draft } | undefined;
+						const fresh = row?.value;
+						if (!fresh || fresh.updatedAt !== last.updatedAt) {
+							return { kind: 'changed' as const, fresh };
+						}
+						const store = tx.objectStore('routines');
+						const all = (await store.index('byOrder').getAll()) as Routine[];
+						const order =
+							all.reduce(
+								(highest, item) =>
+									item.deletedAt === null ? Math.max(highest, item.order) : highest,
+								-1,
+							) + 1;
+						const now = Date.now();
+						const routine: Routine = {
+							id: fresh.id,
+							name: fresh.name,
+							order,
+							orderedAt: now,
+							exercises: plainExercises(fresh.exercises),
+							updatedAt: now,
+							deletedAt: null,
+						};
+						const writes = [
+							store.put(routine),
+							tx.objectStore('outbox').put({ kind: 'routines', id: fresh.id, change: newId() }),
+							meta.delete(DRAFT_KEY),
+						];
+						for (const write of writes) write.catch(() => {});
+						await Promise.all([...writes, done]);
+						made = true;
+						return { kind: 'saved' as const };
+					},
+				);
+				if (result.kind === 'changed') {
+					return this.#changed(result.fresh ? toRoutine(result.fresh) : undefined);
+				}
+				this.#routine = null;
+				this.#removed = null;
+				this.#status = 'deleted';
+				if (made) db.onSaved?.();
+				return 'saved';
+			} catch {
+				return 'failed';
+			}
+		});
+		this.#queue = job.then(
+			() => {},
+			() => {},
+		);
+		return job;
+	}
+
 	/** Shows what the phone has now instead of writing over it. */
 	#changed(fresh: Routine | undefined): Result {
 		this.#routine = fresh ?? null;
@@ -311,12 +401,67 @@ export class RoutineEditor {
 		return 'changed';
 	}
 
+	#mutateDraft(
+		last: Routine,
+		build: (current: Routine) => Mutation | null | 'failed',
+	): Promise<Result> {
+		return database().then(async (db): Promise<Result> => {
+			const result = await db.transact(
+				['meta'],
+				'readwrite',
+				{ durability: 'strict' },
+				async (tx, done) => {
+					const store = tx.objectStore('meta');
+					const row = (await store.get(DRAFT_KEY)) as { key: string; value: Draft } | undefined;
+					const fresh = row?.value;
+					if (!fresh || fresh.updatedAt !== last.updatedAt) {
+						return { kind: 'changed' as const, fresh };
+					}
+					const mutation = build(toRoutine(fresh));
+					if (mutation === 'failed') return { kind: 'failed' as const };
+					if (mutation === null) return { kind: 'noop' as const };
+					if (mutation.remove) {
+						const del = store.delete(DRAFT_KEY);
+						del.catch(() => {});
+						await Promise.all([del, done]);
+						return { kind: 'removed' as const };
+					}
+					const next: Draft = {
+						id: fresh.id,
+						name: mutation.name ?? fresh.name,
+						exercises: plainExercises(mutation.exercises ?? fresh.exercises),
+						updatedAt: Math.max(Date.now(), fresh.updatedAt + 1),
+					};
+					const put = store.put({ key: DRAFT_KEY, value: next });
+					put.catch(() => {});
+					await Promise.all([put, done]);
+					return { kind: 'saved' as const, next, nextUndo: mutation.nextUndo ?? null };
+				},
+			);
+			if (result.kind === 'failed') return 'failed';
+			if (result.kind === 'noop') return 'saved';
+			if (result.kind === 'changed') {
+				return this.#changed(result.fresh ? toRoutine(result.fresh) : undefined);
+			}
+			if (result.kind === 'removed') {
+				this.#routine = null;
+				this.#removed = null;
+				this.#status = 'deleted';
+				return 'saved';
+			}
+			this.#routine = toRoutine(result.next);
+			this.#removed = result.nextUndo;
+			return 'saved';
+		});
+	}
+
 	#mutate(build: (current: Routine) => Mutation | null | 'failed'): Promise<Result> {
 		const job = this.#queue.then(async (): Promise<Result> => {
 			let wrote = false;
 			try {
 				const last = this.#routine;
 				if (this.#status !== 'ready' || !last) return 'failed';
+				if (this.id === DRAFT_ID) return await this.#mutateDraft(last, build);
 
 				const db = await database();
 				const fresh = await db.get('routines', this.id);

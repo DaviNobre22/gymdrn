@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
-import { takeRoutineDeleted, takeRoutineStarted } from '#lib/routines/list-state.ts';
+import { takeRoutineNotice, takeRoutineStarted } from '#lib/routines/list-state.ts';
 import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
@@ -37,7 +37,7 @@ let optionsFor = $state.raw<{
 const TAP_GUARD_MS = 400;
 
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
-let deletedNotice = $state(false);
+let routineNotice = $state<'deleted' | 'saved' | null>(null);
 let wantFocusStart = false;
 let startGuardAt = -Infinity;
 let workoutGuardAt = -Infinity;
@@ -56,13 +56,13 @@ const undoText = $derived.by(() => {
 });
 
 onMount(() => {
-	deletedNotice = takeRoutineDeleted();
+	routineNotice = takeRoutineNotice();
 	void workoutStore.load();
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
 afterNavigate(async () => {
-	if (takeRoutineDeleted()) deletedNotice = true;
+	routineNotice = takeRoutineNotice() ?? routineNotice;
 	const added = workoutStore.takeAdded();
 	// On the screen of its routine.
 	const justStarted = takeRoutineStarted() && workoutStore.status === 'open';
@@ -78,8 +78,13 @@ beforeNavigate(({ to }) => {
 	if (to?.url.pathname !== '/') {
 		workoutStore.dismissSavedNotice();
 		workoutStore.dismissChangeNotice();
-		deletedNotice = false;
+		routineNotice = null;
 	}
+});
+
+// Drop a routine notice arriving while a workout is open so it cannot surface after.
+$effect(() => {
+	if (workoutStore.status === 'open' && routineNotice) routineNotice = null;
 });
 
 // The rows were read again from the phone: what is still being typed was for the old ones.
@@ -173,7 +178,7 @@ function guard(at: number, event: MouseEvent): void {
 }
 
 async function handleStart(routineId?: string): Promise<boolean> {
-	deletedNotice = false;
+	routineNotice = null;
 	const ok = await workoutStore.start(routineId);
 	if (ok) await showStarted();
 	return ok;
@@ -252,7 +257,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			class="flex flex-col items-start gap-4"
 		>
 			<StartRoutines
-				{deletedNotice}
+				{routineNotice}
 				problem={alert}
 				onStart={handleStart}
 				onReady={handleStartReady}

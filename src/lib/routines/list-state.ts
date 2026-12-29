@@ -1,14 +1,16 @@
-let deletedNotice = false;
+export type RoutineNotice = 'deleted' | 'saved' | null;
+
+let notice: RoutineNotice = null;
 let addedExerciseId: string | null = null;
 let started = false;
 
-export function markRoutineDeleted(): void {
-	deletedNotice = true;
+export function markRoutineNotice(value: Exclude<RoutineNotice, null>): void {
+	notice = value;
 }
 
-export function takeRoutineDeleted(): boolean {
-	const value = deletedNotice;
-	deletedNotice = false;
+export function takeRoutineNotice(): RoutineNotice {
+	const value = notice;
+	notice = null;
 	return value;
 }
 

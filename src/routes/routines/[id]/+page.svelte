@@ -6,9 +6,12 @@ import type { Exercise } from '#lib/exercises/types.ts';
 import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import DraftBar from '#lib/routines/DraftBar.svelte';
+import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
+import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { type Result, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import {
-	markRoutineDeleted,
+	markRoutineNotice,
 	markRoutineStarted,
 	takeRoutineAdded,
 } from '#lib/routines/list-state.ts';
@@ -31,6 +34,7 @@ const w = $derived(i18n.messages.workout);
 const h = $derived(i18n.messages.history);
 const r = $derived(i18n.messages.routines);
 const routineId = $derived(page.params.id ?? '');
+const isDraft = $derived(routineId === DRAFT_ID);
 
 type RoutineSet = RoutineExercise['sets'][number];
 
@@ -39,6 +43,8 @@ let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
 let pageError = $state<'changed' | 'failed' | null>(null);
 let startError = $state(false);
 let starting = $state(false);
+let finishing = $state(false);
+let discarding = false;
 let showStarting = $state(false);
 let startingTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -106,7 +112,7 @@ function showUndo(
 }
 
 onMount(() => {
-	void workoutStore.load();
+	if (!isDraft) void workoutStore.load();
 });
 
 $effect(() => {
@@ -119,6 +125,8 @@ $effect(() => {
 	pageError = null;
 	startError = false;
 	starting = false;
+	finishing = false;
+	discarding = false;
 	showStarting = false;
 	pendingReveal = takeRoutineAdded();
 	untrack(() => {
@@ -159,8 +167,18 @@ $effect(() => {
 	});
 });
 
+$effect(() => {
+	if (isDraft && editor?.status === 'missing') {
+		void goto('/', { replaceState: true });
+	}
+});
+
 const title = $derived(
-	editor?.status === 'ready' && editor.routine?.name ? editor.routine.name : r.title,
+	editor?.status === 'ready' && editor.routine?.name
+		? editor.routine.name
+		: isDraft
+			? r.newRoutine
+			: r.title,
 );
 
 function formatRoutineSet(set: RoutineSet): string {
@@ -206,7 +224,9 @@ const exerciseGroups = $derived(
 const facts = $derived.by(() => {
 	const current = editor?.routine;
 	if (!current) return '';
-	return `${h.exercises(current.exercises.length)} · ${r.sets(setCount(current.exercises))}`;
+	if (isDraft && current.exercises.length === 0) return r.newRoutine;
+	const counts = `${h.exercises(current.exercises.length)} · ${r.sets(setCount(current.exercises))}`;
+	return isDraft ? `${r.newRoutine} · ${counts}` : counts;
 });
 
 const undoText = $derived.by(() => {
@@ -422,11 +442,51 @@ async function handleDelete(): Promise<Result> {
 	if (run !== generation) return result;
 	if (result === 'saved') {
 		clearUndoTimer();
-		markRoutineDeleted();
+		markRoutineNotice('deleted');
 		await goto('/', { replaceState: true });
 	} else if (result === 'changed') {
 		hideUndo();
 		pageError = 'changed';
+	}
+	return result;
+}
+
+async function handleSaveDraft(): Promise<void> {
+	const current = editor;
+	const run = generation;
+	if (!current || finishing || discarding || !current.routine?.exercises.length) return;
+	finishing = true;
+	pageError = null;
+	const result = await current.finish();
+	if (run !== generation) return;
+	if (result === 'saved') {
+		clearUndoTimer();
+		markRoutineNotice('saved');
+		await goto('/', { replaceState: true });
+	} else if (result === 'changed') {
+		finishing = false;
+		hideUndo();
+		if (current.status !== 'missing') pageError = 'changed';
+	} else {
+		finishing = false;
+		pageError = 'failed';
+	}
+}
+
+async function handleDiscardDraft(): Promise<Result> {
+	const current = editor;
+	const run = generation;
+	if (!current || finishing || discarding) return 'failed';
+	discarding = true;
+	const result = await current.remove();
+	discarding = false;
+	if (run !== generation) return result;
+	if (result === 'saved') {
+		clearUndoTimer();
+		await goto('/', { replaceState: true });
+	} else if (result === 'changed') {
+		hideUndo();
+		if (current.status !== 'missing') pageError = 'changed';
 	}
 	return result;
 }
@@ -456,7 +516,7 @@ async function handleStart(): Promise<void> {
 }
 </script>
 
-<Screen {title} back={{ href: '/', label: w.back }}>
+<Screen {title} back={isDraft ? undefined : { href: '/', label: w.back }}>
 	{#snippet action()}
 		{#if editor?.status === 'ready' && exercisesById}
 			<Button
@@ -471,7 +531,10 @@ async function handleStart(): Promise<void> {
 		{/if}
 	{/snippet}
 
-	{#if !editor || editor.status === 'loading' || (editor.status === 'ready' && !exercisesById)}
+	{#if !editor ||
+		editor.status === 'loading' ||
+		(editor.status === 'ready' && !exercisesById) ||
+		(isDraft && editor.status === 'missing')}
 		<Skeleton>
 			<div class="-mt-4 mb-6 h-4 w-1/2 rounded-chip bg-fill"></div>
 			<div class="mb-6 h-14 w-full rounded-control bg-fill"></div>
@@ -485,12 +548,16 @@ async function handleStart(): Promise<void> {
 			</div>
 		</Skeleton>
 	{:else if editor.status === 'failed'}
-		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
-			<Button variant="quiet" onclick={() => editor?.load()}>
-				{i18n.messages.shell.failed.retry}
-			</Button>
-		</div>
+		{#if isDraft}
+			<DraftLoadFailed onRetry={() => editor?.load()} />
+		{:else}
+			<div class="flex flex-col items-start gap-4">
+				<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
+				<Button variant="quiet" onclick={() => editor?.load()}>
+					{i18n.messages.shell.failed.retry}
+				</Button>
+			</div>
+		{/if}
 	{:else if editor.status === 'missing'}
 		<div class="flex flex-col items-start gap-4">
 			<p class="text-base text-ink-2">{r.missing}</p>
@@ -508,7 +575,7 @@ async function handleStart(): Promise<void> {
 				</div>
 			{/if}
 
-			{#if exerciseGroups.length > 0 && workoutStore.status === 'none'}
+			{#if !isDraft && exerciseGroups.length > 0 && workoutStore.status === 'none'}
 				<Button
 					aria-disabled={starting || undefined}
 					onclick={handleStart}
@@ -516,7 +583,7 @@ async function handleStart(): Promise<void> {
 				>
 					{showStarting ? r.starting : r.start(editor.routine.name)}
 				</Button>
-			{:else if workoutStore.status === 'open' || workoutStore.status === 'failed'}
+			{:else if !isDraft && (workoutStore.status === 'open' || workoutStore.status === 'failed')}
 				<Button variant="quiet" href="/" class="w-full">{r.workoutOpen}</Button>
 			{/if}
 
@@ -645,7 +712,7 @@ async function handleStart(): Promise<void> {
 	<RoutineOptionsSheet
 		bind:this={routineOptionsSheet}
 		onRename={handleRename}
-		onDelete={handleDelete}
+		onDelete={isDraft ? undefined : handleDelete}
 		onDone={handleOptionsDone}
 	/>
 	<Sheet bind:this={exerciseOptionsSheet} title={optionsFor?.name ?? ''}>
@@ -679,6 +746,15 @@ async function handleStart(): Promise<void> {
 		</div>
 	</Sheet>
 </Screen>
+
+{#if isDraft && editor?.status === 'ready' && editor.routine}
+	<DraftBar
+		empty={exerciseGroups.length === 0}
+		saving={finishing}
+		onSave={handleSaveDraft}
+		onDiscard={handleDiscardDraft}
+	/>
+{/if}
 
 <style>
 .set-row {

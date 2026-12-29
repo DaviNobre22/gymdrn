@@ -11,7 +11,7 @@ let {
 	onDone,
 }: {
 	onRename: (name: string) => Promise<Result>;
-	onDelete: () => Promise<Result>;
+	onDelete?: () => Promise<Result>;
 	onDone?: (action: 'rename' | 'delete', result: Result) => void | Promise<void>;
 } = $props();
 
@@ -77,7 +77,7 @@ async function handleSave(event: SubmitEvent): Promise<void> {
 }
 
 async function handleDelete(): Promise<void> {
-	if (busy) return;
+	if (!onDelete || busy) return;
 	busy = true;
 	saveError = false;
 	const result = await onDelete();
@@ -145,9 +145,11 @@ async function handleDelete(): Promise<void> {
 
 			<div class="flex flex-col gap-2">
 				<Button type="submit" disabled={busy} class="w-full">{h.save}</Button>
-				<Button variant="danger" disabled={busy} onclick={askDelete} class="w-full">
-					{r.delete}
-				</Button>
+				{#if onDelete}
+					<Button variant="danger" disabled={busy} onclick={askDelete} class="w-full">
+						{r.delete}
+					</Button>
+				{/if}
 			</div>
 		</form>
 	{/if}

@@ -4,6 +4,7 @@ import { database } from '#lib/db/index.ts';
 import type { Routine, Workout } from '#lib/db/types.ts';
 import { formatDate } from '#lib/history/format.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { readDraft } from '#lib/routines/draft-read.ts';
 import { lastDone, rotation, setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
@@ -14,12 +15,12 @@ const STARTING_DELAY_MS = 150;
 const TAP_GUARD_MS = 400;
 
 let {
-	deletedNotice = false,
+	routineNotice = null,
 	problem,
 	onStart,
 	onReady,
 }: {
-	deletedNotice?: boolean;
+	routineNotice?: 'deleted' | 'saved' | null;
 	/** What went wrong with the last workout or start. */
 	problem: Snippet;
 	onStart: (routineId?: string) => Promise<boolean>;
@@ -37,6 +38,7 @@ const othersHeadingId = `${uid}-others`;
 let loadState = $state<'loading' | 'failed' | 'ready'>('loading');
 let routines = $state.raw<Routine[]>([]);
 let finished = $state.raw<Workout[]>([]);
+let draftName = $state<string | null>(null);
 let startingId = $state<string | null>(null);
 let showStarting = $state(false);
 let startingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,6 +71,7 @@ async function loadRoutines(): Promise<void> {
 	let next: 'failed' | 'ready' = 'ready';
 	let list: Routine[] = [];
 	let past: Workout[] = [];
+	const draftPromise = readDraft().catch(() => null);
 	try {
 		const db = await database();
 		list = await db.list('routines');
@@ -77,9 +80,11 @@ async function loadRoutines(): Promise<void> {
 		list = [];
 		next = 'failed';
 	}
+	const draft = await draftPromise;
 	if (request !== loadRequest) return;
 	routines = list;
 	finished = past;
+	draftName = draft?.name ?? null;
 	loadState = next;
 	await tick();
 	if (request !== loadRequest) return;
@@ -142,8 +147,10 @@ onMount(() => {
 </script>
 
 {#snippet statusLines()}
-	{#if deletedNotice}
-		<p role="status" class="text-base font-medium text-ink">{r.deleted}</p>
+	{#if routineNotice}
+		<p role="status" class="text-base font-medium text-ink">
+			{routineNotice === 'saved' ? r.saved : r.deleted}
+		</p>
 	{/if}
 	{#if savedNotice}
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -259,7 +266,17 @@ onMount(() => {
 			</Button>
 			{#if loadState === 'ready'}
 				<div class="flex flex-wrap gap-2">
-					<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
+					{#if draftName}
+						<Button
+							variant="quiet"
+							href="/routines/draft"
+							class="w-full py-2 text-center leading-snug wrap-anywhere"
+						>
+							{r.continueNew(draftName)}
+						</Button>
+					{:else}
+						<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
+					{/if}
 					{#if routines.length >= 2}
 						<Button variant="plain" href="/routines">{r.changeOrder}</Button>
 					{/if}
