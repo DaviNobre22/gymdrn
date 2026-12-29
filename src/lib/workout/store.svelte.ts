@@ -469,6 +469,7 @@ export const workoutStore = {
 		return loadPromise;
 	},
 
+	/** Loads the exercise names ahead, so that starting a routine needs no download. */
 	prepare(): void {
 		void refreshExercises(true).catch(() => {});
 	},

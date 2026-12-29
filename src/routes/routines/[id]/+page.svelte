@@ -440,7 +440,8 @@ async function handleStart(): Promise<void> {
 	const ok = await workoutStore.start(current.id);
 	clearStartingTimer();
 	showStarting = false;
-	if (ok) {
+	// Saved but not read back: that screen says so and can try again.
+	if (ok || workoutStore.status === 'failed') {
 		await goto('/');
 	} else {
 		starting = false;
@@ -509,7 +510,7 @@ async function handleStart(): Promise<void> {
 				>
 					{showStarting ? r.starting : r.start(editor.routine.name)}
 				</Button>
-			{:else if workoutStore.status === 'open'}
+			{:else if workoutStore.status === 'open' || workoutStore.status === 'failed'}
 				<Button variant="quiet" href="/" class="w-full">{r.workoutOpen}</Button>
 			{/if}
 

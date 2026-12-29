@@ -61,12 +61,17 @@ onMount(() => {
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
-afterNavigate(async () => {
+afterNavigate(async ({ from }) => {
 	if (takeRoutineDeleted()) deletedNotice = true;
 	const added = workoutStore.takeAdded();
-	if (!added) return;
-	await tick();
-	blockRefs[added]?.reveal();
+	// Maybe just started on the screen of its routine.
+	const fromRoutine = from?.url.pathname.startsWith('/routines/') && workoutStore.status === 'open';
+	if (added) {
+		await tick();
+		blockRefs[added]?.reveal();
+	} else if (fromRoutine) {
+		await showStarted();
+	}
 });
 
 beforeNavigate(({ to }) => {
@@ -170,13 +175,16 @@ function guard(at: number, event: MouseEvent): void {
 async function handleStart(routineId?: string): Promise<boolean> {
 	deletedNotice = false;
 	const ok = await workoutStore.start(routineId);
-	if (ok) {
-		workoutGuardAt = performance.now();
-		await tick();
-		const firstId = workoutStore.workout?.exerciseIds[0];
-		if (firstId) blockRefs[firstId]?.reveal();
-	}
+	if (ok) await showStarted();
 	return ok;
+}
+
+/** A second tap on Start must not land on a set that took its place. */
+async function showStarted(): Promise<void> {
+	workoutGuardAt = performance.now();
+	await tick();
+	const firstId = workoutStore.workout?.exerciseIds[0];
+	if (firstId) blockRefs[firstId]?.reveal();
 }
 
 function revealCurrent(exerciseId: string, setId: string): void {
@@ -243,7 +251,12 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			onclickcapture={(event) => guard(startGuardAt, event)}
 			class="flex flex-col items-start gap-4"
 		>
-			<StartRoutines {deletedNotice} onStart={handleStart} onReady={handleStartReady} />
+			<StartRoutines
+				{deletedNotice}
+				problem={alert}
+				onStart={handleStart}
+				onReady={handleStartReady}
+			/>
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

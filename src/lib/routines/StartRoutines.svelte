@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount, tick } from 'svelte';
+import { onMount, type Snippet, tick } from 'svelte';
 import { database } from '#lib/db/index.ts';
 import type { Routine, Workout } from '#lib/db/types.ts';
 import { formatDate } from '#lib/history/format.ts';
@@ -14,10 +14,13 @@ const STARTING_DELAY_MS = 150;
 
 let {
 	deletedNotice = false,
+	problem,
 	onStart,
 	onReady,
 }: {
 	deletedNotice?: boolean;
+	/** What went wrong with the last workout or start. */
+	problem: Snippet;
 	onStart: (routineId?: string) => Promise<boolean>;
 	onReady?: () => void;
 } = $props();
@@ -61,31 +64,26 @@ function clearStartingTimer(): void {
 async function loadRoutines(): Promise<void> {
 	const request = ++loadRequest;
 	loadState = 'loading';
+	let next: 'failed' | 'ready' = 'ready';
+	let list: Routine[] = [];
+	let past: Workout[] = [];
 	try {
 		const db = await database();
-		const list = await db.list('routines');
-		if (request !== loadRequest) return;
-		if (list.length > 0) {
-			workoutStore.prepare();
-			const past = await db.finishedWorkouts();
-			if (request !== loadRequest) return;
-			routines = list;
-			finished = past;
-		} else {
-			routines = [];
-			finished = [];
-		}
-		loadState = 'ready';
-		await tick();
-		if (request === loadRequest) onReady?.();
+		list = await db.list('routines');
+		if (list.length > 0) past = await db.finishedWorkouts();
 	} catch {
-		if (request !== loadRequest) return;
-		routines = [];
-		finished = [];
-		loadState = 'failed';
-		await tick();
-		if (request === loadRequest) onReady?.();
+		list = [];
+		next = 'failed';
 	}
+	if (request !== loadRequest) return;
+	routines = list;
+	finished = past;
+	loadState = next;
+	await tick();
+	if (request !== loadRequest) return;
+	onReady?.();
+	// After the first paint: opening comes first, then a start that needs no download.
+	if (list.length > 0) requestAnimationFrame(() => setTimeout(workoutStore.prepare));
 }
 
 function factsLine(item: Routine): string {
@@ -143,148 +141,103 @@ onMount(() => {
 			<div class="h-14 w-full rounded-control bg-fill"></div>
 		</div>
 	</Skeleton>
-{:else if loadState === 'failed'}
-	<div class="flex w-full flex-col items-start gap-4">
-		{@render statusLines()}
-		<div
-			class="flex w-full items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-		>
-			<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{r.listFailed}</p>
-			<Button variant="plain" onclick={loadRoutines} class="shrink-0">
-				{i18n.messages.shell.failed.retry}
-			</Button>
-		</div>
-		{#if workoutStore.actionError}
-			<div
-				data-message
-				class="flex w-full items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-			>
-				<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
-					{w[workoutStore.actionError]}
-				</p>
-			</div>
-		{/if}
-		<Button
-			aria-disabled={startingId !== null || undefined}
-			onclick={() => handleStart()}
-			class="min-h-14 w-full text-lg"
-		>
-			{startingId === '' && showStarting ? r.starting : w.start}
-		</Button>
-	</div>
-{:else if !first}
-	<div class="flex w-full flex-col items-start gap-4">
-		{@render statusLines()}
-		{#if workoutStore.actionError}
-			<div
-				data-message
-				class="flex w-full items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-			>
-				<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
-					{w[workoutStore.actionError]}
-				</p>
-			</div>
-		{/if}
-		<Button
-			aria-disabled={startingId !== null || undefined}
-			onclick={() => handleStart()}
-			class="min-h-14 w-full text-lg"
-		>
-			{startingId === '' && showStarting ? r.starting : w.start}
-		</Button>
-		<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
-	</div>
 {:else}
 	<div class="flex w-full flex-col gap-6">
 		{@render statusLines()}
-		{#if workoutStore.actionError}
+		{#if loadState === 'failed'}
 			<div
-				data-message
-				class="flex w-full items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
+				class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
 			>
-				<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
-					{w[workoutStore.actionError]}
-				</p>
+				<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{r.listFailed}</p>
+				<Button variant="plain" onclick={loadRoutines} class="shrink-0">
+					{i18n.messages.shell.failed.retry}
+				</Button>
 			</div>
 		{/if}
+		{@render problem()}
 
-		<section
-			aria-labelledby={nextHeadingId}
-			class="flex flex-col gap-3 rounded-card bg-surface p-4"
-		>
-			<h2 id={nextHeadingId} class="text-sm font-semibold text-ink-2">{heading}</h2>
-			<div class="flex flex-col gap-1">
-				<a
-					href={`/routines/${encodeURIComponent(first.id)}`}
-					class="pressable inline-flex min-h-12 w-full items-center gap-1 rounded-control text-xl leading-snug font-bold tracking-tight text-ink underline-offset-4 hover:underline"
+		{#if first}
+			<section
+				aria-labelledby={nextHeadingId}
+				class="flex flex-col gap-3 rounded-card bg-surface p-4"
+			>
+				<h2 id={nextHeadingId} class="text-sm font-semibold text-ink-2">{heading}</h2>
+				<div class="flex flex-col gap-1">
+					<a
+						href={`/routines/${encodeURIComponent(first.id)}`}
+						class="pressable inline-flex min-h-12 w-full items-center gap-1 rounded-control text-xl leading-snug font-bold tracking-tight text-ink underline-offset-4 hover:underline"
+					>
+						<span class="min-w-0 wrap-anywhere">{first.name}</span>
+						<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
+					</a>
+					<p class="text-sm text-ink-2">{factsLine(first)}</p>
+				</div>
+				<Button
+					aria-disabled={startingId !== null || undefined}
+					onclick={() => handleStart(first.id)}
+					class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
 				>
-					<span class="min-w-0 wrap-anywhere">{first.name}</span>
-					<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
-				</a>
-				<p class="text-sm text-ink-2">{factsLine(first)}</p>
-			</div>
-			<Button
-				aria-disabled={startingId !== null || undefined}
-				onclick={() => handleStart(first.id)}
-				class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
-			>
-				{startingId === first.id && showStarting ? r.starting : r.start(first.name)}
-			</Button>
-		</section>
-
-		{#if others.length > 0}
-			<section aria-labelledby={othersHeadingId} class="flex flex-col gap-2">
-				<h2 id={othersHeadingId} class="text-sm font-semibold text-ink-2">{r.others}</h2>
-				<ul class="overflow-hidden rounded-card bg-surface">
-					{#each others as item, index (item.id)}
-						<li
-							class={[
-								'routine-row flex min-w-0 items-center gap-3 px-4 py-3',
-								index > 0 && 'divided',
-							]}
-						>
-							<a
-								href={`/routines/${encodeURIComponent(item.id)}`}
-								class="pressable flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-control underline-offset-4 hover:underline"
-							>
-								<span
-									class="inline-flex min-w-0 items-center gap-1 text-base leading-snug font-[560] text-ink"
-								>
-									<span class="min-w-0 wrap-anywhere">{item.name}</span>
-									<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
-								</span>
-								<span class="text-[13px] leading-4 text-ink-2">{factsLine(item)}</span>
-							</a>
-							<Button
-								variant="quiet"
-								aria-label={r.start(item.name)}
-								aria-disabled={startingId !== null || undefined}
-								onclick={() => handleStart(item.id)}
-								class="shrink-0"
-							>
-								{startingId === item.id && showStarting ? r.starting : r.startShort}
-							</Button>
-						</li>
-					{/each}
-				</ul>
+					{startingId === first.id && showStarting ? r.starting : r.start(first.name)}
+				</Button>
 			</section>
+
+			{#if others.length > 0}
+				<section aria-labelledby={othersHeadingId} class="flex flex-col gap-2">
+					<h2 id={othersHeadingId} class="text-sm font-semibold text-ink-2">{r.others}</h2>
+					<ul class="overflow-hidden rounded-card bg-surface">
+						{#each others as item, index (item.id)}
+							<li
+								class={[
+									'routine-row flex min-w-0 items-center gap-3 px-4 py-3',
+									index > 0 && 'divided',
+								]}
+							>
+								<a
+									href={`/routines/${encodeURIComponent(item.id)}`}
+									class="pressable flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-control underline-offset-4 hover:underline"
+								>
+									<span
+										class="inline-flex min-w-0 items-center gap-1 text-base leading-snug font-[560] text-ink"
+									>
+										<span class="min-w-0 wrap-anywhere">{item.name}</span>
+										<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
+									</span>
+									<span class="text-[13px] leading-4 text-ink-2">{factsLine(item)}</span>
+								</a>
+								<Button
+									variant="quiet"
+									aria-label={r.start(item.name)}
+									aria-disabled={startingId !== null || undefined}
+									onclick={() => handleStart(item.id)}
+									class="shrink-0"
+								>
+									{startingId === item.id && showStarting ? r.starting : r.startShort}
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 		{/if}
 
+		<!-- With no routines, an empty workout is the main thing to do. -->
 		<div class="flex flex-col gap-3">
-			<div class="flex flex-wrap gap-2">
-				<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
-				{#if routines.length >= 2}
-					<Button variant="plain" href="/routines">{r.changeOrder}</Button>
-				{/if}
-			</div>
 			<Button
-				variant="quiet"
+				variant={first ? 'quiet' : 'primary'}
 				aria-disabled={startingId !== null || undefined}
 				onclick={() => handleStart()}
-				class="w-full"
+				class={first ? 'w-full' : 'min-h-14 w-full text-lg'}
 			>
-				{startingId === '' && showStarting ? r.starting : r.startEmpty}
+				{startingId === '' && showStarting ? r.starting : first ? r.startEmpty : w.start}
 			</Button>
+			{#if loadState === 'ready'}
+				<div class="flex flex-wrap gap-2">
+					<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
+					{#if routines.length >= 2}
+						<Button variant="plain" href="/routines">{r.changeOrder}</Button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	</div>
 {/if}
