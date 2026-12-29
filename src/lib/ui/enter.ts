@@ -49,6 +49,7 @@ export function enterKind({
 
 /** Remember the navigation before the new screen mounts, and drop any earlier entrance. */
 export function leave(change: Change | null): void {
+	if (change && change.from === change.to) return;
 	running = null;
 	pending = change ? { ...change, fromBack: currentBack?.() } : null;
 }
@@ -61,12 +62,23 @@ function isOver(state: Running): boolean {
 function start(state: Running, element: Element): Animation | undefined {
 	if (getComputedStyle(element).position === 'fixed') return undefined;
 	const animation = element.animate(state.keyframes, state.options);
-	// Leave the first animations unscheduled so the browser starts them at the first painted frame.
-	if (!state.first || state.first.startTime === null) {
-		state.first ??= animation;
+	const { first } = state;
+	if (!first) {
+		// Leave the first animation unscheduled so the browser starts it at the first painted frame.
+		state.first = animation;
 		return animation;
 	}
-	animation.startTime = state.first.startTime;
+	if (first.startTime !== null) {
+		animation.startTime = first.startTime;
+	} else {
+		// Cancelled animations reject ready; nothing left to sync.
+		first.ready.then(
+			() => {
+				animation.startTime = first.startTime;
+			},
+			() => {},
+		);
+	}
 	return animation;
 }
 
