@@ -212,6 +212,118 @@ test('going back after saving or discarding never opens the finished flow', asyn
 	expect((await saved(page)).routines).toEqual(['Legs B']);
 });
 
+test('going back never opens the form of an exercise for a finished routine', async ({ page }) => {
+	for (const end of ['save', 'discard']) {
+		await begin(page);
+		await link(page, 'Add exercise').tap();
+		await page.getByRole('searchbox').fill('Sled zzz');
+		await link(page, 'Create “Sled zzz”').tap();
+		await title(page, 'New exercise');
+		await link(page, 'Add exercise').tap();
+		await page.getByRole('searchbox').fill('Barbell Squat');
+		await main(page).getByRole('listitem').getByText('Barbell Squat', { exact: true }).tap();
+		await expect(headings(page)).toHaveText(['Barbell Squat']);
+		if (end === 'save') await button(page, 'Save routine').tap();
+		else {
+			await button(page, 'Discard').tap();
+			await press(page, 'Yes, discard it');
+		}
+		await title(page, 'Workout');
+		// Every step of the way back, up to where the flow began.
+		for (let step = 0; step < 4; step++) {
+			await page.goBack();
+			await expect(page).toHaveURL('/');
+			await title(page, 'Workout');
+			await expect(mainBar(page)).toBeVisible();
+		}
+		await page.goto('about:blank');
+	}
+	await page.goto('/exercises/new?routine=draft');
+	await title(page, 'Workout');
+});
+
+test('going back after leaving the name step does not open it again', async ({ page }) => {
+	await page.goto('/settings');
+	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
+	await link(page, 'New routine').tap();
+	await button(page, 'Discard').tap();
+	await title(page, 'Workout');
+	await page.goBack();
+	await title(page, 'Workout');
+	await expect(mainBar(page)).toBeVisible();
+});
+
+test('a new routine that can not be read never shuts anyone in', async ({ page }) => {
+	await begin(page);
+	await add(page, 'Barbell Squat');
+	await page.addInitScript(() => {
+		const { get } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.get = function (key) {
+			if (key === 'routineDraft' && !document.documentElement.dataset.repaired) {
+				throw new DOMException('broken');
+			}
+			return get.call(this, key);
+		};
+	});
+	for (const where of [
+		'/routines/new',
+		'/routines/draft',
+		'/routines/draft/add',
+		'/exercises/new?routine=draft',
+	]) {
+		await page.goto(where);
+		await expect(main(page).getByRole('alert')).toHaveText('Couldn’t open this routine.');
+		await expect(button(page, 'Try again')).toBeVisible();
+		await link(page, 'Go to workout').tap();
+		await title(page, 'Workout');
+		await expect(mainBar(page)).toBeVisible();
+	}
+	await page.goto('/routines/draft');
+	await expect(main(page).getByRole('alert')).toBeVisible();
+	await page.evaluate(() => {
+		document.documentElement.dataset.repaired = 'yes';
+	});
+	await button(page, 'Try again').tap();
+	await expect(headings(page)).toHaveText(['Barbell Squat']);
+});
+
+test('a new routine can be discarded while the exercises are still loading', async ({ page }) => {
+	await begin(page);
+	await add(page, 'Barbell Squat');
+	// Their answer never comes.
+	await page.addInitScript(() => {
+		const { getAll } = IDBIndex.prototype;
+		IDBIndex.prototype.getAll = function (this: IDBIndex, ...args: Parameters<typeof getAll>) {
+			const request = getAll.apply(this, args);
+			if (this.objectStore.name === 'customExercises') {
+				request.addEventListener('success', (event) => event.stopImmediatePropagation());
+			}
+			return request;
+		} as typeof getAll;
+	});
+	await page.reload();
+	await expect(page.locator('[data-skeleton]')).toBeVisible();
+	await button(page, 'Discard').tap();
+	await press(page, 'Yes, discard it');
+	await title(page, 'Workout');
+	await expect(link(page, 'New routine')).toBeVisible();
+});
+
+test('with a workout under way, "Routine saved." is not told after it ends', async ({ page }) => {
+	await begin(page);
+	await add(page, 'Barbell Squat');
+	await page.goto('/');
+	await button(page, 'Start workout').tap();
+	await expect(link(page, 'Add exercise').or(button(page, 'Finish')).first()).toBeVisible();
+	await page.goto('/routines/draft');
+	await button(page, 'Save routine').tap();
+	await button(page, 'Finish').tap();
+	await press(page, 'Discard workout');
+	await press(page, 'Yes, discard it');
+	await expect(button(page, 'Start Legs B')).toBeVisible();
+	await expect(page.getByText('Routine saved.')).toHaveCount(0);
+});
+
 test('a new routine can be renamed but not deleted, and removals can be undone', async ({
 	page,
 }) => {
