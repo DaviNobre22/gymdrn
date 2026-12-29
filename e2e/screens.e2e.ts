@@ -19,7 +19,7 @@ const LONG = 'Desenvolvimento'.repeat(6);
 const HEIGHT = 740;
 const MOST_TABS = 60;
 // A list this long never ends, so only its first rows are checked.
-const ENDLESS = ['exercises', 'routines/[id]/add', 'workout/add'];
+const ENDLESS = ['exercises', 'routines/[id]/add', 'routines/draft/add', 'workout/add'];
 const NEEDS_WORKOUT = ['workout/add'];
 
 const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
@@ -31,6 +31,9 @@ const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
 const cases = [
 	...screens.map((screen) => ({ screen, workout: NEEDS_WORKOUT.includes(screen) })),
 	{ screen: '', workout: true },
+	// A routine still being made, on the screens of any other routine.
+	{ screen: 'routines/draft', workout: false },
+	{ screen: 'routines/draft/add', workout: false },
 ];
 
 /** Saves a finished workout and a routine, both with this exercise and a name of one long word. */
@@ -76,6 +79,15 @@ async function open(page: Page, screen: string, workout: boolean) {
 	if (workout) {
 		await page.goto('/');
 		await page.getByRole('button', { name: 'Start workout' }).tap();
+		await page.getByRole('link', { name: 'Add exercise' }).tap();
+		await page.getByRole('searchbox').fill(LONG);
+		await page.getByRole('main').getByRole('listitem').getByText(LONG).tap();
+		await expect(page.getByRole('region', { name: LONG })).toBeVisible();
+	}
+	if (screen.startsWith('routines/draft')) {
+		await page.goto('/routines/new');
+		await page.getByRole('textbox', { name: 'Name' }).fill(LONG);
+		await page.getByRole('button', { name: 'Continue' }).tap();
 		await page.getByRole('link', { name: 'Add exercise' }).tap();
 		await page.getByRole('searchbox').fill(LONG);
 		await page.getByRole('main').getByRole('listitem').getByText(LONG).tap();
