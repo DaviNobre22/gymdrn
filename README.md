@@ -104,4 +104,4 @@ Signing in is optional. Without it, everything stays on the phone and nothing is
 - **Clocks:** a change made after seeing another one always wins over it, even if the phone's clock is wrong. Only when two phones change the same thing without having seen each other does the later clock win.
 - **Codes:** a code works once and expires after 7 days. The server keeps only a hash of codes and sign-ins.
 - **The owner** is whoever can write to the database: `bun run owner-code` prints a code and the command that saves it, which needs the owner's Cloudflare login. It also gets the owner back in after losing the phone. The owner invites people and ends sessions from Settings.
-- **After restoring the database to an earlier day**, end all sessions. Each phone sends everything again when it signs in.
+- **After restoring the database to an earlier day**, end all sessions. Each phone sends everything again when it signs in. Somebody invited after that day is gone from the server and can't back up from the same phone until the owner puts them back in the database with their old id.

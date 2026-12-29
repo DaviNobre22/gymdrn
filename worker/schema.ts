@@ -62,8 +62,14 @@ export const records = sqliteTable(
 	],
 );
 
-export const attempts = sqliteTable('attempts', {
-	key: text('key').primaryKey(),
-	count: integer('count').notNull(),
-	resetsAt: integer('resets_at').notNull(),
-});
+export const attempts = sqliteTable(
+	'attempts',
+	{
+		key: text('key').primaryKey(),
+		count: integer('count').notNull(),
+		resetsAt: integer('resets_at').notNull(),
+	},
+	// Old tries are removed at each new one. Without it, strangers could make that read the whole
+	// table every time and use up the free plan's daily reads.
+	(table) => [index('attempts_resets_idx').on(table.resetsAt)],
+);

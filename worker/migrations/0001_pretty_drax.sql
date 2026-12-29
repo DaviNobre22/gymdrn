@@ -1,0 +1,1 @@
+CREATE INDEX `attempts_resets_idx` ON `attempts` (`resets_at`);
