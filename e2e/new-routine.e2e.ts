@@ -84,6 +84,7 @@ test('a routine is made in one place, without the main bar, until it is saved', 
 	await title(page, 'Legs B');
 	await expect(mainBar(page)).toHaveCount(0);
 	await expect(main(page)).toContainText('No exercises yet.');
+	await expect(main(page)).not.toContainText('0 exercises');
 	await expect(button(page, 'Save routine')).toBeDisabled();
 	// The list, a new exercise and back: all without the bar.
 	await link(page, 'Add exercise').tap();
@@ -145,7 +146,7 @@ test('an unfinished routine is still there after the app is closed', async ({ ba
 		await page.goto('/');
 		await expect(button(page, 'Start workout')).toBeVisible();
 		await expect(link(page, 'New routine')).toHaveCount(0);
-		await link(page, 'Continue new routine').tap();
+		await link(page, 'Continue making Legs B').tap();
 		await title(page, 'Legs B');
 		await add(page, 'Plank');
 		await expect(headings(page)).toHaveText(['Barbell Squat', 'Plank']);
@@ -335,6 +336,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await check('one exercise');
 				await button(page, discard).tap();
 				await expect(page.getByRole('dialog')).toBeVisible();
+				// Not "keep training": no workout is under way.
+				await expect(
+					page.getByRole('dialog').getByRole('button', {
+						...{ name: locale === 'pt-BR' ? 'Continuar montando' : 'Keep going', exact: true },
+					}),
+				).toBeVisible();
 				await check('question');
 				await page.keyboard.press('Escape');
 				await closed(page);
