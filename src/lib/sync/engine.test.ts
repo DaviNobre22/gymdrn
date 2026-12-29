@@ -548,6 +548,25 @@ test('a sign-in whose answer is lost can be tried again with the same code, even
 	expect(await reopened.run()).toBe('synced');
 });
 
+test('a new code works after a sign-in whose answer was lost, and the first one still does', async () => {
+	const [one, other] = [await newPhone(), await newPhone()];
+	const [first, second] = [
+		await server.newCode(owner, ana),
+		(await server.invite(owner, 'Bia')).code,
+	];
+	one.signal.send = answerLost;
+	expect(await one.engine.signIn(first, 'iPhone')).toBe('offline');
+	one.signal.send = server.fetchApi;
+	expect(await one.engine.signIn('0000-0000-0000-0000', 'iPhone')).toBe('code');
+	expect(await one.engine.signIn(first.toLowerCase().replaceAll('-', ' '), 'iPhone')).toBe('ok');
+
+	// Nobody kept the first code, so the owner made another.
+	other.signal.send = answerLost;
+	expect(await other.engine.signIn(second, 'iPhone')).toBe('offline');
+	other.signal.send = server.fetchApi;
+	expect(await other.engine.signIn(await server.newCode(owner, ana), 'iPhone')).toBe('ok');
+});
+
 test('says why a sign-in did not work', async () => {
 	const phone = await newPhone();
 	expect(await phone.engine.signIn('0000-0000-0000-0000', 'iPhone')).toBe('code');

@@ -60,6 +60,15 @@ interface BatchItem {
 	change: string;
 }
 
+/**
+ * A code and the token sent with it, kept until a sign-in works: the server may have accepted it
+ * without the phone hearing. Each code has its own, because a token is only ever used once.
+ */
+interface SignInTry {
+	code: string;
+	token: string;
+}
+
 interface OutboxAction {
 	kind: DocumentKind;
 	id: string;
@@ -74,6 +83,8 @@ const MAX_BATCH_BYTES = MAX_REQUEST_BYTES - REQUEST_OVERHEAD_BYTES;
 const WRITE_STORES: Store[] = ['meta', 'outbox', 'workouts', 'sets', 'routines', 'customExercises'];
 const READ_STORES: Store[] = ['outbox', 'workouts', 'sets', 'routines', 'customExercises'];
 const RELAXED: IDBTransactionOptions = { durability: 'relaxed' };
+const STRICT: IDBTransactionOptions = { durability: 'strict' };
+const MAX_SIGN_IN_TRIES = 10;
 
 const encoder = new TextEncoder();
 
@@ -497,17 +508,19 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 	return {
 		async signIn(code: string, phone: string): Promise<SignInResult> {
 			return withLock(async () => {
+				const typed = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
 				let prep: { token: string; lastUserId: string | undefined };
 				try {
-					prep = await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
-						let token = await readMeta<string>(tx, 'pendingToken');
-						if (!token) {
-							token = newToken();
-							await putMeta(tx, 'pendingToken', token);
-						}
+					prep = await db.transact(['meta'], 'readwrite', STRICT, async (tx, done) => {
+						const tries = (await readMeta<SignInTry[]>(tx, 'signInTries')) ?? [];
 						const lastUserId = await readMeta<string>(tx, 'lastUserId');
+						let attempt = tries.find((one) => one.code === typed);
+						if (!attempt) {
+							attempt = { code: typed, token: newToken() };
+							await putMeta(tx, 'signInTries', [...tries, attempt].slice(-MAX_SIGN_IN_TRIES));
+						}
 						await done;
-						return { token, lastUserId };
+						return { token: attempt.token, lastUserId };
 					});
 				} catch {
 					return 'failed';
@@ -541,7 +554,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 					await db.transact(
 						['meta', 'outbox', 'workouts', 'routines', 'customExercises'],
 						'readwrite',
-						RELAXED,
+						STRICT,
 						async (tx, done) => {
 							await putMeta<StoredAccount>(tx, 'account', {
 								...account,
@@ -550,7 +563,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 							});
 							await putMeta(tx, 'lastUserId', account.userId);
 							await putMeta(tx, 'ended', false);
-							await deleteMeta(tx, 'pendingToken');
+							await deleteMeta(tx, 'signInTries');
 							await queueAllDocuments(tx);
 							await done;
 						},
@@ -568,7 +581,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				if (account) await putMeta(tx, 'lastUserId', account.userId);
 				await putMeta(tx, 'account', null);
 				await putMeta(tx, 'ended', false);
-				await deleteMeta(tx, 'pendingToken');
+				await deleteMeta(tx, 'signInTries');
 				await done;
 				return account?.token;
 			});
