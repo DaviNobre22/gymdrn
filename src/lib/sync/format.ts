@@ -83,7 +83,12 @@ export function syncStatusSentence(
 ): { text: string; isError: boolean; separateRefused: boolean } {
 	if (phase === 'offline') {
 		return {
-			text: status.waiting > 0 ? a.syncStatus.offlineWaiting(status.waiting) : a.syncStatus.offline,
+			text:
+				status.waiting > 0
+					? a.syncStatus.offlineWaiting(status.waiting)
+					: status.underWay || status.lastSyncedAt === null
+						? a.syncStatus.offline
+						: a.syncStatus.offlineNothing,
 			isError: false,
 			separateRefused: status.refused > 0,
 		};

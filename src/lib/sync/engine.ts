@@ -33,6 +33,8 @@ export interface PhoneStatus {
 	account: Account | null;
 	/** The server ended the session. False after signing out by hand. */
 	ended: boolean;
+	/** Somebody was signed in here before, so there may be a backup. */
+	wasSignedIn: boolean;
 	/** Documents to upload, without refused ones and without a workout under way. */
 	waiting: number;
 	refused: number;
@@ -646,15 +648,17 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 
 		async status(): Promise<PhoneStatus> {
 			return db.transact(['meta', 'outbox', 'workouts'], 'readonly', undefined, async (tx) => {
-				const [stored, ended, lastSyncedAt, entries, openRows] = (await Promise.all([
+				const [stored, ended, lastUserId, lastSyncedAt, entries, openRows] = (await Promise.all([
 					readMeta<StoredAccount | null>(tx, 'account'),
 					readMeta<boolean>(tx, 'ended'),
+					readMeta<string>(tx, 'lastUserId'),
 					readMeta<number | null>(tx, 'lastSyncedAt'),
 					tx.objectStore('outbox').getAll(),
 					tx.objectStore('workouts').index('byFinished').getAll(OPEN),
 				])) as [
 					StoredAccount | null | undefined,
 					boolean | undefined,
+					string | undefined,
 					number | null | undefined,
 					OutboxEntry[],
 					Workout[],
@@ -676,6 +680,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				return {
 					account,
 					ended: ended ?? false,
+					wasSignedIn: lastUserId !== undefined,
 					waiting,
 					refused,
 					underWay,

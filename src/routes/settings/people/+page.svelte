@@ -30,7 +30,7 @@ let codeBusyId = $state<string | null>(null);
 let inviteSheet = $state<ReturnType<typeof InviteSheet> | undefined>(undefined);
 let codeSheet = $state<ReturnType<typeof CodeSheet> | undefined>(undefined);
 let endSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
-let endTarget = $state.raw<{ personId: string; phone: Phone } | null>(null);
+let endTarget = $state.raw<{ person: Person; phone: Phone } | null>(null);
 let endBusy = $state(false);
 let endError = $state<string | null>(null);
 const sectionHeadings: Record<string, HTMLElement | undefined> = {};
@@ -123,8 +123,8 @@ async function handleNewCode(person: Person, opener: HTMLElement | null): Promis
 	cardErrors = { ...cardErrors, [person.id]: actionErrorText(account, result.error) };
 }
 
-function askEndSession(personId: string, phone: Phone, opener: HTMLElement | null): void {
-	endTarget = { personId, phone };
+function askEndSession(person: Person, phone: Phone, opener: HTMLElement | null): void {
+	endTarget = { person, phone };
 	endError = null;
 	endBusy = false;
 	endSheet?.open(opener);
@@ -134,20 +134,20 @@ async function confirmEndSession(): Promise<void> {
 	if (!endTarget || !account || endBusy) return;
 	endBusy = true;
 	endError = null;
-	const { personId, phone } = endTarget;
+	const { person: owner, phone } = endTarget;
 	const result = await endPhone(sync, phone.id);
 	endBusy = false;
 
 	if (result.ok) {
 		people = people.map((person) =>
-			person.id === personId
+			person.id === owner.id
 				? { ...person, phones: person.phones.filter((item) => item.id !== phone.id) }
 				: person,
 		);
 		endSheet?.close();
 		endTarget = null;
 		await tick();
-		sectionHeadings[personId]?.focus({ preventScroll: true });
+		sectionHeadings[owner.id]?.focus({ preventScroll: true });
 		return;
 	}
 	if (result.error === 'session' || result.error === 'forbidden') {
@@ -201,7 +201,10 @@ async function handleInvited(
 			</div>
 		{:else if viewState === 'offline' || viewState === 'failed'}
 			<div class="flex flex-col items-start gap-4">
-				<p role="alert" class="text-base text-danger">
+				<p
+					role="alert"
+					class={['text-base', viewState === 'offline' ? 'text-ink-2' : 'text-danger']}
+				>
 					{viewState === 'offline' ? account.offline : account.loadFailed}
 				</p>
 				<Button variant="quiet" onclick={retryLoad}>{account.retry}</Button>
@@ -216,12 +219,9 @@ async function handleInvited(
 					{account.invite}
 				</Button>
 
-				<div class="flex flex-col gap-4">
+				<ul class="flex flex-col gap-4">
 					{#each people as person (person.id)}
-						<section
-							aria-label={person.name}
-							class="flex flex-col gap-4 rounded-card bg-surface p-4"
-						>
+						<li data-testid="person" class="flex flex-col gap-4 rounded-card bg-surface p-4">
 							<div class="flex items-baseline justify-between gap-2">
 								<h2
 									bind:this={sectionHeadings[person.id]}
@@ -254,9 +254,10 @@ async function handleInvited(
 											{#if !phone.current}
 												<Button
 													variant="danger"
+													class="-me-4"
 													aria-label={account.endSessionLabel(phone.phone)}
 													onclick={(event) =>
-														askEndSession(person.id, phone, event.currentTarget as HTMLElement)}
+														askEndSession(person, phone, event.currentTarget as HTMLElement)}
 												>
 													{account.endSession}
 												</Button>
@@ -282,11 +283,15 @@ async function handleInvited(
 								onclick={(event) => void handleNewCode(person, event.currentTarget as HTMLElement)}
 								class="w-full"
 							>
-								{account.newCode}
+								{person.codeExpiresAt !== null
+									? account.replaceCode
+									: person.phones.length > 0
+										? account.anotherPhone
+										: account.newCode}
 							</Button>
-						</section>
+						</li>
 					{/each}
-				</div>
+				</ul>
 			</div>
 		{/if}
 
@@ -296,7 +301,16 @@ async function handleInvited(
 		<Sheet bind:this={endSheet} title={account.endSheet.title} locked={endBusy}>
 			{#if endTarget}
 				<div class="flex flex-col gap-4">
-					<p class="-mt-2 text-base text-ink-2">{account.endSheet.text(endTarget.phone.phone)}</p>
+					<div class="-mt-2 flex flex-col gap-1 text-base">
+						<p class="font-medium text-ink wrap-anywhere">
+							{account.endSheet.phone(
+								endTarget.person.name,
+								endTarget.phone.phone,
+								formatLastSeen(endTarget.phone.lastSeenAt, i18n.language),
+							)}
+						</p>
+						<p class="text-ink-2">{account.endSheet.text}</p>
+					</div>
 					{#if endError}
 						<p role="alert" class="text-sm text-danger">{endError}</p>
 					{/if}

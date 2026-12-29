@@ -61,8 +61,14 @@ function unwrap<T>(result: CallResult, parse: (raw: unknown) => T | null): Peopl
 	return { ok: true, data };
 }
 
+/** With this phone first, then the ones used last. */
 export async function listPeople(caller: Caller): Promise<PeopleResult<Person[]>> {
-	return unwrap(await caller.call('GET', '/api/people'), parsePeople);
+	const result = unwrap(await caller.call('GET', '/api/people'), parsePeople);
+	if (!result.ok) return result;
+	for (const { phones } of result.data) {
+		phones.sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt - a.lastSeenAt);
+	}
+	return result;
 }
 
 export async function createPerson(

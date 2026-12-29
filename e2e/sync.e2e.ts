@@ -135,7 +135,7 @@ test('a workout finished with no signal is backed up by itself when the signal i
 	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
 	await page
 		.getByRole('dialog', { name: 'Finish workout?' })
-		.getByRole('button', { name: 'Finish', exact: true })
+		.getByRole('button', { name: 'Finish workout' })
 		.tap();
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 	await page.getByRole('link', { name: 'Settings' }).tap();
@@ -243,7 +243,7 @@ test('the owner invites a friend, and can end the session of their phone', async
 	const friend = await context.newPage();
 	await signIn(friend, code);
 	await page.reload();
-	const person = page.getByRole('region', { name });
+	const person = page.getByTestId('person').filter({ has: page.getByRole('heading', { name }) });
 	await person.getByRole('button', { name: /^End session/ }).tap();
 	const confirm = page.getByRole('dialog', { name: /End this session/ });
 	await confirm.getByRole('button', { name: 'End session' }).tap();
@@ -266,7 +266,7 @@ test('people and phones says when it can’t be reached, and tries again', async
 	await expect(page.getByRole('alert')).toBeVisible();
 	await context.unroute('**/api/people');
 	await page.getByRole('button', { name: 'Try again' }).tap();
-	await expect(page.getByRole('region').first()).toBeVisible();
+	await expect(page.getByTestId('person').first()).toBeVisible();
 });
 
 test('signing out asks first, and keeps the workouts', async ({ page, request }) => {
@@ -438,7 +438,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await page
 					.getByRole('link', { name: pt ? 'Pessoas e celulares' : 'People and phones' })
 					.tap();
-				await expect(page.getByRole('region').first()).toBeVisible();
+				await expect(page.getByTestId('person').first()).toBeVisible();
 				await check('people');
 				await page.getByRole('button', { name: pt ? 'Convidar alguém' : 'Invite someone' }).tap();
 				await check('invite');

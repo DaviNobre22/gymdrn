@@ -16,16 +16,19 @@ export const account = {
 	},
 	intro:
 		'Everything is saved on this phone only. Sign in to back it up and use it on another phone. Codes come from the owner of this app.',
+	signedOutIntro:
+		'What was backed up is still there. Changes stay on this phone only until you sign in again.',
 	iosNote:
 		'Add gymdrn to the Home Screen and sign in there. The installed app keeps its own data, and a code works once.',
 	endedNotice: 'This phone was signed out. Your workouts are still here.',
 	codeLabel: 'Invite code',
+	codeHint: '16 letters and numbers. Capitals, spaces and dashes don’t matter.',
 	signIn: 'Sign in',
 	signingIn: 'Signing in…',
 	errors: {
-		code: 'That code didn’t work. Ask the owner for a new one.',
+		code: 'That code didn’t work. Check it and try again, or ask the owner for a new one.',
 		tooMany: 'Too many tries. Wait 15 minutes and try again.',
-		offline: 'No signal. Your code is still here — try again when the signal is back.',
+		offline: 'No signal. Your code is still here. Try again when the signal is back.',
 		otherAccount: 'This phone has another person’s workouts. Ask for a code for that person.',
 		failed: 'Something went wrong on the server. Try again in a moment.',
 	},
@@ -33,6 +36,7 @@ export const account = {
 		backedUp: 'Everything is backed up',
 		syncing: 'Backing up…',
 		offline: 'No signal. We’ll check again when the signal is back.',
+		offlineNothing: 'No signal. Nothing on this phone is waiting to be backed up.',
 		offlineWaiting: (count: number) =>
 			count === 1
 				? 'No signal. 1 change is saved on this phone and goes up when the signal is back.'
@@ -59,6 +63,8 @@ export const account = {
 	signOutSheet: {
 		title: 'Sign out of this phone?',
 		text: 'Your workouts stay on this phone. New ones won’t be backed up, and signing in again needs a new code.',
+		owner:
+			'You make the codes. If you have no other phone signed in, you need your computer to get back in.',
 		waiting: (count: number) =>
 			count === 1 ? '1 change is not backed up yet.' : `${count} changes are not backed up yet.`,
 		confirm: 'Sign out',
@@ -71,6 +77,8 @@ export const account = {
 	noPhones: 'No phones yet',
 	codeUntil: (date: string) => `Unused code works until ${date}`,
 	newCode: 'New code',
+	replaceCode: 'Replace code',
+	anotherPhone: 'Code for another phone',
 	endSession: 'End session',
 	endSessionLabel: (phone: string) => `End session on ${phone}`,
 	notOwner: 'Only the owner of this app can manage people and phones.',
@@ -79,7 +87,8 @@ export const account = {
 	retry: 'Try again',
 	endSheet: {
 		title: 'End this session?',
-		text: (phone: string) => `${phone} stops backing up. Its workouts stay on it.`,
+		phone: (name: string, phone: string, when: string) => `${name}, ${phone}, last seen ${when}`,
+		text: 'This phone stops backing up. Its workouts stay on it.',
 		confirm: 'End session',
 		cancel: 'Cancel',
 	},

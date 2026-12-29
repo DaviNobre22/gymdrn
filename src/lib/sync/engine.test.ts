@@ -508,7 +508,12 @@ test('signing out keeps the data, and another person can’t get it', async () =
 	await a.engine.run();
 	await saveWorkout(a.db);
 	await a.engine.signOut();
-	expect(await a.engine.status()).toMatchObject({ account: null, ended: false, waiting: 1 });
+	expect(await a.engine.status()).toMatchObject({
+		account: null,
+		ended: false,
+		wasSignedIn: true,
+		waiting: 1,
+	});
 	expect(await a.engine.run()).toBe('signed-out');
 	expect((await visible(a)).workouts).toHaveLength(2);
 

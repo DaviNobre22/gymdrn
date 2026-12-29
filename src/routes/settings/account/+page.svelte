@@ -23,6 +23,7 @@ let { data }: PageProps = $props();
 const uid = $props.id();
 const codeId = `${uid}-code`;
 const errorId = `${uid}-error`;
+const hintId = `${uid}-hint`;
 
 let account = $state.raw<AccountMessages | null>(null);
 let messagesFailed = $state(false);
@@ -198,9 +199,11 @@ async function handleSignOut(): Promise<void> {
 				{#if status.account.isOwner}
 					<a
 						href="/settings/people"
-						class="exercise-row pressable opens min-h-12 rounded-card bg-surface py-3"
+						class="exercise-row pressable opens min-h-14 rounded-card bg-surface py-3"
 					>
-						<span class="truncate text-base leading-[1.15] font-[560] text-ink">
+						<span
+							class="row-span-2 self-center truncate text-base leading-[1.15] font-[560] text-ink"
+						>
 							{account.peopleLink}
 						</span>
 					</a>
@@ -221,6 +224,9 @@ async function handleSignOut(): Promise<void> {
 			<Sheet bind:this={signOutSheet} title={account.signOutSheet.title} locked={signingOut}>
 				<div class="flex flex-col gap-4">
 					<p class="-mt-2 text-base text-ink-2">{account.signOutSheet.text}</p>
+					{#if status.account.isOwner}
+						<p class="text-base text-ink-2">{account.signOutSheet.owner}</p>
+					{/if}
 					{#if status.waiting > 0}
 						<p class="text-sm font-medium text-ink">
 							{account.signOutSheet.waiting(status.waiting)}
@@ -259,7 +265,9 @@ async function handleSignOut(): Promise<void> {
 					<p class="rounded-card bg-surface p-4 text-base text-ink">{account.iosNote}</p>
 				{/if}
 
-				<p class="text-base text-ink-2">{account.intro}</p>
+				<p class="text-base text-ink-2">
+					{status.wasSignedIn ? account.signedOutIntro : account.intro}
+				</p>
 
 				<form class="flex flex-col gap-4" onsubmit={handleSignIn} novalidate>
 					<div class="flex flex-col gap-2">
@@ -275,12 +283,13 @@ async function handleSignOut(): Promise<void> {
 							readonly={signingIn}
 							oninput={() => (signInError = null)}
 							aria-invalid={signInError ? 'true' : undefined}
-							aria-describedby={signInError ? errorId : undefined}
+							aria-describedby={signInError ? `${errorId} ${hintId}` : hintId}
 							class="field"
 						>
 						{#if signInError}
 							<p id={errorId} role="alert" class="text-sm text-danger">{signInError}</p>
 						{/if}
+						<p id={hintId} class="text-sm text-ink-2">{account.codeHint}</p>
 					</div>
 
 					<Button type="submit" disabled={signingIn} class="w-full">

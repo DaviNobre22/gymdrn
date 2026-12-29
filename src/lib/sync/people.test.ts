@@ -67,3 +67,17 @@ test('wraps owner endpoints and fails closed on invalid server responses', async
 	call.mockResolvedValueOnce({ ok: false, error: 'offline' });
 	expect(await listPeople(caller)).toEqual({ ok: false, error: 'offline' });
 });
+
+test('lists this phone first, then the ones used last', async () => {
+	const phone = (id: string, lastSeenAt: number, current = false) => ({
+		id,
+		phone: 'Android',
+		createdAt: 1,
+		lastSeenAt,
+		current,
+	});
+	const phones = [phone('old', 10), phone('new', 30), phone('this', 20, true)];
+	const data = [{ id: 'u1', name: 'Ana', isOwner: true, codeExpiresAt: null, phones }];
+	const result = await listPeople({ call: vi.fn().mockResolvedValue({ ok: true, data }) });
+	expect(result.ok && result.data[0]?.phones.map(({ id }) => id)).toEqual(['this', 'new', 'old']);
+});

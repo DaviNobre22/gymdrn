@@ -6,6 +6,7 @@ function makeStatus(overrides: Partial<PhoneStatus> = {}): PhoneStatus {
 	return {
 		account: { userId: 'u1', name: 'Ana', isOwner: false },
 		ended: false,
+		wasSignedIn: true,
 		waiting: 0,
 		refused: 0,
 		underWay: false,

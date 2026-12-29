@@ -38,10 +38,9 @@ $effect(() => {
 	theme.sync();
 	scheme.addEventListener('change', onSchemeChange);
 	window.addEventListener('languagechange', onLanguageChange);
-	const stopSync = startSync();
+	startSync();
 
 	return () => {
-		stopSync();
 		scheme.removeEventListener('change', onSchemeChange);
 		window.removeEventListener('languagechange', onLanguageChange);
 	};

@@ -16,16 +16,19 @@ export const account: typeof import('../en/account').account = {
 	},
 	intro:
 		'Tudo fica salvo só neste celular. Entre com um código para fazer backup e usar em outro celular. Os códigos vêm de quem administra este app.',
+	signedOutIntro:
+		'O que foi salvo no backup continua lá. Mudanças novas ficam só neste celular até você entrar de novo.',
 	iosNote:
 		'Adicione o gymdrn à Tela de Início e entre por lá. O app instalado guarda seus próprios dados, e cada código funciona uma vez.',
 	endedNotice: 'A sessão deste celular foi encerrada. Seus treinos continuam aqui.',
 	codeLabel: 'Código de convite',
+	codeHint: '16 letras e números. Maiúsculas, espaços e traços não fazem diferença.',
 	signIn: 'Entrar',
 	signingIn: 'Entrando…',
 	errors: {
-		code: 'Esse código não funcionou. Peça um novo ao dono do app.',
+		code: 'Esse código não funcionou. Confira e tente de novo, ou peça outro ao dono do app.',
 		tooMany: 'Muitas tentativas. Espere 15 minutos e tente de novo.',
-		offline: 'Sem sinal. Seu código continua aqui — tente de novo quando o sinal voltar.',
+		offline: 'Sem sinal. Seu código continua aqui. Tente de novo quando o sinal voltar.',
 		otherAccount: 'Este celular tem treinos de outra pessoa. Peça um código para essa pessoa.',
 		failed: 'Algo deu errado no servidor. Tente de novo em instantes.',
 	},
@@ -33,6 +36,7 @@ export const account: typeof import('../en/account').account = {
 		backedUp: 'Tudo salvo no backup',
 		syncing: 'Fazendo backup…',
 		offline: 'Sem sinal. Vamos tentar de novo quando o sinal voltar.',
+		offlineNothing: 'Sem sinal. Nada neste celular está esperando backup.',
 		offlineWaiting: (count) =>
 			count === 1
 				? 'Sem sinal. 1 alteração está salva neste celular e sobe quando o sinal voltar.'
@@ -52,13 +56,15 @@ export const account: typeof import('../en/account').account = {
 				? '1 item não pôde ser salvo no backup. Ele continua neste celular.'
 				: `${count} itens não puderam ser salvos no backup. Eles continuam neste celular.`,
 	},
-	lastSynced: (when) => `Último backup ${when}`,
+	lastSynced: (when) => `Último backup em ${when}`,
 	backUpNow: 'Fazer backup agora',
 	peopleLink: 'Pessoas e celulares',
 	signOut: 'Sair da conta',
 	signOutSheet: {
 		title: 'Sair da conta neste celular?',
 		text: 'Seus treinos continuam neste celular. Os novos não vão para o backup, e entrar de novo precisa de outro código.',
+		owner:
+			'É você quem gera os códigos. Sem outro celular conectado, você precisa do computador para entrar de novo.',
 		waiting: (count) =>
 			count === 1
 				? '1 alteração ainda não está no backup.'
@@ -69,11 +75,13 @@ export const account: typeof import('../en/account').account = {
 	peopleTitle: 'Pessoas e celulares',
 	you: 'Você',
 	thisPhone: 'Este celular',
-	lastSeen: (when) => `Visto por último ${when}`,
+	lastSeen: (when) => `Visto em ${when}`,
 	noPhones: 'Nenhum celular ainda',
 	codeUntil: (date) => `Código sem uso válido até ${date}`,
 	newCode: 'Novo código',
-	endSession: 'Encerrar sessão',
+	replaceCode: 'Trocar código',
+	anotherPhone: 'Código para outro celular',
+	endSession: 'Encerrar',
 	endSessionLabel: (phone) => `Encerrar sessão em ${phone}`,
 	notOwner: 'Só o dono deste app pode gerenciar pessoas e celulares.',
 	loadFailed: 'Não foi possível carregar pessoas e celulares.',
@@ -81,7 +89,8 @@ export const account: typeof import('../en/account').account = {
 	retry: 'Tentar de novo',
 	endSheet: {
 		title: 'Encerrar esta sessão?',
-		text: (phone) => `${phone} deixa de fazer backup. Os treinos continuam nele.`,
+		phone: (name, phone, when) => `${name}, ${phone}, visto em ${when}`,
+		text: 'Este celular deixa de fazer backup. Os treinos continuam nele.',
 		confirm: 'Encerrar sessão',
 		cancel: 'Cancelar',
 	},
