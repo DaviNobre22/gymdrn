@@ -133,18 +133,24 @@ async function refreshRoutines(arrived?: Event): Promise<void> {
 		const [list, past] = await Promise.all([db.list('routines'), db.finishedWorkouts()]);
 		if (request !== loadRequest) return;
 		const before = ordered.map(({ id }) => id).join();
-		// "Start workout" is replaced when the first routines arrive.
-		const focusStart =
-			!first && list.length > 0 && document.activeElement === rootEl?.querySelector('[data-start]');
+		const active = document.activeElement;
+		const find = (selector: string) => {
+			const all = rootEl?.querySelectorAll<HTMLElement>(selector);
+			return all?.[all.length - 1];
+		};
+		// Both are replaced when the first routine comes or the last goes.
+		const same = ['[data-start]', `[href="${make.href}"]`].find(
+			(selector) => active && active === find(selector),
+		);
 		routines = list;
 		finished = past;
 		loadState = 'ready';
 		// After a failed start the next tap is meant.
 		if (arrived && ordered.map(({ id }) => id).join() !== before) movedAt = performance.now();
-		if (focusStart) {
+		if (same) {
 			await tick();
-			if (request === loadRequest) {
-				rootEl?.querySelector<HTMLButtonElement>('[data-start]')?.focus({ preventScroll: true });
+			if (request === loadRequest && active && !active.isConnected) {
+				find(same)?.focus({ preventScroll: true });
 			}
 		}
 	} catch {
