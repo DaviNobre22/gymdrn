@@ -320,8 +320,11 @@ export class RoutineEditor {
 
 				const db = await database();
 				const fresh = await db.get('routines', this.id);
-				if (fresh?.updatedAt !== last.updatedAt) return this.#changed(fresh);
-				const seen = { id: this.id, updatedAt: fresh.updatedAt, table: 'routines' } as const;
+				if (fresh?.updatedAt !== last.updatedAt || fresh.received !== last.received) {
+					return this.#changed(fresh);
+				}
+				const { updatedAt, received } = fresh;
+				const seen = { id: this.id, updatedAt, received, table: 'routines' } as const;
 
 				const mutation = build(fresh);
 				if (mutation === 'failed') return 'failed';

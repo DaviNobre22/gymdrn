@@ -46,27 +46,13 @@ function namedAt(workout: Workout): number {
 	return workout.namedAt ?? workout.updatedAt;
 }
 
-function assertFinite(value: number | null, label: string): void {
-	if (value !== null && !Number.isFinite(value)) {
-		throw new Error(`Invalid number for ${label}`);
-	}
-}
-
 function assertValidNumbers(put: Changes): void {
-	if (put.workouts) {
-		for (const w of put.workouts) {
-			assertFinite(w.startedAt, 'workout.startedAt');
-			assertFinite(w.finishedAt, 'workout.finishedAt');
-		}
-	}
-	if (put.sets) {
-		for (const s of put.sets) {
-			assertFinite(s.weight, 'set.weight');
-			assertFinite(s.reps, 'set.reps');
-			assertFinite(s.seconds, 'set.seconds');
-			assertFinite(s.order, 'set.order');
-			assertFinite(s.doneAt, 'set.doneAt');
-		}
+	const numbers = [
+		...(put.workouts ?? []).flatMap((w) => [w.startedAt, w.finishedAt]),
+		...(put.sets ?? []).flatMap((s) => [s.weight, s.reps, s.seconds, s.order, s.doneAt]),
+	];
+	if (numbers.some((value) => value !== null && !Number.isFinite(value))) {
+		throw new Error('Invalid number');
 	}
 }
 
@@ -283,7 +269,12 @@ export async function openDatabase(
 					let base: Workout | undefined;
 					if (seen) {
 						const row = (await tx.objectStore(seenTable).get(seen.id)) as Workout | undefined;
-						if (!row || row.deletedAt !== null || row.updatedAt !== seen.updatedAt) {
+						if (
+							!row ||
+							row.deletedAt !== null ||
+							row.updatedAt !== seen.updatedAt ||
+							row.received !== seen.received
+						) {
 							const error = new Error(`${seen.id} changed since it was read`);
 							error.name = 'StaleError';
 							throw error;
@@ -338,7 +329,8 @@ export async function openDatabase(
 							const prevUpdatedAt = seenIds.get(record.id) ?? prev?.updatedAt;
 							const updatedAt = nextUpdatedAt(now, prevUpdatedAt);
 							seenIds.set(record.id, updatedAt);
-							const next = { ...record, updatedAt, deletedAt: null };
+							const received = (prev as Routine | undefined)?.received;
+							const next = { ...record, updatedAt, deletedAt: null, ...(received && { received }) };
 							if (table === 'routines') {
 								const [row, old] = [next as Routine, prev as Routine | undefined];
 								const orderedAt = old && (old.orderedAt ?? old.updatedAt);

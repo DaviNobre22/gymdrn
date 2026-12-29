@@ -137,7 +137,9 @@ async function saveWorkout(db: Database, sets = 2, more: Partial<Workout> = {}) 
 
 /** What a person can see on the phone. */
 async function visible({ db }: TestPhone) {
-	const workouts = await db.finishedWorkouts();
+	// Each phone counts for itself what it received.
+	const workouts = (await db.finishedWorkouts()).map(({ received: _, ...row }) => row);
+	const routines = (await db.list('routines')).map(({ received: _, ...row }) => row);
 	return {
 		workouts: await Promise.all(
 			workouts
@@ -147,7 +149,7 @@ async function visible({ db }: TestPhone) {
 					sets: (await db.setsOf(w.id)).sort((a, b) => (a.id < b.id ? -1 : 1)),
 				})),
 		),
-		routines: await db.list('routines'),
+		routines,
 		customExercises: await db.list('customExercises'),
 	};
 }
@@ -854,6 +856,61 @@ test('an open routine that lost to another edit with the same time is not writte
 	for (const phone of [a, b]) expect((await phone.engine.status()).waiting).toBe(0);
 });
 
+// Saved with a clock ahead, every phone's next change gets the same time. Another phone that sees
+// two such changes must not make the old one look newer than what this phone did next.
+test.each([
+	[95, 70, 90],
+	[70, 95, 90],
+	[90, 70, 95],
+])(
+	'a routine set to %i, then %i elsewhere, then %i here: the last one stays',
+	async (one, two, three) => {
+		const [a, b] = [await signedIn(), await signedIn()];
+		const numbers = (weight: number) => ({ weight, reps: 8, seconds: null });
+		const sets = [{ kind: 'weight' as const, ...numbers(80) }];
+		const push = routine({ exercises: [{ exerciseId: 'bench', sets }] });
+		const now = Date.now();
+		vi.useFakeTimers({ toFake: ['Date'], now: now + 600_000 });
+		await a.db.save({ routines: [push] });
+		await settle(a, b);
+		vi.setSystemTime(now);
+		const set = async (phone: TestPhone, editor: RoutineEditor, weight: number) => {
+			inHand.db = phone.db;
+			if (editor.status !== 'ready') await editor.load();
+			expect(await editor.setNumbers('bench', 0, numbers(weight))).toBe('saved');
+		};
+		const [onA, onB] = [new RoutineEditor(push.id), new RoutineEditor(push.id)];
+		await set(a, onA, one);
+		await set(b, onB, two);
+		await a.engine.run();
+		await b.engine.run();
+		await set(a, onA, three);
+		await settle(a, b);
+		for (const { db } of [a, b]) {
+			expect((await db.get('routines', push.id))?.exercises[0]?.sets[0]?.weight).toBe(three);
+		}
+	},
+);
+
+test('a workout deleted by mistake and brought back stays, whatever another phone changed', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const now = Date.now();
+	vi.useFakeTimers({ toFake: ['Date'], now: now + 600_000 });
+	const w = await saveWorkout(a.db, 2);
+	await settle(a, b);
+	vi.setSystemTime(now);
+	const { sets, ...row } = w;
+	await a.db.save({}, { workouts: [w.id] });
+	await correct(b, sets[0]?.id ?? '', 99);
+	await a.engine.run();
+	await b.engine.run();
+	await a.db.save({ workouts: [row], sets });
+	await settle(a, b);
+	for (const { db } of [a, b]) expect(await db.setsOf(w.id)).toHaveLength(2);
+	expect((await visible(a)).workouts).toHaveLength(1);
+	expect(await visible(a)).toEqual(await visible(b));
+});
+
 test('deleting a routine saved before places had their own time is not a move', async () => {
 	const a = await signedIn();
 	const r = routine();
@@ -1030,6 +1087,76 @@ test('three phones, bad clocks and a bad signal: they end up the same and no set
 	expect(kept.size).toBeGreaterThan(20);
 	for (const { engine } of phones) expect((await engine.status()).waiting).toBe(0);
 }, 60_000);
+
+test.each([16, 22, 26, 31])(
+	'screens left open on three phones: what replaced a value never loses to it (%i)',
+	async (seed) => {
+		let state = seed;
+		const random = (below: number) => {
+			state = (state * 48271) % 2147483647;
+			return state % below;
+		};
+		const phones = [await signedIn(), await signedIn(), await signedIn()];
+		const [first] = phones;
+		if (!first) throw new Error('No phone');
+		const now = Date.now();
+		// Saved with a clock ahead, so changes on different phones often get the same time.
+		vi.useFakeTimers({ toFake: ['Date'], now: now + 600_000 });
+		const w = await saveWorkout(first.db, 1);
+		const setId = w.sets[0]?.id ?? '';
+		const numbers = (weight: number) => ({ weight, reps: 8, seconds: null });
+		const sets = [{ kind: 'weight' as const, ...numbers(80) }];
+		const push = routine({ exercises: [{ exerciseId: 'bench', sets }] });
+		await first.db.save({ routines: [push] });
+		await settle(...phones);
+		vi.setSystemTime(now);
+
+		const open = phones.map((phone) => ({
+			phone,
+			past: new PastWorkout(w.id),
+			editor: new RoutineEditor(push.id),
+		}));
+		for (const { phone, past, editor } of open) {
+			inHand.db = phone.db;
+			await past.load();
+			await editor.load();
+		}
+		const stored = async ({ db }: TestPhone) => ({
+			set: (await db.get('sets', setId))?.weight,
+			routine: (await db.get('routines', push.id))?.exercises[0]?.sets[0]?.weight,
+		});
+		// Weights are never used twice, so each is one change.
+		const free = Array.from({ length: 300 }, (_, i) => i + 100);
+		const replaced = { set: new Set<unknown>(), routine: new Set<unknown>() };
+		for (let step = 0; step < 60; step++) {
+			const one = open[random(3)];
+			if (!one) throw new Error('No phone');
+			const { phone, past, editor } = one;
+			inHand.db = phone.db;
+			const kind = (['set', 'routine', 'sync', 'sync'] as const)[random(4)];
+			if (kind === 'set' || kind === 'routine') {
+				const before = (await stored(phone))[kind];
+				const [weight = 0] = free.splice(random(free.length), 1);
+				const saved =
+					kind === 'set'
+						? await past.correct(setId, numbers(weight))
+						: await editor.setNumbers('bench', 0, numbers(weight));
+				if (saved === 'saved') replaced[kind].add(before);
+				else expect((await stored(phone))[kind]).toBe(before);
+			} else {
+				phone.signal.send = [server.fetchApi, server.fetchApi, answerLost][random(3)] as Send;
+				await phone.engine.run();
+			}
+		}
+		for (const phone of phones) phone.signal.send = server.fetchApi;
+		await settle(...phones);
+		const last = await stored(first);
+		for (const phone of phones) expect(await stored(phone)).toEqual(last);
+		expect(replaced.set).not.toContain(last.set);
+		expect(replaced.routine).not.toContain(last.routine);
+		expect(replaced.routine.size).toBeGreaterThan(2);
+	},
+);
 
 /** A set as the phone has it, removed or not. */
 async function rowOf(db: Database | undefined, id: string): Promise<WorkoutSet | undefined> {

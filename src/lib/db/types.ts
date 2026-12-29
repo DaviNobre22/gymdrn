@@ -12,11 +12,19 @@ export interface Stamps {
 /** `finishedAt` of a workout still under way. IndexedDB can't index `null`. */
 export const OPEN = 0;
 
+/**
+ * Goes up each time sync changes a record. It stays on this phone and lets an open screen notice a
+ * change that came with the same `updatedAt`. Moving `updatedAt` instead would let an old change
+ * beat a newer one. Set by the database.
+ */
+type Received = number;
+
 export interface Workout extends Stamps {
 	id: string;
 	name: string;
 	/** When `name` last changed. Set by the database: changing a set moves `updatedAt` too. */
 	namedAt?: number;
+	received?: Received;
 	startedAt: number;
 	finishedAt: number;
 	/** In the order shown. An exercise appears once per workout. */
@@ -50,6 +58,7 @@ export interface Routine extends Stamps {
 	order: number;
 	/** When `order` last changed. Set by the database, so moving a routine never beats an edit. */
 	orderedAt?: number;
+	received?: Received;
 	exercises: RoutineExercise[];
 }
 
@@ -76,7 +85,7 @@ export type Unstamped<T extends Stamps> = Omit<T, keyof Stamps>;
 export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
 export type Removals = { [K in Table]?: string[] };
 
-export type Seen = Pick<Workout, 'id' | 'updatedAt'> & { table?: 'routines' };
+export type Seen = Pick<Workout, 'id' | 'updatedAt' | 'received'> & { table?: 'routines' };
 
 export interface Database {
 	/**

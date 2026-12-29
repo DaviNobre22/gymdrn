@@ -253,16 +253,15 @@ export async function readDocument(
 
 /**
  * Merges an incoming document into the store within an open transaction.
- * Leaves a live open workout untouched. When only sets or the name changed and the workout's
- * own `updatedAt` stays the same, bumps it by 1 and queues it so `seen` notices.
+ * Leaves a live open workout untouched. Counts what an open screen should notice in `received`.
+ * Resolves with whether anything changed.
  */
 export async function applyDocument(
 	tx: IDBPTransaction<unknown, Store[], 'readwrite'>,
 	incoming: SyncDocument,
-): Promise<{ changed: boolean; bumped: boolean }> {
+): Promise<boolean> {
 	const writes: Promise<unknown>[] = [];
 	let changed = false;
-	let bumped = false;
 
 	if (incoming.kind === 'workouts') {
 		const id = incoming.data.id;
@@ -274,11 +273,11 @@ export async function applyDocument(
 		])) as [Workout | undefined, WorkoutSet[]];
 
 		if (localW && localW.deletedAt === null && localW.finishedAt === OPEN) {
-			return { changed: false, bumped: false };
+			return false;
 		}
 
 		const merged = localW ? merge(toSharedWorkout(localW, localSets), incoming) : incoming;
-		if (merged.kind !== 'workouts') return { changed: false, bumped: false };
+		if (merged.kind !== 'workouts') return false;
 		const next = fromSharedWorkout(merged.data);
 
 		const localById = new Map(localSets.map((set) => [set.id, set]));
@@ -289,28 +288,12 @@ export async function applyDocument(
 		}
 
 		const workoutChanged = !localW || !sameWorkout(localW, next.workout);
-		// Bump workout updatedAt so a screen holding `seen` notices sets or a name that arrived
-		// under the same time, and phones agree.
-		if (
-			localW &&
-			(changedSets.length > 0 || next.workout.name !== localW.name) &&
-			next.workout.updatedAt === localW.updatedAt
-		) {
-			next.workout.updatedAt = localW.updatedAt + 1;
-			if (next.workout.deletedAt !== null) {
-				next.workout.deletedAt = next.workout.updatedAt;
-				for (const set of next.sets) {
-					if (!set.withWorkout) continue;
-					set.deletedAt = next.workout.deletedAt;
-					const prev = localById.get(set.id);
-					if (!changedSets.includes(set) && (!prev || !sameSet(prev, set))) changedSets.push(set);
-				}
-			}
-			writes.push(track(tx.objectStore('outbox').put({ kind: 'workouts', id, change: newId() })));
-			bumped = true;
-		}
+		const received = localW?.received ?? 0;
+		const visible = localW && (changedSets.length > 0 || next.workout.name !== localW.name);
+		if (visible) next.workout.received = received + 1;
+		else if (received) next.workout.received = received;
 
-		if (workoutChanged || bumped) {
+		if (workoutChanged || visible) {
 			writes.push(track(workoutsStore.put(next.workout)));
 			changed = true;
 		}
@@ -323,7 +306,7 @@ export async function applyDocument(
 		const local = (await store.get(incoming.data.id)) as Routine | undefined;
 		const localDoc = local && toSharedRoutine(local);
 		const merged = localDoc ? merge(localDoc, incoming) : incoming;
-		if (merged.kind !== 'routines') return { changed: false, bumped: false };
+		if (merged.kind !== 'routines') return false;
 		const next = fromSharedRoutine(merged.data);
 		if (
 			!local ||
@@ -331,21 +314,15 @@ export async function applyDocument(
 			local.deletedAt !== next.deletedAt ||
 			!sameDocument(localDoc, merged)
 		) {
-			// As for workouts above: an open routine must notice an edit that won with the same time.
-			// A move alone is not one.
+			// Moving it in the list alone is no edit to an open screen.
 			const { order, orderedAt } = merged.data;
+			const received = local?.received ?? 0;
 			if (
 				localDoc?.kind === 'routines' &&
-				next.deletedAt === null &&
-				next.updatedAt === localDoc.data.updatedAt &&
 				!sameDocument({ ...localDoc, data: { ...localDoc.data, order, orderedAt } }, merged)
 			) {
-				next.updatedAt += 1;
-				writes.push(
-					track(tx.objectStore('outbox').put({ kind: 'routines', id: next.id, change: newId() })),
-				);
-				bumped = true;
-			}
+				next.received = received + 1;
+			} else if (received) next.received = received;
 			writes.push(track(store.put(next)));
 			changed = true;
 		}
@@ -354,7 +331,7 @@ export async function applyDocument(
 		const local = (await store.get(incoming.data.id)) as CustomExercise | undefined;
 		const localDoc = local && toSharedExercise(local);
 		const merged = localDoc ? merge(localDoc, incoming) : incoming;
-		if (merged.kind !== 'customExercises') return { changed: false, bumped: false };
+		if (merged.kind !== 'customExercises') return false;
 		const next = fromSharedExercise(merged.data);
 		if (
 			!local ||
@@ -368,7 +345,7 @@ export async function applyDocument(
 	}
 
 	await Promise.all(writes);
-	return { changed, bumped };
+	return changed;
 }
 
 export async function queueAllDocuments(

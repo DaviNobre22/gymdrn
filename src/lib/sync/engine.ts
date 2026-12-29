@@ -346,16 +346,15 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		docChunk: SyncDocument[],
 		finishCursor: number | null,
 		requeueAll: boolean,
-	): Promise<{ aborted: boolean; changed: boolean; bumped: boolean }> {
+	): Promise<{ aborted: boolean; changed: boolean }> {
 		return db.transact(WRITE_STORES, 'readwrite', RELAXED, async (tx, done) => {
 			const account = await readMeta<StoredAccount | null>(tx, 'account');
 			if (!account || account.token !== token) {
-				return { aborted: true, changed: false, bumped: false };
+				return { aborted: true, changed: false };
 			}
 
 			const outbox = tx.objectStore('outbox');
 			let changed = false;
-			let bumped = false;
 
 			for (let i = 0; i < resultChunk.length; i++) {
 				const result = resultChunk[i];
@@ -376,14 +375,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				}
 
 				if (result.document) {
-					const outcome = await applyDocument(tx, result.document);
-					if (outcome.changed) changed = true;
-					if (outcome.bumped) bumped = true;
-					if (!outcome.bumped) {
-						const entry = (await outbox.get([result.kind, result.id])) as OutboxEntry | undefined;
-						if (entry?.change === sent.change) await outbox.delete([result.kind, result.id]);
-					}
-					continue;
+					if (await applyDocument(tx, result.document)) changed = true;
 				}
 
 				const entry = (await outbox.get([result.kind, result.id])) as OutboxEntry | undefined;
@@ -391,9 +383,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 			}
 
 			for (const doc of docChunk) {
-				const outcome = await applyDocument(tx, doc);
-				if (outcome.changed) changed = true;
-				if (outcome.bumped) bumped = true;
+				if (await applyDocument(tx, doc)) changed = true;
 			}
 
 			if (finishCursor !== null) {
@@ -402,7 +392,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 			}
 
 			await done;
-			return { aborted: false, changed, bumped };
+			return { aborted: false, changed };
 		});
 	}
 
@@ -512,7 +502,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 				const chunk = chunks[i];
 				if (!chunk) continue;
 				const isLast = i === chunks.length - 1;
-				let outcome: { aborted: boolean; changed: boolean; bumped: boolean };
+				let outcome: { aborted: boolean; changed: boolean };
 				try {
 					outcome = await commitChunk(
 						token,
