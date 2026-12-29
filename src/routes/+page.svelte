@@ -1,11 +1,7 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
-import {
-	takeRoutineDeleted,
-	takeRoutineSaved,
-	takeRoutineStarted,
-} from '#lib/routines/list-state.ts';
+import { takeRoutineNotice, takeRoutineStarted } from '#lib/routines/list-state.ts';
 import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
@@ -60,14 +56,13 @@ const undoText = $derived.by(() => {
 });
 
 onMount(() => {
-	routineNotice = takeRoutineDeleted() ? 'deleted' : takeRoutineSaved() ? 'saved' : null;
+	routineNotice = takeRoutineNotice();
 	void workoutStore.load();
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
 afterNavigate(async () => {
-	if (takeRoutineDeleted()) routineNotice = 'deleted';
-	else if (takeRoutineSaved()) routineNotice = 'saved';
+	routineNotice = takeRoutineNotice() ?? routineNotice;
 	const added = workoutStore.takeAdded();
 	// On the screen of its routine.
 	const justStarted = takeRoutineStarted() && workoutStore.status === 'open';

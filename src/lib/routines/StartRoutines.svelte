@@ -4,7 +4,7 @@ import { database } from '#lib/db/index.ts';
 import type { Routine, Workout } from '#lib/db/types.ts';
 import { formatDate } from '#lib/history/format.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
-import { readDraft } from '#lib/routines/draft.ts';
+import { readDraft } from '#lib/routines/draft-read.ts';
 import { lastDone, rotation, setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
@@ -38,7 +38,7 @@ const othersHeadingId = `${uid}-others`;
 let loadState = $state<'loading' | 'failed' | 'ready'>('loading');
 let routines = $state.raw<Routine[]>([]);
 let finished = $state.raw<Workout[]>([]);
-let hasDraft = $state(false);
+let draftName = $state<string | null>(null);
 let startingId = $state<string | null>(null);
 let showStarting = $state(false);
 let startingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -84,7 +84,7 @@ async function loadRoutines(): Promise<void> {
 	if (request !== loadRequest) return;
 	routines = list;
 	finished = past;
-	hasDraft = draft !== null;
+	draftName = draft?.name ?? null;
 	loadState = next;
 	await tick();
 	if (request !== loadRequest) return;
@@ -266,9 +266,17 @@ onMount(() => {
 			</Button>
 			{#if loadState === 'ready'}
 				<div class="flex flex-wrap gap-2">
-					<Button variant="plain" href={hasDraft ? '/routines/draft' : '/routines/new'}>
-						{hasDraft ? r.continueNew : r.newRoutine}
-					</Button>
+					{#if draftName}
+						<Button
+							variant="quiet"
+							href="/routines/draft"
+							class="w-full py-2 text-center leading-snug wrap-anywhere"
+						>
+							{r.continueNew(draftName)}
+						</Button>
+					{:else}
+						<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
+					{/if}
 					{#if routines.length >= 2}
 						<Button variant="plain" href="/routines">{r.changeOrder}</Button>
 					{/if}

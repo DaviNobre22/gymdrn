@@ -10,8 +10,7 @@ import DraftBar from '#lib/routines/DraftBar.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { type Result, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import {
-	markRoutineDeleted,
-	markRoutineSaved,
+	markRoutineNotice,
 	markRoutineStarted,
 	takeRoutineAdded,
 } from '#lib/routines/list-state.ts';
@@ -224,6 +223,7 @@ const exerciseGroups = $derived(
 const facts = $derived.by(() => {
 	const current = editor?.routine;
 	if (!current) return '';
+	if (isDraft && current.exercises.length === 0) return r.newRoutine;
 	const counts = `${h.exercises(current.exercises.length)} · ${r.sets(setCount(current.exercises))}`;
 	return isDraft ? `${r.newRoutine} · ${counts}` : counts;
 });
@@ -441,7 +441,7 @@ async function handleDelete(): Promise<Result> {
 	if (run !== generation) return result;
 	if (result === 'saved') {
 		clearUndoTimer();
-		markRoutineDeleted();
+		markRoutineNotice('deleted');
 		await goto('/', { replaceState: true });
 	} else if (result === 'changed') {
 		hideUndo();
@@ -460,7 +460,7 @@ async function handleSaveDraft(): Promise<void> {
 	if (run !== generation) return;
 	if (result === 'saved') {
 		clearUndoTimer();
-		markRoutineSaved();
+		markRoutineNotice('saved');
 		await goto('/', { replaceState: true });
 	} else if (result === 'changed') {
 		finishing = false;

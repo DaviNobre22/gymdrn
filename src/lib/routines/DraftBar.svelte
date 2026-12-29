@@ -79,16 +79,16 @@ async function handleDiscard(): Promise<void> {
 			</p>
 		{/if}
 		<div class="flex flex-col gap-2">
-			<Button
-				variant="danger"
-				disabled={discarding}
-				onclick={handleDiscard}
-				class="w-full border border-danger"
-			>
+			<Button variant="danger" disabled={discarding} onclick={handleDiscard} class="w-full bg-fill">
 				{w.discardConfirm}
 			</Button>
-			<Button variant="quiet" disabled={discarding} onclick={() => sheet?.dismiss()} class="w-full">
-				{w.keepGoing}
+			<Button
+				variant="primary"
+				disabled={discarding}
+				onclick={() => sheet?.dismiss()}
+				class="w-full"
+			>
+				{r.keepMaking}
 			</Button>
 		</div>
 	</div>
