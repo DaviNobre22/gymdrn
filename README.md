@@ -97,7 +97,7 @@ To sign in on this computer, run `bun run owner-code`, run the command it prints
 | `bun run owner-code`  | Makes a sign-in code for the owner                                       |
 | `bun run agent-token` | Makes a token for the owner to try an AI agent                           |
 
-For the live version, follow [the first deploy guide](docs/first-deploy.md). It also has the phone checklist and the timing sheet against Hevy.
+Merging into `main` puts it live. [The first deploy guide](docs/first-deploy.md) says how that is set up. It also has the phone checklist and the timing sheet against Hevy.
 
 To ask Claude about your own training, follow [the agent guide](docs/try-your-agent.md).
 
