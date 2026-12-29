@@ -1,8 +1,28 @@
 import { Hono } from 'hono';
+import { type Env, registerAccountRoutes } from './accounts';
+import { registerSyncRoutes } from './sync';
 
-const app = new Hono<{ Bindings: { ASSETS: Fetcher } }>();
+const app = new Hono<{ Bindings: Env }>();
+
+app.use('/api/*', async (c, next) => {
+	await next();
+	if (c.req.path !== '/api/health') {
+		c.header('Cache-Control', 'no-store');
+	}
+});
+
+app.onError((err, c) => {
+	console.error(err);
+	const headers =
+		c.req.path.startsWith('/api/') && c.req.path !== '/api/health'
+			? { 'Cache-Control': 'no-store' }
+			: undefined;
+	return new Response(null, { status: 500, headers });
+});
 
 app.get('/api/health', (c) => c.json({ ok: true }));
+registerAccountRoutes(app);
+registerSyncRoutes(app);
 app.all('/api/*', (c) => c.notFound());
 
 // Only requests that match no file get here. Page addresses open the app; anything else is missing.
