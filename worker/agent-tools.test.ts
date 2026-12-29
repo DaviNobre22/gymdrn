@@ -99,7 +99,10 @@ async function rowsRead(name: string, args: unknown): Promise<number> {
 	return total;
 }
 
-const save = (...documents: SyncDocument[]) => server.sync(ana.token, documents);
+async function save(...documents: SyncDocument[]) {
+	const { results } = await server.sync(ana.token, documents);
+	expect(results.filter(({ refused }) => refused)).toEqual([]);
+}
 
 function routine(id: string, more: object = {}): SyncDocument {
 	const document = routineDocument(id);
@@ -293,7 +296,7 @@ test('paging through the workouts gives each one once, in order, even when they 
 
 test('a page can be followed whatever the ids look like', async () => {
 	const ids = ['a', 'b'].map((end) => '日'.repeat(99) + end);
-	await save(...ids.map((id) => workoutDocument(id)));
+	await save(...ids.map((id, n) => workoutDocument(id, { sets: [sharedSet(`${n}`)] })));
 	const { nextCursor } = await use('list_workouts', { limit: 1 });
 	const { workouts } = await use('list_workouts', { limit: 1, cursor: nextCursor });
 	expect(workouts[0].id).toBe(ids[1]);
