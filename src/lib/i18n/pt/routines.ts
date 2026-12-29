@@ -9,6 +9,8 @@ export const routines: typeof import('../en/routines').routines = {
 	starting: 'Começando…',
 	startEmpty: 'Começar treino vazio',
 	newRoutine: 'Nova rotina',
+	firstTitle: 'Monte sua primeira rotina',
+	firstText: 'Escolha os exercícios uma vez e depois comece com um toque.',
 	continueNew: (name) => `Continuar montando ${name}`,
 	next: 'Continuar',
 	discard: 'Descartar',

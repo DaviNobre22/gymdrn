@@ -50,6 +50,11 @@ const first = $derived(ordered[0] ?? null);
 const others = $derived(ordered.slice(1));
 const heading = $derived(routines.length === 1 ? r.singleHeading : r.nextHeading);
 const savedNotice = $derived(workoutStore.savedNotice);
+const make = $derived(
+	draftName
+		? { href: '/routines/draft', icon: 'edit' as const, label: r.continueNew(draftName) }
+		: { href: '/routines/new', icon: 'plus' as const, label: r.newRoutine },
+);
 const canSaveAsRoutine = $derived(
 	Boolean(
 		savedNotice &&
@@ -165,12 +170,18 @@ onMount(() => {
 {/snippet}
 
 {#if loadState === 'loading'}
-	<Skeleton class="flex w-full flex-col gap-4">
-		<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
-			<div class="h-4 w-2/5 rounded-chip bg-fill"></div>
-			<div class="h-6 w-3/5 rounded-chip bg-fill"></div>
-			<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
-			<div class="h-14 w-full rounded-control bg-fill"></div>
+	<Skeleton class="w-full">
+		<div class="flex flex-col gap-6">
+			<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
+				<div class="h-4 w-2/5 rounded-chip bg-fill"></div>
+				<div class="h-6 w-3/5 rounded-chip bg-fill"></div>
+				<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+				<div class="h-14 w-full rounded-control bg-fill"></div>
+			</div>
+			<div class="grid grid-cols-2 gap-3">
+				<div class="h-24 rounded-card bg-fill"></div>
+				<div class="h-24 rounded-card bg-fill"></div>
+			</div>
 		</div>
 	</Skeleton>
 {:else}
@@ -214,9 +225,36 @@ onMount(() => {
 				</Button>
 			</section>
 
+			<div class="grid grid-cols-2 gap-3">
+				<a
+					href={make.href}
+					class="tile pressable flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 rounded-card p-4 text-left text-base leading-snug font-[560] wrap-anywhere select-none"
+				>
+					<Icon name={make.icon} class="size-6 shrink-0" />
+					<span class="max-w-full wrap-anywhere">{make.label}</span>
+				</a>
+				<button
+					type="button"
+					data-start
+					aria-disabled={startingId !== null || undefined}
+					onclick={() => handleStart()}
+					class="tile pressable flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 rounded-card p-4 text-left text-base leading-snug font-[560] wrap-anywhere select-none"
+				>
+					<Icon name="workout" class="size-6 shrink-0" />
+					<span class="max-w-full wrap-anywhere">
+						{startingId === '' && showStarting ? r.starting : r.startEmpty}
+					</span>
+				</button>
+			</div>
+
 			{#if others.length > 0}
 				<section aria-labelledby={othersHeadingId} class="flex flex-col gap-2">
-					<h2 id={othersHeadingId} class="text-sm font-semibold text-ink-2">{r.others}</h2>
+					<div class="flex items-center justify-between gap-3">
+						<h2 id={othersHeadingId} class="min-w-0 text-sm font-semibold text-ink-2">
+							{r.others}
+						</h2>
+						<Button variant="plain" href="/routines" class="shrink-0">{r.changeOrder}</Button>
+					</div>
 					<ul class="overflow-hidden rounded-card bg-surface">
 						{#each others as item, index (item.id)}
 							<li
@@ -251,42 +289,55 @@ onMount(() => {
 					</ul>
 				</section>
 			{/if}
-		{/if}
-
-		<!-- With no routines, an empty workout is the main thing to do. -->
-		<div class="flex flex-col gap-3">
+		{:else}
+			{#if loadState === 'ready'}
+				<section
+					aria-labelledby={nextHeadingId}
+					class="flex flex-col gap-3 rounded-card bg-surface p-4"
+				>
+					<div class="flex flex-col gap-1">
+						<h2 id={nextHeadingId} class="text-xl leading-snug font-bold tracking-tight text-ink">
+							{r.firstTitle}
+						</h2>
+						<p class="text-base text-ink-2">{r.firstText}</p>
+					</div>
+					<Button
+						href={make.href}
+						class="min-h-14 w-full py-2 text-center text-lg leading-snug wrap-anywhere"
+					>
+						<Icon name={make.icon} class="size-6 shrink-0" />
+						<span class="min-w-0 wrap-anywhere">{make.label}</span>
+					</Button>
+				</section>
+			{/if}
 			<Button
 				data-start
-				variant={first ? 'quiet' : 'primary'}
+				variant={loadState === 'failed' ? 'primary' : 'quiet'}
 				aria-disabled={startingId !== null || undefined}
 				onclick={() => handleStart()}
-				class={first ? 'w-full' : 'min-h-14 w-full text-lg'}
+				class="min-h-14 w-full text-lg"
 			>
-				{startingId === '' && showStarting ? r.starting : first ? r.startEmpty : w.start}
+				{startingId === '' && showStarting ? r.starting : w.start}
 			</Button>
-			{#if loadState === 'ready'}
-				<div class="flex flex-wrap gap-2">
-					{#if draftName}
-						<Button
-							variant="quiet"
-							href="/routines/draft"
-							class="w-full py-2 text-center leading-snug wrap-anywhere"
-						>
-							{r.continueNew(draftName)}
-						</Button>
-					{:else}
-						<Button variant="plain" href="/routines/new">{r.newRoutine}</Button>
-					{/if}
-					{#if routines.length >= 2}
-						<Button variant="plain" href="/routines">{r.changeOrder}</Button>
-					{/if}
-				</div>
-			{/if}
-		</div>
+		{/if}
 	</div>
 {/if}
 
 <style>
+.tile {
+	background-color: var(--color-fill);
+	color: var(--color-ink);
+}
+
+.tile:active {
+	background-color: var(--color-fill-press);
+}
+
+.tile[aria-disabled="true"] {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
 .routine-row {
 	position: relative;
 }
@@ -297,5 +348,11 @@ onMount(() => {
 	height: 1px;
 	background-color: var(--color-line);
 	content: "";
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.tile:hover {
+		background-color: var(--color-fill-press);
+	}
 }
 </style>

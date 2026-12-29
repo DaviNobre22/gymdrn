@@ -9,6 +9,8 @@ export const routines = {
 	starting: 'Starting…',
 	startEmpty: 'Start empty workout',
 	newRoutine: 'New routine',
+	firstTitle: 'Make your first routine',
+	firstText: 'Pick the exercises once, then start with one tap.',
 	continueNew: (name: string) => `Continue making ${name}`,
 	next: 'Continue',
 	discard: 'Discard',
