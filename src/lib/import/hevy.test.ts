@@ -291,6 +291,8 @@ test('refuses two columns for the same thing, because one would be lost', () => 
 	};
 	expect(both('weight_lbs')).toBe('broken');
 	expect(both('distance_miles')).toBe('broken');
+	expect(both('reps')).toBe('broken');
+	expect(both('something_new')).toBe('accepted');
 });
 
 test('a workout always ends after it starts', () => {

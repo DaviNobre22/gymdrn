@@ -227,16 +227,77 @@ test('knows the equipment from the last brackets', async () => {
 	).toEqual(names);
 });
 
-test('stamps an import with the time of the workout, not of the import', async () => {
+test('stamps an import as older than any real change', async () => {
 	await saveImport(db, file(bench(), sled()), matches);
 	const [workout] = await db.finishedWorkouts();
 	if (!workout) throw new Error('No workout');
-	const past = workout.updatedAt - workout.finishedAt;
-	expect(past).toBeGreaterThanOrEqual(1);
-	expect(past).toBeLessThanOrEqual(60_000);
+	expect(workout.updatedAt).toBeGreaterThanOrEqual(1);
+	expect(workout.updatedAt).toBeLessThanOrEqual(60_000);
 	expect(workout.namedAt).toBe(workout.updatedAt);
 	const sets = await db.setsOf(workout.id);
 	expect(new Set(sets.map((set) => set.updatedAt))).toEqual(new Set([workout.updatedAt]));
+});
+
+test('two phones in different time zones keep edits and never mix their times', async () => {
+	const other = await openDatabase(`import-other-${count}`);
+	const day = (i: number) => ({
+		start_time: `${i + 1} Mar 2026, 08:00`,
+		end_time: `${i + 1} Mar 2026, 09:00`,
+	});
+	const text = () =>
+		file(
+			...Array.from({ length: 12 }, (_, i) => [
+				bench({ ...day(i) }),
+				bench({ ...day(i), set_index: '1', reps: '5' }),
+			]).flat(),
+		);
+	try {
+		vi.stubEnv('TZ', 'Asia/Tokyo');
+		const east = text();
+		vi.stubEnv('TZ', 'America/Los_Angeles');
+		const west = text();
+		vi.unstubAllEnvs();
+		// Only proves something if the zones really differ here.
+		expect(west.workouts[0]?.startedAt).not.toBe(east.workouts[0]?.startedAt);
+
+		await saveImport(db, east, matches);
+		// The edit is made an hour after the workout, by the clock of the first phone.
+		vi.spyOn(Date, 'now').mockReturnValue((east.workouts[0]?.finishedAt ?? 0) + 3_600_000);
+		const [set, gone] = (await db.setsOf('hevy-20260301-0800')) as [WorkoutSet, WorkoutSet];
+		const { updatedAt: _, deletedAt: __, ...plain } = set;
+		await db.save({ sets: [{ ...plain, reps: 33 }] }, { sets: [gone.id] });
+		vi.restoreAllMocks();
+
+		await saveImport(other, west, matches);
+		await syncPhones(other, db);
+		for (const phone of [db, other]) {
+			expect((await phone.setsOf('hevy-20260301-0800')).map((row) => row.reps)).toEqual([33]);
+			for (const workout of (await phone.finishedWorkouts()).filter(
+				(found) => found.id !== 'hevy-20260301-0800',
+			)) {
+				for (const row of await phone.setsOf(workout.id)) {
+					expect(row.doneAt).toBeGreaterThan(workout.startedAt);
+					expect(row.doneAt).toBeLessThanOrEqual(workout.finishedAt);
+				}
+			}
+		}
+	} finally {
+		vi.unstubAllEnvs();
+		other.close();
+	}
+});
+
+test('remembers matches from workouts that are no longer in the file', async () => {
+	const third = { start_time: '12 Mar 2026, 08:00', end_time: '12 Mar 2026, 09:00' };
+	await saveImport(db, file(sled()), new Map([['Sled (Machine)', 'a']]));
+	// Its start was corrected in Hevy, so it is another workout now.
+	const moved = file(sled({ start_time: '9 Mar 2026, 08:15' }));
+	expect((await checkImport(db, moved)).matches).toEqual(new Map([['Sled (Machine)', 'a']]));
+
+	await saveImport(db, file(sled(), sled({ ...second })), new Map([['Sled (Machine)', 'b']]));
+	// The second one, matched differently, was deleted in Hevy.
+	const without = file(sled(), sled({ ...third }));
+	expect((await checkImport(db, without)).matches).toEqual(new Map([['Sled (Machine)', 'b']]));
 });
 
 test('an own exercise found by an earlier import still comes back when it was deleted', async () => {
