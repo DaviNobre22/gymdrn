@@ -1,0 +1,272 @@
+import { expect, test } from 'vitest';
+import { HevyError, parseHevy } from './hevy';
+import { hevyFile, row } from './test/hevy-file';
+
+const at = (y: number, m: number, d: number, h = 0, min = 0) =>
+	new Date(y, m - 1, d, h, min).getTime();
+
+function reason(text: string): string {
+	try {
+		parseHevy(text);
+	} catch (error) {
+		if (error instanceof HevyError) return error.reason;
+		throw error;
+	}
+	return 'accepted';
+}
+
+test('reads a workout with its times, exercises and sets', () => {
+	const file = parseHevy(
+		hevyFile([
+			row({ exercise_title: 'Bench Press (Barbell)', weight_kg: '82.5', reps: '8' }),
+			row({ exercise_title: 'Bench Press (Barbell)', set_index: '1', weight_kg: '80', reps: '6' }),
+			row({ exercise_title: 'Plank', weight_kg: '', reps: '', duration_seconds: '90' }),
+			row({ exercise_title: 'Push Up', weight_kg: '', reps: '20' }),
+		]),
+	);
+
+	expect(file.workouts).toEqual([
+		{
+			id: 'hevy-20260309-0805',
+			name: 'Push day',
+			startedAt: at(2026, 3, 9, 8, 5),
+			finishedAt: at(2026, 3, 9, 9, 10),
+			sets: [
+				{
+					key: '0-0',
+					name: 'Bench Press (Barbell)',
+					kind: 'weight',
+					weight: 82.5,
+					reps: 8,
+					seconds: null,
+				},
+				{
+					key: '0-1',
+					name: 'Bench Press (Barbell)',
+					kind: 'weight',
+					weight: 80,
+					reps: 6,
+					seconds: null,
+				},
+				{ key: '1-0', name: 'Plank', kind: 'time', weight: null, reps: null, seconds: 90 },
+				{ key: '2-0', name: 'Push Up', kind: 'reps', weight: null, reps: 20, seconds: null },
+			],
+		},
+	]);
+	expect(file.exercises).toEqual([
+		{ name: 'Bench Press (Barbell)', kind: 'weight', sets: 2 },
+		{ name: 'Plank', kind: 'time', sets: 1 },
+		{ name: 'Push Up', kind: 'reps', sets: 1 },
+	]);
+});
+
+test('lists workouts oldest first and exercises with the most sets first', () => {
+	const file = parseHevy(
+		hevyFile([
+			row({ start_time: '2 Apr 2026, 07:00', end_time: '2 Apr 2026, 08:00', exercise_title: 'B' }),
+			row({ start_time: '1 Apr 2026, 07:00', end_time: '1 Apr 2026, 08:00', exercise_title: 'A' }),
+			row({ start_time: '1 Apr 2026, 07:00', end_time: '1 Apr 2026, 08:00', exercise_title: 'B' }),
+		]),
+	);
+	expect(file.workouts.map((workout) => workout.id)).toEqual([
+		'hevy-20260401-0700',
+		'hevy-20260402-0700',
+	]);
+	expect(file.exercises.map(({ name, sets }) => [name, sets])).toEqual([
+		['B', 2],
+		['A', 1],
+	]);
+});
+
+test('reads quotes, commas, line breaks, both line endings and a byte order mark', () => {
+	const text = hevyFile([
+		row({ title: 'Legs, "heavy"', exercise_notes: 'seat 6,\nfeet high' }),
+		row({ title: 'Legs, "heavy"', set_index: '1' }),
+	]);
+	for (const version of [text, text.replaceAll('\n', '\r\n'), `\uFEFF${text}`, `${text}\n`]) {
+		const file = parseHevy(version);
+		expect(file.workouts.map(({ name, sets }) => [name, sets.length])).toEqual([
+			['Legs, "heavy"', 2],
+		]);
+	}
+});
+
+test('finds the columns by name, in any order', () => {
+	const file = parseHevy(
+		[
+			'"reps","weight_kg","set_type","set_index","exercise_title","end_time","start_time","title","duration_seconds"',
+			'5,100,"normal",0,"Squat (Barbell)","9 Mar 2026, 09:10","9 Mar 2026, 08:05","Legs",',
+		].join('\n'),
+	);
+	expect(file.workouts[0]?.sets[0]).toMatchObject({ weight: 100, reps: 5 });
+});
+
+test('reads month names in Portuguese too', () => {
+	const months = [
+		'jan',
+		'fev',
+		'mar',
+		'abr',
+		'mai',
+		'jun',
+		'jul',
+		'ago',
+		'set',
+		'out',
+		'nov',
+		'dez',
+	];
+	for (const [i, month] of months.entries()) {
+		for (const text of [`4 ${month} 2026, 18:05`, `4 de ${month}. de 2026, 18:05`]) {
+			const file = parseHevy(hevyFile([row({ start_time: text, end_time: text })]));
+			expect(file.workouts[0]?.startedAt, text).toBe(at(2026, i + 1, 4, 18, 5));
+		}
+	}
+});
+
+test('turns pounds into kilos with at most 2 decimals', () => {
+	const file = parseHevy(hevyFile([row({ weight_kg: '225' })]).replace('weight_kg', 'weight_lbs'));
+	expect(file.workouts[0]?.sets[0]?.weight).toBe(102.06);
+});
+
+test('a set without weight counts as 0 kg when the exercise is done with weight', () => {
+	const file = parseHevy(
+		hevyFile([
+			row({ exercise_title: 'Pull Up (Weighted)', weight_kg: '10', reps: '5' }),
+			row({ exercise_title: 'Pull Up (Weighted)', set_index: '1', weight_kg: '', reps: '8' }),
+		]),
+	);
+	expect(file.workouts[0]?.sets.map(({ kind, weight }) => [kind, weight])).toEqual([
+		['weight', 10],
+		['weight', 0],
+	]);
+	expect(file.exercises).toEqual([{ name: 'Pull Up (Weighted)', kind: 'weight', sets: 2 }]);
+});
+
+test('leaves warm-ups out, keeps the other types, and says so', () => {
+	const file = parseHevy(
+		hevyFile([
+			row({ set_type: 'warmup', reps: '15' }),
+			row({ set_index: '1', set_type: 'normal', reps: '8' }),
+			row({ set_index: '2', set_type: 'failure', reps: '7' }),
+			row({ set_index: '3', set_type: 'dropset', reps: '6' }),
+		]),
+	);
+	expect(file.workouts[0]?.sets.map(({ key, reps }) => [key, reps])).toEqual([
+		['0-1', 8],
+		['0-2', 7],
+		['0-3', 6],
+	]);
+	expect(file.left.warmups).toBe(1);
+});
+
+test('counts everything that stays in Hevy', () => {
+	const run = { start_time: '10 Mar 2026, 08:00', end_time: '10 Mar 2026, 09:00' };
+	const file = parseHevy(
+		hevyFile([
+			// One note on two sets of the same exercise is one note.
+			row({ exercise_notes: 'seat 6', description: 'Slept badly', superset_id: '0', rpe: '9' }),
+			row({
+				exercise_notes: 'seat 6',
+				description: 'Slept badly',
+				superset_id: '0',
+				set_index: '1',
+			}),
+			row({
+				...run,
+				exercise_title: 'Running',
+				weight_kg: '',
+				reps: '',
+				distance_km: '3',
+				duration_seconds: '1800',
+			}),
+			row({ ...run, exercise_title: 'Sled', weight_kg: '', reps: '', distance_km: '1' }),
+			row({ ...run, exercise_title: 'Squat', reps: '0' }),
+		]),
+	);
+	expect(file.left).toEqual({
+		warmups: 0,
+		notes: 1,
+		descriptions: 1,
+		supersets: 1,
+		efforts: 1,
+		distances: 1,
+		// The sled has only a distance and the squat has no reps.
+		sets: 2,
+	});
+	expect(file.workouts[1]?.sets).toEqual([
+		{ key: '0-0', name: 'Running', kind: 'time', weight: null, reps: null, seconds: 1800 },
+	]);
+	expect(file.exercises.map((exercise) => exercise.name)).not.toContain('Sled');
+});
+
+test('leaves out a workout with nothing to keep', () => {
+	const file = parseHevy(
+		hevyFile([
+			row({ set_type: 'warmup' }),
+			row({ start_time: '10 Mar 2026, 08:00', end_time: '10 Mar 2026, 09:00' }),
+		]),
+	);
+	expect(file.workouts.map((workout) => workout.id)).toEqual(['hevy-20260310-0800']);
+});
+
+test('puts an exercise done twice in a workout together without repeating a key', () => {
+	const file = parseHevy(
+		hevyFile([
+			row({ exercise_title: 'Curl', reps: '10' }),
+			row({ exercise_title: 'Row', reps: '9' }),
+			row({ exercise_title: 'Curl', reps: '8' }),
+		]),
+	);
+	const sets = file.workouts[0]?.sets ?? [];
+	expect(sets.filter((set) => set.name === 'Curl').map((set) => set.reps)).toEqual([10, 8]);
+	expect(new Set(sets.map((set) => set.key)).size).toBe(3);
+});
+
+test('keeps two workouts that started in the same minute apart', () => {
+	const file = parseHevy(hevyFile([row({ title: 'A' }), row({ title: 'B' })]));
+	expect(file.workouts.map((workout) => workout.name).sort()).toEqual(['A', 'B']);
+	expect(new Set(file.workouts.map((workout) => workout.id)).size).toBe(2);
+});
+
+test('a workout always ends after it starts', () => {
+	const file = parseHevy(
+		hevyFile([row({ start_time: '9 Mar 2026, 08:05', end_time: '9 Mar 2026, 08:05' })]),
+	);
+	const workout = file.workouts[0];
+	expect(workout?.finishedAt).toBeGreaterThan(workout?.startedAt ?? Number.NaN);
+});
+
+test('refuses a file that is not a Hevy workouts export', () => {
+	expect(reason('')).toBe('not-hevy');
+	expect(reason('hello')).toBe('not-hevy');
+	expect(reason('"date","weight_kg","fat_percent"\n"9 Mar 2026",80,15')).toBe('not-hevy');
+});
+
+test('refuses an export with no workouts', () => {
+	expect(reason(hevyFile([]))).toBe('empty');
+	expect(reason(hevyFile([row({ set_type: 'warmup' })]))).toBe('empty');
+});
+
+test('refuses the whole file when a row cannot be trusted', () => {
+	const good = row();
+	const cut = hevyFile([good, good]).slice(0, -20);
+	expect(reason(cut)).toBe('broken');
+	expect(reason(hevyFile([good, row({ weight_kg: 'heavy' })]))).toBe('broken');
+	expect(reason(hevyFile([good, row({ weight_kg: '-5' })]))).toBe('broken');
+	expect(reason(hevyFile([good, row({ reps: '1e400' })]))).toBe('broken');
+	expect(reason(hevyFile([good, row({ exercise_title: '' })]))).toBe('broken');
+	expect(reason(`${hevyFile([good])}\n"never closed`)).toBe('broken');
+});
+
+test('refuses dates it does not understand instead of guessing', () => {
+	for (const start of [
+		'03/09/2026 08:05',
+		'31 Feb 2026, 08:05',
+		'9 Foo 2026, 08:05',
+		'9 Mar 2026, 25:05',
+		'',
+	]) {
+		expect(reason(hevyFile([row({ start_time: start })])), start).toBe('date');
+	}
+});
