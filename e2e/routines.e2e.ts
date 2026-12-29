@@ -730,6 +730,62 @@ test('starting says it is under way, and a failed start can be tried again', asy
 	expect((await saved(page)).sets).toHaveLength(4);
 });
 
+test('the two big buttons change colour while pressed, also with less motion', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/');
+	for (const target of [link(page, 'New routine'), button(page, 'Start empty workout')]) {
+		const { x, y, width, height } = await place(target);
+		const color = () => target.evaluate((element) => getComputedStyle(element).backgroundColor);
+		const before = await color();
+		await page.mouse.move(x + width / 2, y + height / 2);
+		await page.mouse.down();
+		await expect.poll(color).not.toBe(before);
+		// Let go elsewhere, so that nothing opens.
+		await page.mouse.move(2, 2);
+		await page.mouse.up();
+		await expect.poll(color).toBe(before);
+	}
+	await title(page, 'Workout');
+});
+
+test('nothing moves while an empty workout is starting', async ({ page, context }) => {
+	await addRoutines(page, [
+		{ id: 'push', name: 'Push A' },
+		{ id: 'pull', name: 'Pull A' },
+	]);
+	await page.goto('/');
+	const others = region(page, 'Other routines');
+	const before = await place(others);
+	const release = await holdDatabase(context);
+	await page.bringToFront();
+	await button(page, 'Start empty workout').tap();
+	await expect(button(page, 'Starting…')).toBeVisible();
+	expect((await place(others)).y).toBe(before.y);
+	await release();
+	await expect(button(page, 'Finish')).toBeVisible();
+});
+
+test('the focus stays on a start when the first routines arrive from another phone', async ({
+	page,
+}) => {
+	await page.goto('/');
+	await button(page, 'Start workout').focus();
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	const arrive = () => page.evaluate(() => dispatchEvent(new Event('gymdrn:received')));
+	await arrive();
+	await expect(button(page, 'Start Push A')).toBeFocused();
+	// Only when it would be lost: elsewhere it stays where it is.
+	await link(page, 'New routine').focus();
+	await addRoutines(page, [
+		{ id: 'push', name: 'Push A' },
+		{ id: 'pull', name: 'Pull A' },
+	]);
+	await arrive();
+	await expect(button(page, 'Start Pull A')).toBeVisible();
+	await expect(link(page, 'New routine')).toBeFocused();
+});
+
 test('a change that could not be saved says so, and works again', async ({ page }) => {
 	await addRoutines(page, [
 		{ id: 'push', name: 'Push A', daysAgo: 1 },
