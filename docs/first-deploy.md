@@ -19,10 +19,10 @@ You need a Cloudflare account on the free plan, and `main` with everything merge
 
 Once this is set up, every merge into `main` goes live by itself. `main` only takes PRs with every check green, so there is nothing left to run by hand. Cloudflare builds the app, applies new migrations, and only then puts the new version live. If a step fails, it stops there and the version that is live stays. Migrations that were already applied stay too.
 
-**The token.** The one Cloudflare makes by itself can't change the database.
+**The token.** The one Cloudflare makes by itself can't change the database. It must be a **user** token: in December 2026, builds didn't take account tokens (Manage account → Account API tokens, starting with `cfat_`).
 
 1. In Cloudflare: My Profile → API Tokens → Create Token → the **Edit Cloudflare Workers** template.
-2. Add the permission **Account → D1 → Edit**. Limit it to your account, and create it. It is only needed in the next part, so don't save it anywhere else.
+2. Add the permission **Account → D1 → Edit**. Limit it to your account (and, for zones, to all zones of that account), and create it. It is only needed in the next part: don't save it anywhere else or paste it in a chat.
 
 **The link.**
 
@@ -36,6 +36,8 @@ Once this is set up, every merge into `main` goes live by itself. `main` only ta
 | Deploy command    | `bun run go-live`                                     |
 | API token         | the one you made above                                |
 | Preview builds    | **off**: a PR must never run with access to live data |
+
+Preview builds are the **Enable Preview Builds** box, under Branch control. The `go-live` script is only for Cloudflare.
 
 3. Merge any PR, or start a build there. It should end green, Deployments must show a new version from that commit, and `<address>/api/health` must answer `{"ok":true}`.
 

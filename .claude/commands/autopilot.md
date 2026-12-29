@@ -19,7 +19,7 @@ You are the orchestrator, in this session. You plan, write the red tests, verify
 | C    | #4                 | Needs the library                                      |
 | D    | #5 and #7 together | Timer screen; history and records                      |
 | E    | #6 and #8 together | Routines; sync needs the save path that #7 finishes    |
-| F    | #9                 | Prepare only: the deploy and the phone checks are mine |
+| F    | #9                 | Prepare only: Cloudflare and the phone checks are mine |
 
 - At most two issues at once, each in its own worktree. If their specs turn out to share files (other than `package.json` and `bun.lock`), do them one by one.
 - Merge one PR at a time. The other then takes in `main`, passes the checks again, and gets a new gate.
