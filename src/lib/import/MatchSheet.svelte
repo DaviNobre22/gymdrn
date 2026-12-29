@@ -8,7 +8,7 @@ import type { Language } from '#lib/i18n/language.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
-import type { ReviewRow } from './review';
+import { closestFirst, type ReviewRow } from './review';
 
 const MAX_RESULTS = 20;
 
@@ -31,6 +31,7 @@ let {
 let sheetRef = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 let hostEl = $state<HTMLDivElement | undefined>(undefined);
 let searchEl = $state<HTMLInputElement | undefined>(undefined);
+let searchLibraryBtn = $state<HTMLElement | undefined>(undefined);
 let searching = $state(false);
 let query = $state('');
 let openFor: string | null = null;
@@ -45,6 +46,10 @@ export function open(hevyName: string, opener?: HTMLElement | null): void {
 	sheetRef?.open(opener);
 }
 
+export function close(): void {
+	sheetRef?.close();
+}
+
 $effect(() => {
 	const dialog = hostEl?.querySelector('dialog');
 	if (!dialog) return;
@@ -52,8 +57,6 @@ $effect(() => {
 		if (openFor === null) return;
 		const name = openFor;
 		openFor = null;
-		searching = false;
-		query = '';
 		onClosed(name);
 	};
 	dialog.addEventListener('close', handleClose);
@@ -71,7 +74,12 @@ function trackOption(key: string) {
 
 const sameKind = $derived(row ? exercises.filter((item) => item.kind === row.kind) : []);
 const search = $derived(createSearch(sameKind, language));
-const allResults = $derived(searching ? search({ query, muscle: null, equipment: null }) : []);
+const allResults = $derived.by(() => {
+	if (!searching) return [];
+	const found = search({ query, muscle: null, equipment: null });
+	if (!row || query.trim() !== '') return found;
+	return closestFirst(row.name, found);
+});
 const visibleResults = $derived(
 	allResults.slice(0, MAX_RESULTS).map((item) => ({ item, meta: resultMeta(item) })),
 );
@@ -101,6 +109,13 @@ async function startSearch(): Promise<void> {
 	searchEl?.focus({ preventScroll: true });
 }
 
+async function leaveSearch(): Promise<void> {
+	searching = false;
+	query = '';
+	await tick();
+	searchLibraryBtn?.focus({ preventScroll: true });
+}
+
 async function chooseFromSearch(item: Exercise): Promise<void> {
 	if (!row) return;
 	onPick(row.name, item.id);
@@ -119,33 +134,32 @@ function pickOption(id: string | null): void {
 <div bind:this={hostEl} class="contents">
 	<Sheet bind:this={sheetRef} title={row?.name ?? ''}>
 		{#if row}
-			<div
-				data-searching={searching ? '' : undefined}
-				class={['flex flex-col gap-4', searching && 'min-h-0 flex-1']}
-			>
+			<div class={['flex flex-col gap-4', searching && 'searching']}>
 				<p class="-mt-2 text-sm text-ink-2">{messages.sheet.setsInHevy(row.sets)}</p>
 
 				{#if searching}
-					<div class="relative shrink-0">
-						<input
-							bind:this={searchEl}
-							type="search"
-							bind:value={query}
-							aria-label={messages.sheet.searchLabel}
-							placeholder={messages.sheet.searchLabel}
-							autocomplete="off"
-							autocapitalize="none"
-							autocorrect="off"
-							spellcheck="false"
-							class="field pl-11"
-						>
-						<Icon
-							name="search"
-							class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2"
-						/>
+					<div class="search-bar">
+						<div class="relative">
+							<input
+								bind:this={searchEl}
+								type="search"
+								bind:value={query}
+								aria-label={messages.sheet.searchLabel}
+								placeholder={messages.sheet.searchLabel}
+								autocomplete="off"
+								autocapitalize="none"
+								autocorrect="off"
+								spellcheck="false"
+								class="field pl-11"
+							>
+							<Icon
+								name="search"
+								class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2"
+							/>
+						</div>
 					</div>
 
-					<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+					<div class="flex flex-col gap-2">
 						{#if allResults.length === 0}
 							<p class="py-2 text-sm text-ink-2">{messages.sheet.noResults}</p>
 						{:else}
@@ -254,24 +268,46 @@ function pickOption(id: string | null): void {
 						</button>
 					</div>
 
-					<Button variant="quiet" onclick={() => void startSearch()} class="w-full">
+					<Button
+						variant="quiet"
+						bind:element={searchLibraryBtn}
+						onclick={() => void startSearch()}
+						class="w-full"
+					>
 						{messages.sheet.searchLibrary}
 					</Button>
 				{/if}
 
-				<Button variant="primary" onclick={() => sheetRef?.close()} class="w-full shrink-0">
-					{messages.sheet.done}
-				</Button>
+				{#if searching}
+					<Button
+						variant="quiet"
+						onclick={() => void leaveSearch()}
+						class="mt-auto w-full shrink-0"
+					>
+						{messages.sheet.back}
+					</Button>
+				{:else}
+					<Button variant="primary" onclick={() => sheetRef?.close()} class="w-full shrink-0">
+						{messages.sheet.done}
+					</Button>
+				{/if}
 			</div>
 		{/if}
 	</Sheet>
 </div>
 
 <style>
-:global(.sheet:has([data-searching])) {
-	display: flex;
-	height: 85dvh;
-	flex-direction: column;
+.searching {
+	min-height: calc(85dvh - 6rem);
+}
+
+.search-bar {
+	position: sticky;
+	top: -0.5rem;
+	z-index: 1;
+	margin: -0.5rem -1rem;
+	padding: 0.5rem 1rem;
+	background-color: var(--color-glass-solid);
 }
 
 .result-row {

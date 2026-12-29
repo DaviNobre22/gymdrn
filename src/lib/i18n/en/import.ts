@@ -34,7 +34,7 @@ export const importMessages = {
 	groups: {
 		own: {
 			title: (count: number) => `Added as your own exercises · ${fmt(count)}`,
-			hint: 'Not in our library, or not surely the same. Tap one to match it.',
+			hint: 'We couldn’t find a sure match in our library. Tap one to choose it.',
 		},
 		matched: {
 			title: (count: number) => `Matched to our library · ${fmt(count)}`,
@@ -50,6 +50,7 @@ export const importMessages = {
 	hevyName: (name: string) => `Hevy: ${name}`,
 	setCount: (count: number) => (count === 1 ? '1 set' : `${fmt(count)} sets`),
 	showAll: (count: number) => `Show all ${fmt(count)}`,
+	someStays: 'Some details stay in Hevy. They are listed at the end.',
 	staysTitle: 'Stays in Hevy',
 	left: {
 		warmups: (count: number) => (count === 1 ? '1 warm-up set' : `${fmt(count)} warm-up sets`),
@@ -79,6 +80,7 @@ export const importMessages = {
 				? 'The time of 1 set with reps. Its reps are kept.'
 				: `The time of ${fmt(count)} sets with reps. Their reps are kept.`,
 	},
+	cantUndo: 'An import can’t be undone.',
 	importButton: (count: number) =>
 		count === 1 ? 'Import 1 workout' : `Import ${fmt(count)} workouts`,
 	importing: 'Importing…',
@@ -92,6 +94,7 @@ export const importMessages = {
 		searchLabel: 'Search exercises',
 		moreResults: 'Type more to see others.',
 		noResults: 'No exercises found.',
+		back: 'Back',
 		done: 'Done',
 	},
 	doneTitle: (count: number) => (count === 1 ? '1 workout added' : `${fmt(count)} workouts added`),

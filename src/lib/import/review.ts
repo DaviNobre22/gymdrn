@@ -78,3 +78,90 @@ export function toMatches(rows: readonly ReviewRow[]): Map<string, string> {
 	}
 	return matches;
 }
+
+interface NameScore {
+	outside: number;
+	inside: number;
+	words: number;
+}
+
+function foldWords(text: string): string[] {
+	return text
+		.normalize('NFD')
+		.replaceAll(/\p{M}/gu, '')
+		.toLowerCase()
+		.replaceAll(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim()
+		.split(' ')
+		.filter(Boolean);
+}
+
+function keyWords(words: readonly string[]): Set<string> {
+	const set = new Set<string>();
+	for (const word of words) {
+		const stem = word.endsWith('s') ? word.slice(0, -1) : word;
+		if (stem.length >= 3) set.add(stem);
+	}
+	return set;
+}
+
+function countShared(words: ReadonlySet<string>, target: ReadonlySet<string>): number {
+	let count = 0;
+	for (const word of words) {
+		if (target.has(word)) count++;
+	}
+	return count;
+}
+
+function scoreName(
+	text: string,
+	mainWords: ReadonlySet<string>,
+	bracketWords: ReadonlySet<string>,
+): NameScore {
+	const words = foldWords(text);
+	const keys = keyWords(words);
+	return {
+		outside: countShared(keys, mainWords),
+		inside: countShared(keys, bracketWords),
+		words: words.length,
+	};
+}
+
+function compareScores(a: NameScore, b: NameScore): number {
+	return b.outside - a.outside || b.inside - a.inside || a.words - b.words;
+}
+
+/**
+ * Puts exercises sharing words with `name` (outside its last brackets) first,
+ * comparing both languages and keeping the given order within ties and the rest.
+ */
+export function closestFirst(name: string, exercises: readonly Exercise[]): Exercise[] {
+	const lastOpen = name.lastIndexOf('(');
+	const lastClose = lastOpen >= 0 ? name.indexOf(')', lastOpen) : -1;
+	const hasBrackets = lastOpen >= 0 && lastClose > lastOpen;
+	const mainPart = hasBrackets ? `${name.slice(0, lastOpen)} ${name.slice(lastClose + 1)}` : name;
+	const bracketPart = hasBrackets ? name.slice(lastOpen + 1, lastClose) : '';
+
+	const mainWords = keyWords(foldWords(mainPart));
+	if (mainWords.size === 0) return [...exercises];
+	const bracketWords = keyWords(foldWords(bracketPart));
+
+	const close: { exercise: Exercise; score: NameScore; index: number }[] = [];
+	const rest: Exercise[] = [];
+
+	for (let index = 0; index < exercises.length; index++) {
+		const exercise = exercises[index];
+		if (!exercise) continue;
+		const enScore = scoreName(exercise.en, mainWords, bracketWords);
+		const ptScore = scoreName(exercise.pt, mainWords, bracketWords);
+		const score = compareScores(enScore, ptScore) <= 0 ? enScore : ptScore;
+		if (score.outside > 0) {
+			close.push({ exercise, score, index });
+		} else {
+			rest.push(exercise);
+		}
+	}
+
+	close.sort((a, b) => compareScores(a.score, b.score) || a.index - b.index);
+	return close.map((entry) => entry.exercise).concat(rest);
+}

@@ -135,13 +135,27 @@ $effect(() => {
 			foundExercises = checked.exercises;
 			remembered = checked.matches;
 			if (checked.workouts === 0) {
+				matchSheetRef?.close();
 				view = 'nothing-new';
+			} else if (
+				activeRowName !== null &&
+				!checked.exercises.some((item) => item.name === activeRowName)
+			) {
+				matchSheetRef?.close();
 			}
 		})
 		.catch(() => {
 			// Keep the current review if a background refresh fails.
 		});
 });
+
+function focusHeading(): void {
+	const heading = document.querySelector<HTMLHeadingElement>('main.screen h1');
+	if (heading) {
+		heading.tabIndex = -1;
+		heading.focus({ preventScroll: true });
+	}
+}
 
 $effect(() => {
 	const current = view;
@@ -159,11 +173,7 @@ $effect(() => {
 			chooseAnotherBtn?.focus({ preventScroll: true });
 			return;
 		}
-		const heading = document.querySelector<HTMLHeadingElement>('main.screen h1');
-		if (heading) {
-			heading.tabIndex = -1;
-			heading.focus({ preventScroll: true });
-		}
+		focusHeading();
 	})();
 });
 
@@ -278,10 +288,11 @@ function handlePick(hevyName: string, exerciseId: string | null): void {
 }
 
 async function handleSheetClosed(hevyName: string): Promise<void> {
-	activeRowName = null;
 	await tick();
 	if (destroyed || view !== 'review') return;
-	reviewRef?.focusRow(hevyName);
+	if (!reviewRef?.focusRow(hevyName)) {
+		focusHeading();
+	}
 }
 
 async function handleImport(): Promise<void> {
@@ -308,6 +319,27 @@ async function handleImport(): Promise<void> {
 
 <input bind:this={fileInput} type="file" hidden onchange={(event) => void handleFileChange(event)}>
 
+{#snippet howTo(m: ImportMessages)}
+	<section aria-labelledby={howToId} class="flex flex-col gap-3 rounded-card bg-surface p-4">
+		<h2 id={howToId} class="text-lg font-bold tracking-tight text-ink">
+			{m.howToTitle}
+		</h2>
+		<ol class="flex list-inside list-decimal flex-col gap-2 text-base text-ink">
+			{#each m.steps as step (step)}
+				<li>{step}</li>
+			{/each}
+		</ol>
+	</section>
+{/snippet}
+
+{#snippet doneTick()}
+	<span
+		class="inline-flex size-10 items-center justify-center rounded-full bg-accent-soft text-accent"
+	>
+		<Icon name="check" class="size-6" />
+	</span>
+{/snippet}
+
 {#if !messages && messagesFailed}
 	<Screen
 		title={i18n.messages.shell.failed.title}
@@ -319,21 +351,16 @@ async function handleImport(): Promise<void> {
 		</div>
 	</Screen>
 {:else if messages}
-	<Screen title={pageTitle} back={{ href: '/settings', label: messages.settingsBack }}>
+	<Screen
+		title={pageTitle}
+		back={{ href: '/settings', label: messages.settingsBack }}
+		action={view === 'done' ? doneTick : undefined}
+	>
 		{#if view === 'start'}
 			<div class="flex flex-col gap-6">
 				<p class="text-base text-ink-2">{messages.intro}</p>
 
-				<section aria-labelledby={howToId} class="flex flex-col gap-3 rounded-card bg-surface p-4">
-					<h2 id={howToId} class="text-lg font-bold tracking-tight text-ink">
-						{messages.howToTitle}
-					</h2>
-					<ol class="flex list-inside list-decimal flex-col gap-2 text-base text-ink">
-						{#each messages.steps as step (step)}
-							<li>{step}</li>
-						{/each}
-					</ol>
-				</section>
+				{@render howTo(messages)}
 
 				<div class="flex flex-col gap-3">
 					<Button variant="primary" onclick={openPicker} class="w-full">
@@ -380,6 +407,7 @@ async function handleImport(): Promise<void> {
 				>
 					{messages.chooseAnother}
 				</Button>
+				{@render howTo(messages)}
 			</div>
 		{:else if view === 'review' && parsedFile}
 			<ReviewView
@@ -404,12 +432,7 @@ async function handleImport(): Promise<void> {
 			/>
 		{:else if view === 'done'}
 			<div class="flex flex-col gap-6">
-				<div class="flex flex-col items-start gap-3 rounded-card bg-surface p-4">
-					<span
-						class="inline-flex size-10 items-center justify-center rounded-full bg-accent-soft text-accent"
-					>
-						<Icon name="check" class="size-6" />
-					</span>
+				<div class="flex flex-col gap-2">
 					<p class="text-base text-ink">{messages.savedOnPhone}</p>
 					{#if sync.status?.account}
 						<p class="text-sm text-ink-2">{messages.backupCatchesUp}</p>

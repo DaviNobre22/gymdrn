@@ -35,7 +35,7 @@ export const importMessages: typeof import('../en/import').importMessages = {
 	groups: {
 		own: {
 			title: (count) => `Adicionados como seus exercícios · ${fmt(count)}`,
-			hint: 'Não estão na biblioteca, ou não são com certeza o mesmo. Toque em um para vincular.',
+			hint: 'Não achamos um par certo na biblioteca. Toque em um para escolher.',
 		},
 		matched: {
 			title: (count) => `Vinculados à biblioteca · ${fmt(count)}`,
@@ -51,6 +51,7 @@ export const importMessages: typeof import('../en/import').importMessages = {
 	hevyName: (name) => `Hevy: ${name}`,
 	setCount: (count) => (count === 1 ? '1 série' : `${fmt(count)} séries`),
 	showAll: (count) => `Mostrar todos (${fmt(count)})`,
+	someStays: 'Alguns detalhes ficam no Hevy. Eles estão listados no final.',
 	staysTitle: 'Fica no Hevy',
 	left: {
 		warmups: (count) =>
@@ -84,6 +85,7 @@ export const importMessages: typeof import('../en/import').importMessages = {
 				? 'O tempo de 1 série com repetições. As repetições são mantidas.'
 				: `O tempo de ${fmt(count)} séries com repetições. As repetições são mantidas.`,
 	},
+	cantUndo: 'Uma importação não pode ser desfeita.',
 	importButton: (count) => (count === 1 ? 'Importar 1 treino' : `Importar ${fmt(count)} treinos`),
 	importing: 'Importando…',
 	saveFailed:
@@ -96,6 +98,7 @@ export const importMessages: typeof import('../en/import').importMessages = {
 		searchLabel: 'Buscar exercícios',
 		moreResults: 'Digite mais para ver outros.',
 		noResults: 'Nenhum exercício encontrado.',
+		back: 'Voltar',
 		done: 'Pronto',
 	},
 	doneTitle: (count) => (count === 1 ? '1 treino adicionado' : `${fmt(count)} treinos adicionados`),

@@ -13,6 +13,7 @@ import type { HevyFile } from './hevy';
 import type { ReviewRow } from './review';
 
 const PREVIEW_COUNT = 4;
+const EXPAND_ABOVE = 6;
 
 let {
 	messages,
@@ -53,8 +54,11 @@ const staysId = `${uid}-stays`;
 const rowButtons = new Map<string, HTMLButtonElement>();
 let barEl = $state<HTMLDivElement | undefined>(undefined);
 
-export function focusRow(name: string): void {
-	rowButtons.get(name)?.focus();
+export function focusRow(name: string): boolean {
+	const button = rowButtons.get(name);
+	if (!button) return false;
+	button.focus();
+	return true;
 }
 
 function trackRow(name: string) {
@@ -111,7 +115,10 @@ const groups = $derived(
 	]
 		.filter((group) => group.items.length > 0)
 		.map((group) => {
-			const visible = expanded[group.key] ? group.items : group.items.slice(0, PREVIEW_COUNT);
+			const visible =
+				expanded[group.key] || group.items.length <= EXPAND_ABOVE
+					? group.items
+					: group.items.slice(0, PREVIEW_COUNT);
 			return {
 				...group,
 				headingId: `${uid}-${group.key}`,
@@ -176,6 +183,9 @@ async function handleShowAll(key: GroupKey, fifthName: string | undefined): Prom
 		{/if}
 		{#if alreadyCount > 0}
 			<p class="text-sm text-ink-2">{messages.alreadyInApp(alreadyCount)}</p>
+		{/if}
+		{#if staysItems.length > 0}
+			<p class="text-sm text-ink-2">{messages.someStays}</p>
 		{/if}
 	</div>
 
@@ -247,6 +257,8 @@ async function handleShowAll(key: GroupKey, fifthName: string | undefined): Prom
 			<p role="alert" class="rounded-card bg-surface px-4 py-3 text-sm text-danger">
 				{messages.saveFailed}
 			</p>
+		{:else}
+			<p class="text-center text-sm text-ink-2">{messages.cantUndo}</p>
 		{/if}
 		<Button
 			variant="primary"
@@ -266,9 +278,20 @@ async function handleShowAll(key: GroupKey, fifthName: string | undefined): Prom
 .import-bar {
 	position: sticky;
 	bottom: calc(var(--tab-bar-space) + var(--rest-space, 0rem));
-	z-index: 10;
+	z-index: 9;
 	padding-top: 0.75rem;
 	padding-bottom: 0.75rem;
-	background: linear-gradient(to bottom, transparent, var(--color-ground) 25%);
+}
+
+.import-bar::before {
+	position: absolute;
+	top: -0.75rem;
+	right: calc(-1 * (env(safe-area-inset-right) + 1rem));
+	bottom: calc(-1 * (var(--tab-bar-space) + var(--rest-space, 0rem)));
+	left: calc(-1 * (env(safe-area-inset-left) + 1rem));
+	z-index: -1;
+	pointer-events: none;
+	background: linear-gradient(to bottom, transparent, var(--color-ground) 1.25rem);
+	content: "";
 }
 </style>
