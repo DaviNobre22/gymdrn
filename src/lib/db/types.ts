@@ -1,3 +1,5 @@
+import type { IDBPTransaction } from 'idb';
+
 /** How a set is measured. Weights are in kg, times in seconds. */
 export type Kind = 'weight' | 'reps' | 'time';
 
@@ -31,6 +33,8 @@ export interface WorkoutSet extends Stamps {
 	seconds: number | null;
 	/** `null` until the set is marked done. */
 	doneAt: number | null;
+	/** Removed with its workout, keeping `updatedAt` so a later edit restores it. */
+	withWorkout?: true;
 }
 
 export interface RoutineExercise {
@@ -63,6 +67,7 @@ export interface Tables {
 }
 
 export type Table = keyof Tables;
+export type Store = Table | 'outbox' | 'meta';
 export type Unstamped<T extends Stamps> = Omit<T, keyof Stamps>;
 export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
 export type Removals = { [K in Table]?: string[] };
@@ -98,5 +103,13 @@ export interface Database {
 	finishedWorkouts(): Promise<Workout[]>;
 	/** Every live done set of `exerciseId`, oldest first, the workout under way included. */
 	doneSets(exerciseId: string): Promise<WorkoutSet[]>;
+	/** Called after each successful `save()`. */
+	onSaved: (() => void) | null;
+	transact<M extends 'readonly' | 'readwrite', T>(
+		stores: Store[],
+		mode: M,
+		options: { durability?: 'default' | 'strict' | 'relaxed' } | undefined,
+		run: (tx: IDBPTransaction<unknown, Store[], M>, done: Promise<void>) => Promise<T>,
+	): Promise<T>;
 	close(): void;
 }

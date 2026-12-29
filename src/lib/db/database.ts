@@ -6,6 +6,7 @@ import {
 	OPEN,
 	type Removals,
 	type Stamps,
+	type Store,
 	type Table,
 	type Tables,
 	type Workout,
@@ -193,13 +194,13 @@ export async function openDatabase(
 	}
 
 	async function openTransaction<M extends IDBTransactionMode>(
-		stores: Table[],
+		stores: Store[],
 		mode: M,
 		options?: IDBTransactionOptions,
-	): Promise<{ db: IDBPDatabase<unknown>; tx: IDBPTransaction<unknown, Table[], M> }> {
+	): Promise<{ db: IDBPDatabase<unknown>; tx: IDBPTransaction<unknown, Store[], M> }> {
 		const db = await getConnection();
 		try {
-			const tx = db.transaction(stores, mode, options) as IDBPTransaction<unknown, Table[], M>;
+			const tx = db.transaction(stores, mode, options) as IDBPTransaction<unknown, Store[], M>;
 			return { db, tx };
 		} catch (error) {
 			if (closed || getErrorName(error) !== 'InvalidStateError') {
@@ -209,7 +210,7 @@ export async function openDatabase(
 			dropConnection(db);
 			const fresh = await getConnection();
 			try {
-				const tx = fresh.transaction(stores, mode, options) as IDBPTransaction<unknown, Table[], M>;
+				const tx = fresh.transaction(stores, mode, options) as IDBPTransaction<unknown, Store[], M>;
 				return { db: fresh, tx };
 			} catch (retryError) {
 				if (getErrorName(retryError) === 'UnknownError') dropConnection(fresh);
@@ -218,11 +219,11 @@ export async function openDatabase(
 		}
 	}
 
-	async function withTransaction<M extends IDBTransactionMode, T>(
-		stores: Table[],
+	async function withTransaction<M extends 'readonly' | 'readwrite', T>(
+		stores: Store[],
 		mode: M,
 		options: IDBTransactionOptions | undefined,
-		run: (tx: IDBPTransaction<unknown, Table[], M>, done: Promise<void>) => Promise<T>,
+		run: (tx: IDBPTransaction<unknown, Store[], M>, done: Promise<void>) => Promise<T>,
 	): Promise<T> {
 		const { db, tx } = await openTransaction(stores, mode, options);
 		const done = track(tx.done);
@@ -250,7 +251,10 @@ export async function openDatabase(
 
 	connection = await openConnection();
 
-	return {
+	const database: Database = {
+		onSaved: null,
+		transact: withTransaction,
+
 		async save(
 			put: Changes,
 			remove: Removals = {},
@@ -261,118 +265,160 @@ export async function openDatabase(
 			const removeCopy = structuredClone(remove);
 			assertValidNumbers(putCopy);
 			assertNoConflict(putCopy, removeCopy);
-			const stores = storesForWrite(putCopy, removeCopy);
+			const stores: Store[] = storesForWrite(putCopy, removeCopy);
 			if (seen && !stores.includes('workouts')) stores.push('workouts');
 			if (stores.length === 0) return;
+			if (putCopy.workouts?.length) stores.push('sets');
+			stores.push('outbox');
 
-			return withTransaction(stores, 'readwrite', { durability: 'strict' }, async (tx, done) => {
-				let base: Workout | undefined;
-				if (seen) {
-					base = (await tx.objectStore('workouts').get(seen.id)) as Workout | undefined;
-					if (!base || base.deletedAt !== null || base.updatedAt !== seen.updatedAt) {
-						const error = new Error(`Workout ${seen.id} changed since it was read`);
-						error.name = 'StaleError';
-						throw error;
+			const result = await withTransaction(
+				[...new Set(stores)],
+				'readwrite',
+				{ durability: 'strict' },
+				async (tx, done) => {
+					let base: Workout | undefined;
+					if (seen) {
+						base = (await tx.objectStore('workouts').get(seen.id)) as Workout | undefined;
+						if (!base || base.deletedAt !== null || base.updatedAt !== seen.updatedAt) {
+							const error = new Error(`Workout ${seen.id} changed since it was read`);
+							error.name = 'StaleError';
+							throw error;
+						}
 					}
-				}
 
-				if (putCopy.sets?.length) {
-					const restoredWorkouts = new Set(putCopy.workouts?.map((w) => w.id));
-					const checkIds = new Set<string>();
-					for (const set of putCopy.sets) {
-						if (!restoredWorkouts.has(set.workoutId)) checkIds.add(set.workoutId);
-					}
-					if (checkIds.size > 0) {
-						const workoutStore = tx.objectStore('workouts');
-						const ids = [...checkIds];
-						const rows = (await Promise.all(ids.map((id) => track(workoutStore.get(id))))) as (
-							| Workout
-							| undefined
-						)[];
-						for (let i = 0; i < rows.length; i++) {
-							const row = rows[i];
-							if (row && row.deletedAt !== null) {
-								throw new Error(`Cannot put set into removed workout ${ids[i]}`);
+					if (putCopy.sets?.length) {
+						const restoredWorkouts = new Set(putCopy.workouts?.map((w) => w.id));
+						const checkIds = new Set<string>();
+						for (const set of putCopy.sets) {
+							if (!restoredWorkouts.has(set.workoutId)) checkIds.add(set.workoutId);
+						}
+						if (checkIds.size > 0) {
+							const workoutStore = tx.objectStore('workouts');
+							const ids = [...checkIds];
+							const rows = (await Promise.all(ids.map((id) => track(workoutStore.get(id))))) as (
+								| Workout
+								| undefined
+							)[];
+							for (let i = 0; i < rows.length; i++) {
+								const row = rows[i];
+								if (row && row.deletedAt !== null) {
+									throw new Error(`Cannot put set into removed workout ${ids[i]}`);
+								}
 							}
 						}
 					}
-				}
 
-				const now = Date.now();
-				const writes: Promise<unknown>[] = [];
+					const now = Date.now();
+					const writes: Promise<unknown>[] = [];
+					const dirty = new Map<string, [string, string]>();
+					const mark = (kind: Exclude<Table, 'sets'>, id: string) => {
+						dirty.set(`${kind}\0${id}`, [kind, id]);
+					};
+					const restoredWorkoutIds: string[] = [];
+					const savedSetIds = new Set(putCopy.sets?.map((s) => s.id));
 
-				for (const table of TABLES) {
-					const records = putCopy[table];
-					if (!records?.length) continue;
-					const store = tx.objectStore(table);
-					const previous = (await Promise.all(
-						records.map((record) => track(store.get(record.id))),
-					)) as (Stamps | undefined)[];
-					const seen = new Map<string, number>();
+					for (const table of TABLES) {
+						const records = putCopy[table];
+						if (!records?.length) continue;
+						const store = tx.objectStore(table);
+						const previous = (await Promise.all(
+							records.map((record) => track(store.get(record.id))),
+						)) as (Stamps | undefined)[];
+						const seenIds = new Map<string, number>();
 
-					for (let i = 0; i < records.length; i++) {
-						const record = records[i];
-						if (!record) continue;
-						const prevUpdatedAt = seen.get(record.id) ?? previous[i]?.updatedAt;
-						const updatedAt = nextUpdatedAt(now, prevUpdatedAt);
-						seen.set(record.id, updatedAt);
-						writes.push(track(store.put({ ...record, updatedAt, deletedAt: null })));
-					}
-				}
-
-				const removedWorkoutIds: string[] = [];
-				const removedSetIds = new Set(removeCopy.sets);
-
-				for (const table of TABLES) {
-					const ids = removeCopy[table];
-					if (!ids?.length) continue;
-					const uniqueIds = [...new Set(ids)];
-					const store = tx.objectStore(table);
-					const previous = (await Promise.all(uniqueIds.map((id) => track(store.get(id))))) as (
-						| (Tables[Table] & Stamps)
-						| undefined
-					)[];
-
-					for (let i = 0; i < uniqueIds.length; i++) {
-						const id = uniqueIds[i];
-						const row = previous[i];
-						if (!id || !row || row.deletedAt !== null) continue;
-						const updatedAt = nextUpdatedAt(now, row.updatedAt);
-						writes.push(track(store.put({ ...row, updatedAt, deletedAt: updatedAt })));
-						if (table === 'workouts') removedWorkoutIds.push(id);
-					}
-				}
-
-				if (removedWorkoutIds.length > 0) {
-					const setsStore = tx.objectStore('sets');
-					const byWorkout = setsStore.index('byWorkout');
-					const groups = (await Promise.all(
-						removedWorkoutIds.map((id) => track(byWorkout.getAll(id))),
-					)) as WorkoutSet[][];
-
-					for (const group of groups) {
-						for (const set of group) {
-							if (set.deletedAt !== null || removedSetIds.has(set.id)) continue;
-							removedSetIds.add(set.id);
-							const updatedAt = nextUpdatedAt(now, set.updatedAt);
-							writes.push(track(setsStore.put({ ...set, updatedAt, deletedAt: updatedAt })));
+						for (let i = 0; i < records.length; i++) {
+							const record = records[i];
+							if (!record) continue;
+							const prev = previous[i];
+							const prevUpdatedAt = seenIds.get(record.id) ?? prev?.updatedAt;
+							const updatedAt = nextUpdatedAt(now, prevUpdatedAt);
+							seenIds.set(record.id, updatedAt);
+							writes.push(track(store.put({ ...record, updatedAt, deletedAt: null })));
+							if (table === 'sets') mark('workouts', (record as WorkoutSet).workoutId);
+							else mark(table, record.id);
+							if (table === 'workouts' && prev && prev.deletedAt !== null) {
+								restoredWorkoutIds.push(record.id);
+							}
 						}
 					}
-				}
 
-				// The same time that writing or removing the workout above gives it.
-				const updatedAt = base && nextUpdatedAt(now, base.updatedAt);
-				const written =
-					putCopy.workouts?.some(({ id }) => id === base?.id) ||
-					removeCopy.workouts?.includes(base?.id ?? '');
-				if (base && updatedAt !== undefined && !written) {
-					writes.push(track(tx.objectStore('workouts').put({ ...base, updatedAt })));
-				}
+					const removedWorkouts = new Map<string, number>();
+					const removedSetIds = new Set(removeCopy.sets);
 
-				await Promise.all(writes);
-				await done;
-				return updatedAt;
-			});
+					for (const table of TABLES) {
+						const ids = removeCopy[table];
+						if (!ids?.length) continue;
+						const uniqueIds = [...new Set(ids)];
+						const store = tx.objectStore(table);
+						const previous = (await Promise.all(uniqueIds.map((id) => track(store.get(id))))) as (
+							| (Tables[Table] & Stamps)
+							| undefined
+						)[];
+
+						for (let i = 0; i < uniqueIds.length; i++) {
+							const id = uniqueIds[i];
+							const row = previous[i];
+							if (!id || !row || row.deletedAt !== null) continue;
+							const updatedAt = nextUpdatedAt(now, row.updatedAt);
+							writes.push(track(store.put({ ...row, updatedAt, deletedAt: updatedAt })));
+							if (table === 'sets') mark('workouts', (row as WorkoutSet).workoutId);
+							else mark(table, id);
+							if (table === 'workouts') removedWorkouts.set(id, updatedAt);
+						}
+					}
+
+					if (restoredWorkoutIds.length > 0 || removedWorkouts.size > 0) {
+						const setsStore = tx.objectStore('sets');
+						const byWorkout = setsStore.index('byWorkout');
+						const restoreGroups = (await Promise.all(
+							restoredWorkoutIds.map((id) => track(byWorkout.getAll(id))),
+						)) as WorkoutSet[][];
+						for (const group of restoreGroups) {
+							for (const set of group) {
+								if (!set.withWorkout || savedSetIds.has(set.id) || removedSetIds.has(set.id)) {
+									continue;
+								}
+								const { withWorkout: _, ...rest } = set;
+								writes.push(track(setsStore.put({ ...rest, deletedAt: null })));
+							}
+						}
+
+						const removeEntries = [...removedWorkouts.entries()];
+						const removeGroups = (await Promise.all(
+							removeEntries.map(([id]) => track(byWorkout.getAll(id))),
+						)) as WorkoutSet[][];
+						for (let i = 0; i < removeEntries.length; i++) {
+							const deletedAt = removeEntries[i]?.[1] ?? now;
+							for (const set of removeGroups[i] ?? []) {
+								if (set.deletedAt !== null || removedSetIds.has(set.id)) continue;
+								removedSetIds.add(set.id);
+								writes.push(track(setsStore.put({ ...set, deletedAt, withWorkout: true })));
+							}
+						}
+					}
+
+					// The same time that writing or removing the workout above gives it.
+					const updatedAt = base && nextUpdatedAt(now, base.updatedAt);
+					const written =
+						putCopy.workouts?.some(({ id }) => id === base?.id) ||
+						removeCopy.workouts?.includes(base?.id ?? '');
+					if (base && updatedAt !== undefined && !written) {
+						writes.push(track(tx.objectStore('workouts').put({ ...base, updatedAt })));
+						mark('workouts', base.id);
+					}
+
+					const outbox = tx.objectStore('outbox');
+					for (const [kind, id] of dirty.values()) {
+						writes.push(track(outbox.put({ kind, id, change: newId() })));
+					}
+
+					await Promise.all(writes);
+					await done;
+					return updatedAt;
+				},
+			);
+			database.onSaved?.();
+			return result;
 		},
 
 		get<K extends Table>(table: K, id: string): Promise<Tables[K] | undefined> {
@@ -480,4 +526,5 @@ export async function openDatabase(
 			connection = null;
 		},
 	};
+	return database;
 }

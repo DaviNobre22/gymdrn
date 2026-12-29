@@ -1,0 +1,651 @@
+import { newId } from '../db/database';
+import { type Database, OPEN, type Store, type Workout } from '../db/types';
+import {
+	type Account,
+	type DocumentKind,
+	MAX_DOCUMENT_BYTES,
+	MAX_DOCUMENTS,
+	MAX_REQUEST_BYTES,
+	type SignInRequest,
+	type SyncDocument,
+	type SyncRequest,
+	type SyncResponse,
+	type SyncResult,
+} from './protocol';
+import {
+	applyDocument,
+	deleteMeta,
+	isDocumentKind,
+	type OutboxEntry,
+	putMeta,
+	queueAllDocuments,
+	readDocument,
+	readMeta,
+	type StoredAccount,
+} from './records';
+
+export type Send = (path: string, init?: RequestInit) => Promise<Response>;
+export type SignInResult = 'ok' | 'code' | 'other-account' | 'too-many' | 'offline' | 'failed';
+export type RunResult = 'synced' | 'signed-out' | 'ended' | 'offline' | 'failed';
+
+export interface PhoneStatus {
+	account: Account | null;
+	/** The server ended the session. False after signing out by hand. */
+	ended: boolean;
+	/** Documents to upload, without refused ones and without a workout under way. */
+	waiting: number;
+	refused: number;
+	/** A workout is under way, so it is not backed up yet. */
+	underWay: boolean;
+	lastSyncedAt: number | null;
+}
+
+export interface Engine {
+	signIn(code: string, phone: string): Promise<SignInResult>;
+	signOut(): Promise<void>;
+	/** Sends and receives until there is nothing left. */
+	run(): Promise<RunResult>;
+	/** Sends refused documents again on the next run. */
+	retryRefused(): Promise<void>;
+	status(): Promise<PhoneStatus>;
+}
+
+export interface EngineOptions {
+	send?: Send;
+	onReceived?: () => void;
+}
+
+interface BatchItem {
+	doc: SyncDocument;
+	change: string;
+}
+
+interface OutboxAction {
+	kind: DocumentKind;
+	id: string;
+	change: string;
+}
+
+const LOCK_NAME = 'gymdrn-sync';
+const REQUEST_TIMEOUT_MS = 30_000;
+const CHUNK_SIZE = 5;
+const REQUEST_OVERHEAD_BYTES = 1024;
+const MAX_BATCH_BYTES = MAX_REQUEST_BYTES - REQUEST_OVERHEAD_BYTES;
+const WRITE_STORES: Store[] = ['meta', 'outbox', 'workouts', 'sets', 'routines', 'customExercises'];
+const READ_STORES: Store[] = ['outbox', 'workouts', 'sets', 'routines', 'customExercises'];
+const RELAXED: IDBTransactionOptions = { durability: 'relaxed' };
+
+const encoder = new TextEncoder();
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function byteLength(doc: SyncDocument): number {
+	return encoder.encode(JSON.stringify(doc)).byteLength;
+}
+
+function yieldTurn(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function newToken(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	let binary = '';
+	for (const byte of bytes) binary += String.fromCharCode(byte);
+	return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+async function withLock<T>(fn: () => Promise<T>): Promise<T> {
+	if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+		return navigator.locks.request(LOCK_NAME, () => fn());
+	}
+	return fn();
+}
+
+function parseAccount(raw: unknown): Account | null {
+	if (!isRecord(raw)) return null;
+	const { userId, name, isOwner } = raw;
+	if (typeof userId !== 'string' || userId.length === 0) return null;
+	if (typeof name !== 'string' || typeof isOwner !== 'boolean') return null;
+	return { userId, name, isOwner };
+}
+
+function isSafeCursor(value: unknown): value is number {
+	return (
+		typeof value === 'number' &&
+		Number.isInteger(value) &&
+		value >= 0 &&
+		value <= Number.MAX_SAFE_INTEGER
+	);
+}
+
+function isValidDocument(value: unknown): value is SyncDocument {
+	if (!isRecord(value) || !isDocumentKind(value.kind) || !isRecord(value.data)) return false;
+	const { id, updatedAt, deleted } = value.data;
+	if (typeof id !== 'string' || id.length === 0) return false;
+	if (!isSafeCursor(updatedAt) || typeof deleted !== 'boolean') return false;
+	if (value.kind === 'workouts') {
+		if (!Array.isArray(value.data.sets) || typeof value.data.finishedAt !== 'number') return false;
+	}
+	return true;
+}
+
+function parseSyncResponse(raw: unknown, sent: BatchItem[]): SyncResponse | null {
+	if (!isRecord(raw)) return null;
+	const { results, documents, cursor, more } = raw;
+	if (!isSafeCursor(cursor) || typeof more !== 'boolean') return null;
+	if (!Array.isArray(results) || results.length !== sent.length) return null;
+	if (!Array.isArray(documents) || !documents.every(isValidDocument)) return null;
+
+	for (let i = 0; i < sent.length; i++) {
+		const expected = sent[i];
+		const item = results[i];
+		if (!expected || !isRecord(item)) return null;
+		if (item.kind !== expected.doc.kind || item.id !== expected.doc.data.id) return null;
+		if (item.refused !== undefined && item.refused !== true) return null;
+		if (item.document !== undefined) {
+			if (!isValidDocument(item.document)) return null;
+			if (
+				item.document.kind !== expected.doc.kind ||
+				item.document.data.id !== expected.doc.data.id
+			) {
+				return null;
+			}
+		}
+	}
+
+	return {
+		results: results as SyncResult[],
+		documents,
+		cursor,
+		more,
+	};
+}
+
+async function readErrorCode(response: Response): Promise<string | undefined> {
+	try {
+		const body = await response.json();
+		return isRecord(body) && typeof body.error === 'string' ? body.error : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export function createEngine(db: Database, options: EngineOptions = {}): Engine {
+	const send: Send = options.send ?? ((path, init) => fetch(path, init));
+	const onReceived = options.onReceived;
+	let running: Promise<RunResult> | null = null;
+
+	async function postJson(
+		path: string,
+		body: unknown,
+		token?: string,
+	): Promise<{ ok: true; response: Response } | { ok: false }> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+		if (token) headers.Authorization = `Bearer ${token}`;
+		try {
+			const response = await send(path, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify(body),
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			});
+			return { ok: true, response };
+		} catch {
+			return { ok: false };
+		}
+	}
+
+	async function applyOutboxActions(
+		token: string,
+		toDrop: OutboxAction[],
+		toRefuse: OutboxAction[],
+	): Promise<boolean> {
+		if (toDrop.length === 0 && toRefuse.length === 0) return true;
+		return db.transact(['meta', 'outbox'], 'readwrite', RELAXED, async (tx, done) => {
+			const account = await readMeta<StoredAccount | null>(tx, 'account');
+			if (account?.token !== token) return false;
+			const outbox = tx.objectStore('outbox');
+			const targets = [...toDrop, ...toRefuse];
+			const current = (await Promise.all(
+				targets.map((item) => outbox.get([item.kind, item.id])),
+			)) as (OutboxEntry | undefined)[];
+			const writes: Promise<unknown>[] = [];
+			for (let i = 0; i < targets.length; i++) {
+				const target = targets[i];
+				const entry = current[i];
+				if (!target || entry?.change !== target.change) continue;
+				if (i < toDrop.length) {
+					writes.push(outbox.delete([target.kind, target.id]));
+				} else {
+					writes.push(
+						outbox.put({
+							kind: target.kind,
+							id: target.id,
+							change: target.change,
+							refused: true,
+						}),
+					);
+				}
+			}
+			await Promise.all(writes);
+			await done;
+			return true;
+		});
+	}
+
+	async function readNextBatch(
+		token: string,
+	): Promise<{ ok: true; batch: BatchItem[] } | { ok: false; reason: 'signed-out' | 'failed' }> {
+		const candidates = await db.transact(['outbox'], 'readonly', undefined, async (tx) => {
+			const all = (await tx.objectStore('outbox').getAll()) as OutboxEntry[];
+			return all.filter((entry) => !entry.refused && isDocumentKind(entry.kind));
+		});
+
+		const batch: BatchItem[] = [];
+		let totalBytes = 0;
+
+		for (let offset = 0; offset < candidates.length; offset += CHUNK_SIZE) {
+			if (batch.length >= MAX_DOCUMENTS) break;
+			const slice = candidates.slice(offset, offset + CHUNK_SIZE);
+			const readChunk = await db.transact(READ_STORES, 'readonly', undefined, async (tx) => {
+				const outbox = tx.objectStore('outbox');
+				const items: {
+					entry: OutboxEntry;
+					read: Awaited<ReturnType<typeof readDocument>>;
+				}[] = [];
+				for (const candidate of slice) {
+					const fresh = (await outbox.get([candidate.kind, candidate.id])) as
+						| OutboxEntry
+						| undefined;
+					if (!fresh || fresh.refused) continue;
+					items.push({ entry: fresh, read: await readDocument(tx, fresh.kind, fresh.id) });
+				}
+				return items;
+			});
+
+			const toDrop: OutboxAction[] = [];
+			const toRefuse: OutboxAction[] = [];
+			let full = false;
+
+			for (const { entry, read } of readChunk) {
+				if (read.status === 'missing' || read.status === 'open-deleted') {
+					toDrop.push({ kind: entry.kind, id: entry.id, change: entry.change });
+					continue;
+				}
+				if (read.status === 'open-live') continue;
+
+				const docBytes = byteLength(read.doc);
+				if (docBytes > MAX_DOCUMENT_BYTES) {
+					toRefuse.push({ kind: entry.kind, id: entry.id, change: entry.change });
+					continue;
+				}
+
+				const cost = docBytes + (batch.length > 0 ? 1 : 0);
+				if (
+					batch.length >= MAX_DOCUMENTS ||
+					(batch.length > 0 && totalBytes + cost > MAX_BATCH_BYTES)
+				) {
+					full = true;
+					break;
+				}
+				batch.push({ doc: read.doc, change: entry.change });
+				totalBytes += cost;
+			}
+
+			const stillSignedIn = await applyOutboxActions(token, toDrop, toRefuse);
+			if (!stillSignedIn) return { ok: false, reason: 'signed-out' };
+			if (full) break;
+			if (offset + CHUNK_SIZE < candidates.length && batch.length < MAX_DOCUMENTS) {
+				await yieldTurn();
+			}
+		}
+
+		return { ok: true, batch };
+	}
+
+	async function commitChunk(
+		token: string,
+		sentChunk: BatchItem[],
+		resultChunk: SyncResult[],
+		docChunk: SyncDocument[],
+		finishCursor: number | null,
+		requeueAll: boolean,
+	): Promise<{ aborted: boolean; changed: boolean; bumped: boolean }> {
+		return db.transact(WRITE_STORES, 'readwrite', RELAXED, async (tx, done) => {
+			const account = await readMeta<StoredAccount | null>(tx, 'account');
+			if (!account || account.token !== token) {
+				return { aborted: true, changed: false, bumped: false };
+			}
+
+			const outbox = tx.objectStore('outbox');
+			let changed = false;
+			let bumped = false;
+
+			for (let i = 0; i < resultChunk.length; i++) {
+				const result = resultChunk[i];
+				const sent = sentChunk[i];
+				if (!result || !sent) continue;
+
+				if (result.refused) {
+					const entry = (await outbox.get([result.kind, result.id])) as OutboxEntry | undefined;
+					if (entry?.change === sent.change) {
+						await outbox.put({
+							kind: result.kind,
+							id: result.id,
+							change: sent.change,
+							refused: true,
+						});
+					}
+					continue;
+				}
+
+				if (result.document) {
+					const outcome = await applyDocument(tx, result.document);
+					if (outcome.changed) changed = true;
+					if (outcome.bumped) bumped = true;
+					if (!outcome.bumped) {
+						const entry = (await outbox.get([result.kind, result.id])) as OutboxEntry | undefined;
+						if (entry?.change === sent.change) await outbox.delete([result.kind, result.id]);
+					}
+					continue;
+				}
+
+				const entry = (await outbox.get([result.kind, result.id])) as OutboxEntry | undefined;
+				if (entry?.change === sent.change) await outbox.delete([result.kind, result.id]);
+			}
+
+			for (const doc of docChunk) {
+				const outcome = await applyDocument(tx, doc);
+				if (outcome.changed) changed = true;
+				if (outcome.bumped) bumped = true;
+			}
+
+			if (finishCursor !== null) {
+				await putMeta<StoredAccount>(tx, 'account', { ...account, cursor: finishCursor });
+				if (requeueAll) await queueAllDocuments(tx);
+			}
+
+			await done;
+			return { aborted: false, changed, bumped };
+		});
+	}
+
+	async function executeRun(): Promise<RunResult> {
+		let mustPull = true;
+
+		for (;;) {
+			let account: StoredAccount | null | undefined;
+			try {
+				account = await db.transact(['meta'], 'readonly', undefined, (tx) =>
+					readMeta<StoredAccount | null>(tx, 'account'),
+				);
+			} catch {
+				return 'failed';
+			}
+			if (!account) return 'signed-out';
+
+			const { token, cursor: sentCursor } = account;
+			let batch: BatchItem[];
+			try {
+				const loaded = await readNextBatch(token);
+				if (!loaded.ok) return loaded.reason;
+				batch = loaded.batch;
+			} catch {
+				return 'failed';
+			}
+
+			if (!mustPull && batch.length === 0) {
+				try {
+					const ok = await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
+						const current = await readMeta<StoredAccount | null>(tx, 'account');
+						if (current?.token !== token) return false;
+						await putMeta(tx, 'lastSyncedAt', Date.now());
+						await done;
+						return true;
+					});
+					return ok ? 'synced' : 'signed-out';
+				} catch {
+					return 'failed';
+				}
+			}
+
+			const request: SyncRequest = {
+				cursor: sentCursor,
+				documents: batch.map((item) => item.doc),
+			};
+			const fetched = await postJson('/api/sync', request, token);
+			if (!fetched.ok) return 'offline';
+			const { response } = fetched;
+
+			if (response.status === 401) {
+				const errorCode = await readErrorCode(response);
+				if (errorCode !== 'session') return 'failed';
+				try {
+					await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
+						const current = await readMeta<StoredAccount | null>(tx, 'account');
+						if (current?.token !== token) return;
+						await putMeta(tx, 'account', null);
+						await putMeta(tx, 'ended', true);
+						await done;
+					});
+				} catch {
+					return 'failed';
+				}
+				return 'ended';
+			}
+
+			if (!response.ok) return 'failed';
+
+			let parsed: SyncResponse | null;
+			try {
+				parsed = parseSyncResponse(await response.json(), batch);
+			} catch {
+				return 'failed';
+			}
+			if (!parsed) return 'failed';
+
+			const requeueAll = parsed.cursor < sentCursor;
+			const chunks: { sent: BatchItem[]; results: SyncResult[]; docs: SyncDocument[] }[] = [];
+
+			for (let i = 0; i < parsed.results.length; i += CHUNK_SIZE) {
+				chunks.push({
+					sent: batch.slice(i, i + CHUNK_SIZE),
+					results: parsed.results.slice(i, i + CHUNK_SIZE),
+					docs: [],
+				});
+			}
+			for (let i = 0; i < parsed.documents.length; i += CHUNK_SIZE) {
+				chunks.push({
+					sent: [],
+					results: [],
+					docs: parsed.documents.slice(i, i + CHUNK_SIZE),
+				});
+			}
+			if (chunks.length === 0) {
+				chunks.push({ sent: [], results: [], docs: [] });
+			}
+
+			mustPull = parsed.more || requeueAll;
+			for (let i = 0; i < chunks.length; i++) {
+				const chunk = chunks[i];
+				if (!chunk) continue;
+				const isLast = i === chunks.length - 1;
+				let outcome: { aborted: boolean; changed: boolean; bumped: boolean };
+				try {
+					outcome = await commitChunk(
+						token,
+						chunk.sent,
+						chunk.results,
+						chunk.docs,
+						isLast ? parsed.cursor : null,
+						isLast && requeueAll,
+					);
+				} catch {
+					return 'failed';
+				}
+				if (outcome.aborted) return 'signed-out';
+				if (outcome.changed) onReceived?.();
+				if (!isLast) await yieldTurn();
+			}
+
+			await yieldTurn();
+		}
+	}
+
+	return {
+		async signIn(code: string, phone: string): Promise<SignInResult> {
+			return withLock(async () => {
+				let prep: { token: string; lastUserId: string | undefined };
+				try {
+					prep = await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
+						let token = await readMeta<string>(tx, 'pendingToken');
+						if (!token) {
+							token = newToken();
+							await putMeta(tx, 'pendingToken', token);
+						}
+						const lastUserId = await readMeta<string>(tx, 'lastUserId');
+						await done;
+						return { token, lastUserId };
+					});
+				} catch {
+					return 'failed';
+				}
+
+				const payload: SignInRequest = { code, token: prep.token, phone };
+				if (prep.lastUserId !== undefined) payload.userId = prep.lastUserId;
+
+				const fetched = await postJson('/api/sign-in', payload);
+				if (!fetched.ok) return 'offline';
+				const { response } = fetched;
+
+				if (!response.ok) {
+					const errorCode = await readErrorCode(response);
+					if (response.status === 401 && errorCode === 'code') return 'code';
+					if (response.status === 400 && errorCode === 'invalid') return 'code';
+					if (response.status === 409 && errorCode === 'other-account') return 'other-account';
+					if (response.status === 429 && errorCode === 'too-many') return 'too-many';
+					return 'failed';
+				}
+
+				let account: Account | null;
+				try {
+					account = parseAccount(await response.json());
+				} catch {
+					return 'failed';
+				}
+				if (!account) return 'failed';
+
+				try {
+					await db.transact(
+						['meta', 'outbox', 'workouts', 'routines', 'customExercises'],
+						'readwrite',
+						RELAXED,
+						async (tx, done) => {
+							await putMeta<StoredAccount>(tx, 'account', {
+								...account,
+								token: prep.token,
+								cursor: 0,
+							});
+							await putMeta(tx, 'lastUserId', account.userId);
+							await putMeta(tx, 'ended', false);
+							await deleteMeta(tx, 'pendingToken');
+							await queueAllDocuments(tx);
+							await done;
+						},
+					);
+				} catch {
+					return 'failed';
+				}
+				return 'ok';
+			});
+		},
+
+		async signOut(): Promise<void> {
+			const token = await db.transact(['meta'], 'readwrite', RELAXED, async (tx, done) => {
+				const account = await readMeta<StoredAccount | null>(tx, 'account');
+				if (account) await putMeta(tx, 'lastUserId', account.userId);
+				await putMeta(tx, 'account', null);
+				await putMeta(tx, 'ended', false);
+				await deleteMeta(tx, 'pendingToken');
+				await done;
+				return account?.token;
+			});
+
+			if (!token) return;
+			try {
+				await send('/api/session', {
+					method: 'DELETE',
+					headers: { Authorization: `Bearer ${token}` },
+					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+				});
+			} catch {
+				// Signing out on the phone already succeeded; ignore network failures.
+			}
+		},
+
+		run(): Promise<RunResult> {
+			if (!running) {
+				running = withLock(executeRun).finally(() => {
+					running = null;
+				});
+			}
+			return running;
+		},
+
+		async retryRefused(): Promise<void> {
+			await db.transact(['outbox'], 'readwrite', RELAXED, async (tx, done) => {
+				const outbox = tx.objectStore('outbox');
+				const entries = (await outbox.getAll()) as OutboxEntry[];
+				const writes: Promise<unknown>[] = [];
+				for (const entry of entries) {
+					if (!entry.refused) continue;
+					writes.push(outbox.put({ kind: entry.kind, id: entry.id, change: newId() }));
+				}
+				await Promise.all(writes);
+				await done;
+			});
+		},
+
+		async status(): Promise<PhoneStatus> {
+			return db.transact(['meta', 'outbox', 'workouts'], 'readonly', undefined, async (tx) => {
+				const [stored, ended, lastSyncedAt, entries, openRows] = (await Promise.all([
+					readMeta<StoredAccount | null>(tx, 'account'),
+					readMeta<boolean>(tx, 'ended'),
+					readMeta<number | null>(tx, 'lastSyncedAt'),
+					tx.objectStore('outbox').getAll(),
+					tx.objectStore('workouts').index('byFinished').getAll(OPEN),
+				])) as [
+					StoredAccount | null | undefined,
+					boolean | undefined,
+					number | null | undefined,
+					OutboxEntry[],
+					Workout[],
+				];
+
+				const openIds = new Set(openRows.map((row) => row.id));
+				const underWay = openRows.some((row) => row.deletedAt === null);
+				let waiting = 0;
+				let refused = 0;
+				for (const entry of entries) {
+					if (entry.refused) refused++;
+					else if (entry.kind === 'workouts' && openIds.has(entry.id)) continue;
+					else waiting++;
+				}
+
+				const account: Account | null = stored
+					? { userId: stored.userId, name: stored.name, isOwner: stored.isOwner }
+					: null;
+				return {
+					account,
+					ended: ended ?? false,
+					waiting,
+					refused,
+					underWay,
+					lastSyncedAt: lastSyncedAt ?? null,
+				};
+			});
+		},
+	};
+}
