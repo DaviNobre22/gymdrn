@@ -242,18 +242,19 @@ export async function saveImport(
 				const prev = customById.get(id);
 				if (prev && prev.deletedAt === null) continue;
 				// New own exercises start at 1 so later edits or deletions on another phone always win.
-				const updatedAt = prev ? Math.max(now, prev.updatedAt + 1) : 1;
-				const row: CustomExercise = {
-					id,
-					name,
-					kind: kindByName.get(name) ?? 'weight',
-					equipment: parseEquipment(name),
-					primaryMuscles: [],
-					secondaryMuscles: [],
-					notes: '',
-					updatedAt,
-					deletedAt: null,
-				};
+				const row: CustomExercise = prev
+					? { ...prev, deletedAt: null, updatedAt: Math.max(now, prev.updatedAt + 1) }
+					: {
+							id,
+							name,
+							kind: kindByName.get(name) ?? 'weight',
+							equipment: parseEquipment(name),
+							primaryMuscles: [],
+							secondaryMuscles: [],
+							notes: '',
+							updatedAt: 1,
+							deletedAt: null,
+						};
 				writes.push(track(customStore.put(row)));
 				writes.push(track(outboxStore.put({ kind: 'customExercises', id, change: newId() })));
 			}
@@ -265,6 +266,7 @@ export async function saveImport(
 				const exerciseIds: string[] = [];
 				const seenExercises = new Set<string>();
 				const orderByExercise = new Map<string, number>();
+				const seenBySetKey = new Map<string, number>();
 				const span = workout.finishedAt - workout.startedAt;
 				const count = workout.sets.length;
 				const hashParts = [workout.name];
@@ -274,6 +276,7 @@ export async function saveImport(
 					const set = workout.sets[i];
 					if (!set) continue;
 					const hash = hashByName.get(set.name) ?? '';
+					const shortHash = hash.slice(0, 16);
 					const exerciseId = resolved.get(set.name) ?? `hevy-${hash}`;
 					if (!seenExercises.has(exerciseId)) {
 						seenExercises.add(exerciseId);
@@ -282,16 +285,20 @@ export async function saveImport(
 					const order = orderByExercise.get(exerciseId) ?? 0;
 					orderByExercise.set(exerciseId, order + 1);
 					const doneAt = workout.startedAt + Math.floor((span * (i + 1)) / count);
+					const values = `${set.weight ?? 0}x${set.reps ?? 0}x${set.seconds ?? 0}`;
+					const setKey = `${shortHash}-${values}`;
+					const n = seenBySetKey.get(setKey) ?? 0;
+					seenBySetKey.set(setKey, n + 1);
 					hashParts.push(
 						exerciseId,
-						String(set.row),
 						set.kind,
 						String(set.weight ?? ''),
 						String(set.reps ?? ''),
 						String(set.seconds ?? ''),
 					);
+					// Build the id from the set's values so two phones importing different exports never collide on a row number.
 					pendingSets.push({
-						id: `${workout.id}-${hash.slice(0, 16)}-${set.row}`,
+						id: `${workout.id}-${setKey}-${n}`,
 						workoutId: workout.id,
 						exerciseId,
 						order,

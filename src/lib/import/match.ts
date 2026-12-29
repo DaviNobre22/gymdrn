@@ -64,8 +64,10 @@ function normalize(text: string): string {
 		.normalize('NFC')
 		.toLowerCase()
 		.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+		.replace(/(^|\s)\p{M}+/gu, '$1')
+		.replace(/\s+/g, ' ')
 		.trim();
-	if (!cleaned) return '';
+	if (!cleaned || !/[\p{L}\p{N}]/u.test(cleaned)) return '';
 	return cleaned.split(' ').sort().join(' ');
 }
 

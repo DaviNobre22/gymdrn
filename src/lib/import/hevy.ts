@@ -11,7 +11,6 @@ export class HevyError extends Error {
 }
 
 export interface HevySet {
-	row: number;
 	name: string;
 	kind: Kind;
 	weight: number | null;
@@ -242,7 +241,6 @@ interface ParsedRow {
 
 interface ExerciseBucket {
 	name: string;
-	rowCount: number;
 	hasNote: boolean;
 	hasSuperset: boolean;
 	sets: HevySet[];
@@ -263,8 +261,22 @@ const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Reads a Hevy workouts CSV export. Refuses the whole file on any bad row. */
 export function parseHevy(text: string): HevyFile {
-	const input = text.startsWith('\uFEFF') ? text.slice(1) : text;
-	if (!input.trim()) throw new HevyError('not-hevy', 'Empty file');
+	const raw = text.startsWith('\uFEFF') ? text.slice(1) : text;
+	if (!raw.trim()) throw new HevyError('not-hevy', 'Empty file');
+
+	let end = raw.length;
+	for (;;) {
+		let lineStart = end;
+		while (lineStart > 0 && raw[lineStart - 1] === ' ') lineStart--;
+		if (lineStart === 0) break;
+		const ch = raw[lineStart - 1];
+		if (ch === '\n' || ch === '\r') {
+			end = ch === '\n' && raw[lineStart - 2] === '\r' ? lineStart - 2 : lineStart - 1;
+			continue;
+		}
+		break;
+	}
+	const input = end < raw.length ? raw.slice(0, end) : raw;
 
 	let first: { row: string[]; next: number };
 	try {
@@ -308,6 +320,13 @@ export function parseHevy(text: string): HevyFile {
 	const distanceMilesCol = indexOf('distance_miles');
 	const distanceCol = distanceKmCol !== -1 ? distanceKmCol : distanceMilesCol;
 	const rpeCol = indexOf('rpe');
+
+	if (weightKgCol !== -1 && weightLbsCol !== -1) {
+		throw new HevyError('broken', 'Both weight_kg and weight_lbs columns present');
+	}
+	if (distanceKmCol !== -1 && distanceMilesCol !== -1) {
+		throw new HevyError('broken', 'Both distance_km and distance_miles columns present');
+	}
 
 	const colCount = header.length;
 	const dateCache = new Map<string, { time: number; stamp: string }>();
@@ -403,9 +422,10 @@ export function parseHevy(text: string): HevyFile {
 		const finishedAt = Math.max(item.endTime, item.start.time + MIN_WORKOUT_MS);
 		let workout = workoutBuckets.get(workoutKey);
 		if (!workout) {
+			const titles = item.title.trim() ? [item.title] : [];
 			workout = {
-				titles: [item.title],
-				seenTitles: new Set([item.title]),
+				titles,
+				seenTitles: new Set(titles),
 				stamp: item.start.stamp,
 				startedAt: item.start.time,
 				finishedAt,
@@ -415,7 +435,7 @@ export function parseHevy(text: string): HevyFile {
 			};
 			workoutBuckets.set(workoutKey, workout);
 		} else {
-			if (!workout.seenTitles.has(item.title)) {
+			if (item.title.trim() && !workout.seenTitles.has(item.title)) {
 				workout.seenTitles.add(item.title);
 				workout.titles.push(item.title);
 			}
@@ -427,7 +447,6 @@ export function parseHevy(text: string): HevyFile {
 		if (!exercise) {
 			exercise = {
 				name: item.exerciseTitle,
-				rowCount: 0,
 				hasNote: false,
 				hasSuperset: false,
 				sets: [],
@@ -436,8 +455,6 @@ export function parseHevy(text: string): HevyFile {
 		}
 		if (item.exerciseNotes.trim()) exercise.hasNote = true;
 		if (item.supersetId.trim()) exercise.hasSuperset = true;
-
-		const row = exercise.rowCount++;
 
 		if (item.setType === 'warmup') {
 			left.warmups++;
@@ -448,7 +465,6 @@ export function parseHevy(text: string): HevyFile {
 		if (item.reps !== null && item.reps >= 1) {
 			if (item.weightKg !== null || exercisesWithWeight.has(item.exerciseTitle)) {
 				set = {
-					row,
 					name: item.exerciseTitle,
 					kind: 'weight',
 					weight: item.weightKg ?? 0,
@@ -457,7 +473,6 @@ export function parseHevy(text: string): HevyFile {
 				};
 			} else {
 				set = {
-					row,
 					name: item.exerciseTitle,
 					kind: 'reps',
 					weight: null,
@@ -467,7 +482,6 @@ export function parseHevy(text: string): HevyFile {
 			}
 		} else if (item.seconds !== null && item.seconds > 0) {
 			set = {
-				row,
 				name: item.exerciseTitle,
 				kind: 'time',
 				weight: null,
