@@ -26,6 +26,9 @@ const INSTRUCTIONS =
 	'Read-only access to the user’s gymdrn workout tracker: exercise library (English and Portuguese), routines, past workouts, and per-exercise progress and personal records. Weights are in kg, set durations in seconds, and timestamps are ISO 8601 UTC. In routines, a null weight means "same as last time".';
 
 const decoder = new TextDecoder();
+const strictDecoder = new TextDecoder('utf-8', { fatal: true });
+const BASE64_PREFIX = '=?base64?';
+const BASE64_SUFFIX = '?=';
 
 type JsonRpcId = string | number;
 
@@ -108,6 +111,37 @@ async function authenticateAgent(
 		.from(schema.agents)
 		.where(eq(schema.agents.tokenHash, tokenHash));
 	return agent ?? null;
+}
+
+function decodeHeaderValue(value: string | undefined): string | null {
+	if (value === undefined) return null;
+	if (!value.startsWith(BASE64_PREFIX) || !value.endsWith(BASE64_SUFFIX)) return value;
+	const encoded = value.slice(BASE64_PREFIX.length, -BASE64_SUFFIX.length);
+	if (encoded.length === 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return null;
+	try {
+		const binary = atob(encoded);
+		const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+		return strictDecoder.decode(bytes);
+	} catch {
+		return null;
+	}
+}
+
+async function handleToolCall(
+	db: D1Database,
+	userId: string,
+	requestId: JsonRpcId,
+	params: Record<string, unknown>,
+	modern: boolean,
+): Promise<Response> {
+	const toolName = Object.hasOwn(params, 'name') ? params.name : undefined;
+	if (typeof toolName !== 'string') {
+		return rpcError(requestId, -32602, 'Unknown tool', 200);
+	}
+	const toolArgs = Object.hasOwn(params, 'arguments') ? params.arguments : undefined;
+	const result = await callTool(db, userId, toolName, toolArgs);
+	if (!result) return rpcError(requestId, -32602, 'Unknown tool', 200);
+	return rpcResult(requestId, modern ? modernResult({ ...result }) : { ...result });
 }
 
 function modernResult(result: Record<string, unknown>, cacheable = false): Record<string, unknown> {
@@ -201,12 +235,13 @@ async function handleMcp(c: AppContext): Promise<Response> {
 				});
 			}
 			const methodHeader = c.req.header('Mcp-Method');
-			const nameHeader = c.req.header('Mcp-Name');
 			if (
 				metaVersion !== versionHeader ||
 				!versionHeader ||
 				methodHeader !== method ||
-				(method === 'tools/call' && (typeof params.name !== 'string' || nameHeader !== params.name))
+				(method === 'tools/call' &&
+					(typeof params.name !== 'string' ||
+						decodeHeaderValue(c.req.header('Mcp-Name')) !== params.name))
 			) {
 				return rpcError(requestId, -32020, 'Protocol header mismatch', 400);
 			}
@@ -228,14 +263,7 @@ async function handleMcp(c: AppContext): Promise<Response> {
 				return rpcResult(requestId, modernResult({ tools: TOOLS }, true));
 			}
 			if (method === 'tools/call') {
-				const toolName = Object.hasOwn(params, 'name') ? params.name : undefined;
-				if (typeof toolName !== 'string') {
-					return rpcError(requestId, -32602, 'Unknown tool', 200);
-				}
-				const toolArgs = Object.hasOwn(params, 'arguments') ? params.arguments : undefined;
-				const result = await callTool(c.env.DB, agent.userId, toolName, toolArgs);
-				if (!result) return rpcError(requestId, -32602, 'Unknown tool', 200);
-				return rpcResult(requestId, modernResult({ ...result }));
+				return await handleToolCall(c.env.DB, agent.userId, requestId, params, true);
 			}
 			return rpcError(requestId, -32601, 'Method not found', 404);
 		}
@@ -266,14 +294,7 @@ async function handleMcp(c: AppContext): Promise<Response> {
 			return rpcResult(requestId, { tools: TOOLS });
 		}
 		if (method === 'tools/call') {
-			const toolName = Object.hasOwn(params, 'name') ? params.name : undefined;
-			if (typeof toolName !== 'string') {
-				return rpcError(requestId, -32602, 'Unknown tool', 200);
-			}
-			const toolArgs = Object.hasOwn(params, 'arguments') ? params.arguments : undefined;
-			const result = await callTool(c.env.DB, agent.userId, toolName, toolArgs);
-			if (!result) return rpcError(requestId, -32602, 'Unknown tool', 200);
-			return rpcResult(requestId, { ...result });
+			return await handleToolCall(c.env.DB, agent.userId, requestId, params, false);
 		}
 		return rpcError(requestId, -32601, 'Method not found', 200);
 	} catch (err) {

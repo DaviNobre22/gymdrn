@@ -1,4 +1,4 @@
-import type { CustomExercise, Kind, WorkoutSet } from '../src/lib/db/types';
+import type { Kind, WorkoutSet } from '../src/lib/db/types';
 import listData from '../src/lib/exercises/data/list.json';
 import { createSearch } from '../src/lib/exercises/search';
 import {
@@ -196,18 +196,29 @@ function formatSet(set: {
 	return { seconds: set.seconds };
 }
 
-function customToExercise(custom: CustomExercise): Exercise {
+interface CustomExerciseRow {
+	id: string;
+	name: string;
+	kind: Kind;
+	equipment: string | null;
+	primary_muscles: string;
+	secondary_muscles: string;
+}
+
+function customToExercise(row: CustomExerciseRow): Exercise {
+	const primaryMuscles = JSON.parse(row.primary_muscles) as string[];
+	const secondaryMuscles = JSON.parse(row.secondary_muscles) as string[];
 	return {
-		id: custom.id,
-		en: custom.name,
-		pt: custom.name,
-		kind: custom.kind,
+		id: row.id,
+		en: row.name,
+		pt: row.name,
+		kind: row.kind,
 		equipment:
-			custom.equipment !== null && EQUIPMENT_SET.has(custom.equipment)
-				? (custom.equipment as Equipment)
+			row.equipment !== null && EQUIPMENT_SET.has(row.equipment)
+				? (row.equipment as Equipment)
 				: null,
-		primary: custom.primaryMuscles.filter((muscle): muscle is Muscle => MUSCLE_SET.has(muscle)),
-		secondary: custom.secondaryMuscles.filter((muscle): muscle is Muscle => MUSCLE_SET.has(muscle)),
+		primary: primaryMuscles.filter((muscle): muscle is Muscle => MUSCLE_SET.has(muscle)),
+		secondary: secondaryMuscles.filter((muscle): muscle is Muscle => MUSCLE_SET.has(muscle)),
 		custom: true,
 	};
 }
@@ -264,7 +275,7 @@ function encodeCursor(finishedAt: number, id: string): string {
 }
 
 function decodeCursor(raw: string): { finishedAt: number; id: string } | null {
-	if (raw.length === 0 || raw.length > 300 || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
+	if (raw.length === 0 || raw.length > 1_000 || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
 	try {
 		const padded = raw
 			.replaceAll('-', '+')
@@ -327,17 +338,22 @@ async function searchExercises(
 
 	const { results } = await db
 		.prepare(
-			`SELECT data FROM records
+			`SELECT
+				id,
+				json_extract(data, '$.data.name') AS name,
+				json_extract(data, '$.data.kind') AS kind,
+				json_extract(data, '$.data.equipment') AS equipment,
+				json_extract(data, '$.data.primaryMuscles') AS primary_muscles,
+				json_extract(data, '$.data.secondaryMuscles') AS secondary_muscles
+			 FROM records
 			 WHERE user_id = ? AND kind = 'customExercises'
 			   AND json_extract(data, '$.data.deleted') = 0`,
 		)
 		.bind(userId)
-		.all<{ data: string }>();
+		.all<CustomExerciseRow>();
 
 	const filters = { query, muscle, equipment };
-	const customExercises = results.map((row) =>
-		customToExercise((JSON.parse(row.data) as { data: CustomExercise }).data),
-	);
+	const customExercises = results.map(customToExercise);
 	const customMatches =
 		customExercises.length > 0 ? createSearch(customExercises, 'en')(filters) : [];
 	const libraryMatches = searchLibrary(filters);
@@ -523,7 +539,7 @@ async function listWorkouts(
 		}
 
 		const exercises = [];
-		for (const exerciseId of workout.exerciseIds) {
+		for (const exerciseId of [...workout.exerciseIds, ...byExercise.keys()]) {
 			const sets = byExercise.get(exerciseId);
 			if (!sets || sets.length === 0) continue;
 			byExercise.delete(exerciseId);
@@ -602,12 +618,13 @@ async function exerciseProgress(
 				 FROM records r
 				 JOIN json_each(r.data, '$.data.sets') s
 				 WHERE r.user_id = ? AND r.kind = 'workouts'
+				   AND instr(r.data, ?) > 0
 				   AND json_extract(r.data, '$.data.deleted') = 0
 				   AND json_extract(s.value, '$.exerciseId') = ?
 				   AND json_extract(s.value, '$.deleted') = 0
 				   AND json_extract(s.value, '$.doneAt') IS NOT NULL`,
 			)
-			.bind(userId, exerciseId)
+			.bind(userId, `"exerciseId":${JSON.stringify(exerciseId)}`, exerciseId)
 			.all<ProgressSetRow>(),
 	]);
 
