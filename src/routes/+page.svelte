@@ -82,6 +82,11 @@ beforeNavigate(({ to }) => {
 	}
 });
 
+// Drop a routine notice arriving while a workout is open so it cannot surface after.
+$effect(() => {
+	if (workoutStore.status === 'open' && routineNotice) routineNotice = null;
+});
+
 // The rows were read again from the phone: what is still being typed was for the old ones.
 $effect(() => {
 	if (workoutStore.actionError !== 'changedElsewhere') return;

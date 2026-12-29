@@ -7,6 +7,7 @@ import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import DraftBar from '#lib/routines/DraftBar.svelte';
+import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { type Result, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import {
@@ -547,12 +548,16 @@ async function handleStart(): Promise<void> {
 			</div>
 		</Skeleton>
 	{:else if editor.status === 'failed'}
-		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
-			<Button variant="quiet" onclick={() => editor?.load()}>
-				{i18n.messages.shell.failed.retry}
-			</Button>
-		</div>
+		{#if isDraft}
+			<DraftLoadFailed onRetry={() => editor?.load()} />
+		{:else}
+			<div class="flex flex-col items-start gap-4">
+				<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
+				<Button variant="quiet" onclick={() => editor?.load()}>
+					{i18n.messages.shell.failed.retry}
+				</Button>
+			</div>
+		{/if}
 	{:else if editor.status === 'missing'}
 		<div class="flex flex-col items-start gap-4">
 			<p class="text-base text-ink-2">{r.missing}</p>
@@ -742,7 +747,7 @@ async function handleStart(): Promise<void> {
 	</Sheet>
 </Screen>
 
-{#if isDraft && editor?.status === 'ready' && exercisesById && editor.routine}
+{#if isDraft && editor?.status === 'ready' && editor.routine}
 	<DraftBar
 		empty={exerciseGroups.length === 0}
 		saving={finishing}

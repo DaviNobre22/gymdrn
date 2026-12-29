@@ -2,9 +2,13 @@
 import type { CustomExercise, Unstamped } from '#lib/db/types.ts';
 import { fromCustom } from '#lib/exercises/library.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
+import { DRAFT_ID, readDraft } from '#lib/routines/draft.ts';
 import { RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { markRoutineAdded } from '#lib/routines/list-state.ts';
 import ExerciseForm from '#lib/ui/ExerciseForm.svelte';
+import Screen from '#lib/ui/Screen.svelte';
+import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
@@ -12,6 +16,49 @@ import { page } from '$app/state';
 const initialName = $derived(page.url.searchParams.get('name') ?? '');
 const addToWorkout = $derived(page.url.searchParams.get('add') === '1');
 const routineId = $derived(page.url.searchParams.get('routine') ?? '');
+const isDraft = $derived(routineId === DRAFT_ID);
+const backHref = $derived(
+	routineId
+		? `/routines/${encodeURIComponent(routineId)}/add`
+		: addToWorkout
+			? '/workout/add'
+			: '/exercises',
+);
+const backLabel = $derived(
+	routineId || addToWorkout ? i18n.messages.workout.addExerciseTitle : i18n.messages.exercises.back,
+);
+
+let draftState = $state<'loading' | 'failed' | 'missing' | 'ready'>('loading');
+let draftRequest = 0;
+
+async function checkDraft(): Promise<void> {
+	const request = ++draftRequest;
+	draftState = 'loading';
+	try {
+		const draft = await readDraft();
+		if (request !== draftRequest) return;
+		if (!draft) {
+			draftState = 'missing';
+			await goto('/', { replaceState: true });
+			return;
+		}
+		draftState = 'ready';
+	} catch {
+		if (request !== draftRequest) return;
+		draftState = 'failed';
+	}
+}
+
+$effect(() => {
+	if (!isDraft) {
+		draftRequest++;
+		return;
+	}
+	void checkDraft();
+	return () => {
+		draftRequest++;
+	};
+});
 
 async function handleWorkoutSaved(record: Unstamped<CustomExercise>): Promise<boolean> {
 	const exercise = fromCustom({ ...record, updatedAt: 0, deletedAt: null });
@@ -45,23 +92,30 @@ async function handleRoutineSaved(record: Unstamped<CustomExercise>): Promise<bo
 }
 </script>
 
-<ExerciseForm
-	title={i18n.messages.exercises.form.newTitle}
-	backHref={routineId
-		? `/routines/${encodeURIComponent(routineId)}/add`
-		: addToWorkout
-			? '/workout/add'
-			: '/exercises'}
-	backLabel={routineId || addToWorkout
-		? i18n.messages.workout.addExerciseTitle
-		: i18n.messages.exercises.back}
-	initial={{
-		name: initialName,
-		kind: 'weight',
-		equipment: '',
-		primaryMuscle: '',
-		secondaryMuscles: [],
-		notes: '',
-	}}
-	onSaved={routineId ? handleRoutineSaved : addToWorkout ? handleWorkoutSaved : undefined}
-/>
+{#if isDraft && draftState !== 'ready'}
+	<Screen title={i18n.messages.exercises.form.newTitle} back={{ href: backHref, label: backLabel }}>
+		{#if draftState === 'failed'}
+			<DraftLoadFailed onRetry={checkDraft} />
+		{:else}
+			<Skeleton class="flex flex-col gap-4">
+				<div class="h-12 w-full rounded-control bg-fill"></div>
+				<div class="h-12 w-full rounded-control bg-fill"></div>
+			</Skeleton>
+		{/if}
+	</Screen>
+{:else}
+	<ExerciseForm
+		title={i18n.messages.exercises.form.newTitle}
+		{backHref}
+		{backLabel}
+		initial={{
+			name: initialName,
+			kind: 'weight',
+			equipment: '',
+			primaryMuscle: '',
+			secondaryMuscles: [],
+			notes: '',
+		}}
+		onSaved={routineId ? handleRoutineSaved : addToWorkout ? handleWorkoutSaved : undefined}
+	/>
+{/if}

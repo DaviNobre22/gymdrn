@@ -4,6 +4,7 @@ import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import { OPEN, type RoutineExercise } from '#lib/db/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { readDraft, startDraft } from '#lib/routines/draft.ts';
 import { createRoutine } from '#lib/routines/editor.svelte.ts';
 import { exercisesFrom, setCount } from '#lib/routines/routines.ts';
@@ -127,12 +128,16 @@ const facts = $derived(
 			<div class="h-12 w-full rounded-control bg-fill"></div>
 		</Skeleton>
 	{:else if sourceState === 'failed'}
-		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-danger">{fromId ? h.loadFailed : r.loadFailed}</p>
-			<Button variant="quiet" onclick={() => loadSource(fromId)}>
-				{i18n.messages.shell.failed.retry}
-			</Button>
-		</div>
+		{#if fromId}
+			<div class="flex flex-col items-start gap-4">
+				<p role="alert" class="text-base text-danger">{h.loadFailed}</p>
+				<Button variant="quiet" onclick={() => loadSource(fromId)}>
+					{i18n.messages.shell.failed.retry}
+				</Button>
+			</div>
+		{:else}
+			<DraftLoadFailed onRetry={() => loadSource(fromId)} />
+		{/if}
 	{:else if sourceState === 'missing'}
 		<div class="flex flex-col items-start gap-4">
 			<p class="text-base text-ink-2">{h.missing}</p>
@@ -182,7 +187,12 @@ const facts = $derived(
 			{:else}
 				<div class="flex flex-col gap-2">
 					<Button type="submit" disabled={saving} class="min-h-14 w-full text-lg">{r.next}</Button>
-					<Button variant="plain" disabled={saving} onclick={() => goto('/')} class="w-full">
+					<Button
+						variant="plain"
+						disabled={saving}
+						onclick={() => goto('/', { replaceState: true })}
+						class="w-full"
+					>
 						{r.discard}
 					</Button>
 				</div>

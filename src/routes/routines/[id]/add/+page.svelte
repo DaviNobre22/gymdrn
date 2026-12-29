@@ -2,6 +2,7 @@
 import { database } from '#lib/db/index.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { markRoutineAdded } from '#lib/routines/list-state.ts';
@@ -78,12 +79,16 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 			label: isDraft ? r.newRoutine : r.title,
 		}}
 	>
-		<div class="flex flex-col items-start gap-4">
-			<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
-			<Button variant="quiet" onclick={() => editor?.load()}>
-				{i18n.messages.shell.failed.retry}
-			</Button>
-		</div>
+		{#if isDraft}
+			<DraftLoadFailed onRetry={() => editor?.load()} />
+		{:else}
+			<div class="flex flex-col items-start gap-4">
+				<p role="alert" class="text-base text-danger">{r.loadFailed}</p>
+				<Button variant="quiet" onclick={() => editor?.load()}>
+					{i18n.messages.shell.failed.retry}
+				</Button>
+			</div>
+		{/if}
 	</Screen>
 {:else if editor.status === 'missing'}
 	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
