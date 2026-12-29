@@ -766,24 +766,44 @@ test('nothing moves while an empty workout is starting', async ({ page, context 
 	await expect(button(page, 'Finish')).toBeVisible();
 });
 
-test('the focus stays on a start when the first routines arrive from another phone', async ({
+test('the focus stays on what it was on when routines come and go on another phone', async ({
 	page,
 }) => {
 	await page.goto('/');
-	await button(page, 'Start workout').focus();
-	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	const arrive = () => page.evaluate(() => dispatchEvent(new Event('gymdrn:received')));
+	const add = () => addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	const remove = () =>
+		page.evaluate(async () => {
+			const db = await gymdrnDatabase.openDatabase();
+			await db.save({}, { routines: ['push'] });
+			db.close();
+		});
+	const make = link(page, 'New routine');
+	const start = button(page, 'Start workout');
+	const startEmpty = button(page, 'Start empty workout');
+	// The same action, not the first button: Enter must never start something else.
+	for (const [none, some] of [
+		[start, startEmpty],
+		[make, make],
+	] as const) {
+		await expect(start).toBeVisible();
+		await none.focus();
+		await add();
+		await arrive();
+		await expect(startEmpty).toBeVisible();
+		await expect(some).toBeFocused();
+		await remove();
+		await arrive();
+		await expect(start).toBeVisible();
+		await expect(none).toBeFocused();
+	}
+	// Anywhere else it is left alone.
+	const tab = page.getByRole('navigation').getByRole('link', { name: 'History' });
+	await tab.focus();
+	await add();
 	await arrive();
-	await expect(button(page, 'Start Push A')).toBeFocused();
-	// Only when it would be lost: elsewhere it stays where it is.
-	await link(page, 'New routine').focus();
-	await addRoutines(page, [
-		{ id: 'push', name: 'Push A' },
-		{ id: 'pull', name: 'Pull A' },
-	]);
-	await arrive();
-	await expect(button(page, 'Start Pull A')).toBeVisible();
-	await expect(link(page, 'New routine')).toBeFocused();
+	await expect(startEmpty).toBeVisible();
+	await expect(tab).toBeFocused();
 });
 
 test('a change that could not be saved says so, and works again', async ({ page }) => {
