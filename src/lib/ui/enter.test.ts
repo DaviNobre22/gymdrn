@@ -44,6 +44,11 @@ test('the buttons of the browser say the way themselves', () => {
 	expect(enterKind({ ...between, type: 'popstate', delta: 1 })).toBe('in');
 });
 
+test('going back in the browser to the screen behind comes from the left', () => {
+	const at = { from: '/history', to: '/history/past', toBack: '/history' };
+	expect(enterKind({ ...at, type: 'popstate', delta: -1 })).toBe('out');
+});
+
 test('a screen replaced by what was made in it only fades', () => {
 	const from = '/exercises/new';
 	const back = { fromBack: '/exercises', toBack: '/exercises' };

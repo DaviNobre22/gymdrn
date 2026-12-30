@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { Kind } from '../src/lib/db/types';
 import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
+import { still } from './support/motion';
 
 declare global {
 	interface Window {
@@ -257,6 +258,7 @@ test('a set can be removed and brought back', async ({ page }) => {
 	await expect(page.getByRole('status')).toHaveText('Set removed.');
 	const undo = page.getByRole('button', { name: 'Undo' });
 	await expect(undo).toBeFocused();
+	await still(page);
 	const hidden = await page.evaluate(() => {
 		const toast = document.querySelector('main .glass') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;

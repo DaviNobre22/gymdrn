@@ -158,7 +158,11 @@ for (const { screen, workout } of cases) {
 			}
 			expect(stops.Tab, 'nothing on the screen gets the focus').toBeGreaterThan(0);
 			const fromTop = await first.evaluate(
-				(element) => element === document.querySelector('a, button, input, select, textarea'),
+				(element) =>
+					element ===
+					[...document.querySelectorAll('a, button, input, select, textarea')].find((one) =>
+						one.checkVisibility({ visibilityProperty: true }),
+					),
 			);
 			expect(fromTop, 'the keyboard started at the top').toBe(true);
 			if (ENDLESS.includes(screen)) return;

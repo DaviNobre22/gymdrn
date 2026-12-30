@@ -11,6 +11,7 @@ import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
+import Toast from '#lib/ui/Toast.svelte';
 import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
 
@@ -94,14 +95,6 @@ $effect(() => {
 	optionsSheet?.close();
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
-});
-
-// Nothing that gets the focus may hide behind the undo message.
-$effect(() => {
-	if (!workoutStore.undoItem) return;
-	const root = document.documentElement;
-	root.style.setProperty('--toast-space', '4rem');
-	return () => root.style.removeProperty('--toast-space');
 });
 
 function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
@@ -255,10 +248,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div
-			onclickcapture={(event) => guard(workoutGuardAt, event)}
-			class="flex flex-col gap-8 {workoutStore.undoItem ? 'pb-16' : ''}"
-		>
+		<div onclickcapture={(event) => guard(workoutGuardAt, event)} class="flex flex-col gap-8">
 			{@render alert('sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10')}
 
 			{#if exerciseIds.length === 0}
@@ -284,24 +274,6 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 				</Button>
 			{/if}
 		</div>
-
-		{#if workoutStore.undoItem}
-			<div class="undo-wrap pointer-events-none fixed inset-x-0 z-10 px-3">
-				<div
-					class="glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4"
-				>
-					<p role="status" class="min-w-0 truncate text-sm font-medium text-ink">{undoText}</p>
-					<Button
-						variant="plain"
-						bind:element={undoBtnEl}
-						onclick={handleUndo}
-						class="shrink-0 rounded-[20px]!"
-					>
-						{w.undo}
-					</Button>
-				</div>
-			</div>
-		{/if}
 
 		<Sheet bind:this={optionsSheet} title={optionsFor?.title ?? ''}>
 			<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
@@ -357,7 +329,19 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 		<Skeleton><div class="h-14 rounded-control bg-fill"></div></Skeleton>
 	{/if}
 
-	<!-- Outside the open workout, so it can slide out after finishing it. -->
+	<!-- Outside the open workout, so they can leave after it closes. -->
+	<Toast open={!!workoutStore.undoItem} text={undoText}>
+		{#snippet action()}
+			<Button
+				variant="plain"
+				bind:element={undoBtnEl}
+				onclick={handleUndo}
+				class="shrink-0 rounded-[20px]!"
+			>
+				{w.undo}
+			</Button>
+		{/snippet}
+	</Toast>
 	<FinishDialog
 		bind:this={finishDialogRef}
 		onFinished={handleLeftWorkout}
@@ -372,9 +356,3 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 		onFocusField={focusSetField}
 	/>
 {/if}
-
-<style>
-.undo-wrap {
-	bottom: calc(var(--tab-bar-space) + 0.5rem);
-}
-</style>

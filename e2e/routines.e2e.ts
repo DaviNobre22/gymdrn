@@ -1,7 +1,8 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import type { Kind, Routine } from '../src/lib/db/types';
-import { cameIn, scan } from './support/accessibility';
+import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
+import { still } from './support/motion';
 
 declare global {
 	interface Window {
@@ -364,7 +365,7 @@ test('the start screen offers the next routine first, and every one starts with 
 /** Where something is on the screen, scrolled or not. */
 async function place(target: Locator) {
 	await expect(target).toBeVisible();
-	await cameIn(target.page());
+	await still(target.page());
 	const box = await target.boundingBox();
 	if (!box) throw new Error(`Not on the screen: ${target}`);
 	return { ...box, right: box.x + box.width, bottom: box.y + box.height };

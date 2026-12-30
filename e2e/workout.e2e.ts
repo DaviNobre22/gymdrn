@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Workout, WorkoutSet } from '../src/lib/db/types';
 import { scan } from './support/accessibility';
 import { addDatabase, openPhone, seedFiveYears } from './support/database';
+import { still } from './support/motion';
 import { controlWrites } from './support/writes';
 
 declare global {
@@ -697,7 +698,8 @@ test('a removal that could not be saved is saved later, and never comes back', a
 	});
 	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
 	await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).tap();
-	await expect(page.getByRole('status')).toHaveText('Workout saved.');
+	// The Undo message may still be leaving.
+	await expect(page.getByRole('status').filter({ hasText: 'Workout saved.' })).toBeVisible();
 	const phone = await saved(page);
 	expect(phone.workouts[0]?.exerciseIds).toEqual(['Pullups']);
 	expect(phone.sets).toMatchObject([{ exerciseId: 'Pullups', reps: 12 }]);
@@ -818,6 +820,7 @@ test('nothing that gets the focus hides behind the undo message', async ({ page 
 	await page.getByRole('button', { name: 'Remove exercise' }).tap();
 	await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
 	await expect(page.locator('dialog:visible')).toHaveCount(0);
+	await still(page);
 	const { gap, hidden } = await page.evaluate(() => {
 		const toast = document.querySelector('main .glass') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
-import { cameIn, scan } from './support/accessibility';
+import { scan } from './support/accessibility';
 import { addDatabase, openPhone } from './support/database';
+import { still } from './support/motion';
 
 const main = (page: Page) => page.getByRole('main');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -339,13 +340,13 @@ test('an unfinished routine takes the place of a new one, also next to other rou
 	await button(page, 'Save routine').tap();
 	await title(page, 'Workout');
 	await expect(link(page, 'New routine')).toBeVisible();
-	await cameIn(page);
+	await still(page);
 	const before = await link(page, 'New routine').boundingBox();
 	await begin(page);
 	await page.goto('/');
 	await expect(button(page, 'Start Push A')).toBeVisible();
 	await expect(link(page, 'New routine')).toHaveCount(0);
-	await cameIn(page);
+	await still(page);
 	const after = await link(page, 'Continue making Legs B').boundingBox();
 	expect(after?.x).toBe(before?.x);
 	expect(after?.width).toBe(before?.width);
@@ -372,7 +373,7 @@ test('the name of an unfinished routine takes one line, however long it is', asy
 		for (const called of ['Legs B', long]) {
 			await begin(page, called);
 			await page.goto('/');
-			await cameIn(page);
+			await still(page);
 			heights.push(await height(called));
 			await link(page, `Continue making ${called}`).tap();
 			await title(page, called);

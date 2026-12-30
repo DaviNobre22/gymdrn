@@ -571,6 +571,52 @@ test('Undo neither starts, ends nor changes a rest', async () => {
 	expect(rest.active).toBe(false);
 });
 
+test('Undo still works while its message fades out, and not after', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	await settled();
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	try {
+		const { id } = entry('squat', 1);
+		store.removeSet('squat', id);
+		vi.advanceTimersByTime(8100);
+		expect(store.undoItem).toBeNull();
+		expect(store.undo()).toEqual({ focusExerciseId: 'squat', focusSetId: id });
+		expect(store.setsByExercise.squat).toHaveLength(2);
+
+		store.removeSet('squat', id);
+		vi.advanceTimersByTime(8201);
+		expect(store.undo()).toBeNull();
+		expect(store.setsByExercise.squat).toHaveLength(1);
+	} finally {
+		vi.useRealTimers();
+	}
+	await settled();
+	expect((await saved()).sets).toHaveLength(1);
+});
+
+test('a set removed while the last message fades out gets its own Undo, for the whole time', async () => {
+	await store.addExercise(exercise('squat'));
+	store.addSet('squat');
+	store.addSet('squat');
+	await settled();
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	try {
+		const [first, second] = [entry('squat', 1).id, entry('squat', 2).id];
+		store.removeSet('squat', first);
+		vi.advanceTimersByTime(8100);
+		store.removeSet('squat', second);
+		vi.advanceTimersByTime(7900);
+		expect(store.undoItem).toMatchObject({ set: { id: second } });
+		expect(store.undo()).toEqual({ focusExerciseId: 'squat', focusSetId: second });
+		expect(store.undo()).toBeNull();
+		expect(store.setsByExercise.squat).toHaveLength(2);
+	} finally {
+		vi.useRealTimers();
+	}
+	await settled();
+});
+
 test('typed numbers that could not be saved are not a mark that failed', async () => {
 	await store.addExercise(exercise('squat'));
 	failing = () => true;

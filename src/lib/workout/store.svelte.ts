@@ -9,6 +9,7 @@ import {
 	type WorkoutSet,
 } from '#lib/db/types.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
+import { LEAVE_MS } from '#lib/ui/message.ts';
 import { rest } from './rest.svelte';
 import { type SetField, type SetNumbers, SetState } from './set.svelte';
 
@@ -46,6 +47,7 @@ let exercisesById = $state.raw<Record<string, Exercise>>({});
 let savedNotice = $state<{ id: string; name: string } | null>(null);
 let actionError = $state<ActionError>(null);
 let undoItem = $state.raw<UndoItem | null>(null);
+let leavingUndo: UndoItem | null = null;
 
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 let loadPromise: Promise<void> | null = null;
@@ -68,14 +70,19 @@ function clearUndo(): void {
 		undoTimer = null;
 	}
 	undoItem = null;
+	leavingUndo = null;
 }
 
 function showUndo(item: UndoItem): void {
 	clearUndo();
 	undoItem = item;
 	undoTimer = setTimeout(() => {
-		undoTimer = null;
+		leavingUndo = item;
 		undoItem = null;
+		undoTimer = setTimeout(() => {
+			undoTimer = null;
+			leavingUndo = null;
+		}, LEAVE_MS);
 	}, UNDO_MS);
 }
 
@@ -312,7 +319,8 @@ function change(): void {
 /** Undoes an add the phone never got, so that trying again saves it. */
 function takeOut(exerciseId: string, added: SetState[]): void {
 	for (const entry of added) dirty.delete(entry);
-	const held = undoItem?.kind === 'set' ? [undoItem.set] : (undoItem?.sets ?? []);
+	const current = undoItem ?? leavingUndo;
+	const held = current?.kind === 'set' ? [current.set] : (current?.sets ?? []);
 	if (held.length > 0 && held.every((entry) => added.includes(entry))) clearUndo();
 
 	const rest = (setsByExercise[exerciseId] ?? []).filter((entry) => !added.includes(entry));
@@ -719,7 +727,7 @@ export const workoutStore = {
 	},
 
 	undo(): { focusExerciseId: string; focusSetId?: string } | null {
-		const item = undoItem;
+		const item = undoItem ?? leavingUndo;
 		if (!item || !workout) return null;
 		const { exerciseId } = item;
 		if (item.kind === 'set' && !setsByExercise[exerciseId]) return null;
