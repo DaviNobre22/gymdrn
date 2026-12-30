@@ -7,6 +7,7 @@ import {
 	checkAttemptLimit,
 	countAttempt,
 	type Env,
+	IDLE_TTL_MS,
 	limitBody,
 	SMALL_BODY_BYTES,
 } from './accounts';
@@ -21,7 +22,6 @@ const APPROVAL_TTL_MS = 10 * MINUTE_MS;
 const CODE_TTL_MS = 2 * MINUTE_MS;
 const ACCESS_TTL_MS = 60 * MINUTE_MS;
 const ACCESS_TTL_SECONDS = ACCESS_TTL_MS / 1000;
-export const IDLE_TTL_MS = 90 * DAY_MS;
 
 const AUTHORIZE_MAX_ATTEMPTS = 10;
 const AUTHORIZE_TOTAL_MAX_ATTEMPTS = 30;
@@ -307,19 +307,19 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 		}
 	}
 
-	const totalCheck = await checkAttemptLimit(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
+	const addrKey = `oauth:${addressKey(c.req.header('CF-Connecting-IP'))}`;
+	const [totalCheck, addrCheck] = await Promise.all([
+		checkAttemptLimit(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS),
+		checkAttemptLimit(c.env, addrKey, now, AUTHORIZE_MAX_ATTEMPTS),
+	]);
 	if (!totalCheck.allowed) return tooManyPage(lang, totalCheck.retryAfter);
-
-	const limit = await countAttempt(
-		c.env,
-		`oauth:${addressKey(c.req.header('CF-Connecting-IP'))}`,
-		now,
-		AUTHORIZE_MAX_ATTEMPTS,
-	);
-	if (!limit.allowed) return tooManyPage(lang, limit.retryAfter);
+	if (!addrCheck.allowed) return tooManyPage(lang, addrCheck.retryAfter);
 
 	const totalLimit = await countAttempt(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
 	if (!totalLimit.allowed) return tooManyPage(lang, totalLimit.retryAfter);
+
+	const limit = await countAttempt(c.env, addrKey, now, AUTHORIZE_MAX_ATTEMPTS);
+	if (!limit.allowed) return tooManyPage(lang, limit.retryAfter);
 
 	await c.env.DB.prepare('DELETE FROM agent_requests WHERE expires_at <= ?')
 		.bind(now - DAY_MS)
@@ -560,7 +560,15 @@ async function exchangeCode(
 		req.userId,
 	);
 
-	const [claimResult] = await c.env.DB.batch([claim, createAgent]);
+	const deleteIdle = c.env.DB.prepare(
+		`DELETE FROM agents
+		 WHERE user_id = ? AND last_seen_at <= ?
+		   AND EXISTS (
+		     SELECT 1 FROM agent_requests WHERE id = ? AND agent_id = ? AND user_id = ?
+		   )`,
+	).bind(req.userId, now - IDLE_TTL_MS, req.id, agentId, req.userId);
+
+	const [claimResult] = await c.env.DB.batch([claim, createAgent, deleteIdle]);
 	if ((claimResult?.meta.changes ?? 0) !== 1) return oauthError('invalid_grant');
 
 	return tokenAnswer(accessToken, ACCESS_TTL_SECONDS, refreshToken);

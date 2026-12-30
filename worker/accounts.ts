@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type {
 	Account,
 	ApiError,
+	ConnectedAgent,
 	NewCode,
 	Person,
 	Phone,
@@ -25,6 +26,7 @@ export interface Session {
 }
 
 export const LAST_SEEN_INTERVAL_MS = 60 * 60 * 1000;
+export const IDLE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const SMALL_BODY_BYTES = 10 * 1024;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
@@ -153,7 +155,7 @@ export async function checkAttemptLimit(
 	env: Env,
 	key: string,
 	now: number,
-	maxAttempts = MAX_ATTEMPTS,
+	maxAttempts: number,
 ): Promise<AttemptResult> {
 	const db = drizzle(env.DB, { schema });
 	const [existing] = await db
@@ -231,12 +233,6 @@ async function signIn(c: AppContext): Promise<Response> {
 	if (!body) return apiError(c, 'invalid', 400);
 
 	const now = Date.now();
-	const limit = await countAttempt(c.env, addressKey(c.req.header('CF-Connecting-IP')), now);
-	if (!limit.allowed) {
-		c.header('Retry-After', String(limit.retryAfter));
-		return apiError(c, 'too-many', 429);
-	}
-
 	const codeHash = await hashCode(body.code);
 	if (!codeHash) return apiError(c, 'code', 401);
 	const tokenHash = await sha256Hex(body.token);
@@ -339,8 +335,9 @@ async function listPeople(c: AppContext): Promise<Response> {
 	const session = requireOwner(await requireSession(c), c);
 	if (session instanceof Response) return session;
 	const now = Date.now();
+	const cutoff = now - IDLE_TTL_MS;
 	const db = drizzle(c.env.DB, { schema });
-	const [userRows, sessionRows, inviteRows] = await db.batch([
+	const [userRows, sessionRows, agentRows, inviteRows] = await db.batch([
 		db
 			.select({
 				id: schema.users.id,
@@ -359,6 +356,17 @@ async function listPeople(c: AppContext): Promise<Response> {
 			})
 			.from(schema.sessions)
 			.orderBy(asc(schema.sessions.createdAt), asc(schema.sessions.id)),
+		db
+			.select({
+				id: schema.agents.id,
+				userId: schema.agents.userId,
+				name: schema.agents.name,
+				createdAt: schema.agents.createdAt,
+				lastSeenAt: schema.agents.lastSeenAt,
+			})
+			.from(schema.agents)
+			.where(gt(schema.agents.lastSeenAt, cutoff))
+			.orderBy(asc(schema.agents.createdAt), asc(schema.agents.id)),
 		db
 			.select({
 				userId: schema.invites.userId,
@@ -381,6 +389,18 @@ async function listPeople(c: AppContext): Promise<Response> {
 		phonesByUser.set(row.userId, list);
 	}
 
+	const agentsByUser = new Map<string, ConnectedAgent[]>();
+	for (const row of agentRows) {
+		const list = agentsByUser.get(row.userId) ?? [];
+		list.push({
+			id: row.id,
+			name: row.name,
+			createdAt: row.createdAt,
+			lastSeenAt: row.lastSeenAt,
+		});
+		agentsByUser.set(row.userId, list);
+	}
+
 	const expiryByUser = new Map<string, number>();
 	for (const row of inviteRows) {
 		const prev = expiryByUser.get(row.userId);
@@ -392,6 +412,7 @@ async function listPeople(c: AppContext): Promise<Response> {
 		name: user.name,
 		isOwner: user.isOwner,
 		phones: phonesByUser.get(user.id) ?? [],
+		agents: agentsByUser.get(user.id) ?? [],
 		codeExpiresAt: expiryByUser.get(user.id) ?? null,
 	}));
 	return c.json(people);
