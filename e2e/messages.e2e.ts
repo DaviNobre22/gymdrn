@@ -605,7 +605,9 @@ test.describe('with motion', () => {
 
 	test('the bar of a new routine answers a tap while it arrives', async ({ page }) => {
 		await seed(page, { open: false });
-		await page.goto('/routines/new');
+		await page.goto('/');
+		// From a screen with a bar: on opening the app, bars don't arrive.
+		await main(page).getByRole('link', { name: 'New routine', exact: true }).tap();
 		await page.getByRole('textbox', { name: 'Name' }).fill('Legs B');
 		await page.evaluate(() => {
 			const look = () => {

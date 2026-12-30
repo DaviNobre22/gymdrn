@@ -103,7 +103,7 @@ const lookAtLoading = () => {
 	const all = [...document.querySelectorAll('[data-skeleton], [data-leaving]:not(.glass)')];
 	const shapes = document.querySelector('[data-skeleton], [data-leaving]:not(.glass)');
 	const content = document.querySelector(document.documentElement.dataset.content || 'none');
-	const action = document.querySelector('main header button');
+	const action = document.querySelector('main header .btn');
 	return {
 		path: location.pathname,
 		leaving: !!shapes?.matches('[data-leaving]'),
@@ -113,6 +113,7 @@ const lookAtLoading = () => {
 		strength: Math.max(0, ...all.map((one) => opacityOf(one.lastElementChild))),
 		header: opacityOf(document.querySelector('main header')),
 		shapesTop: shapes?.getBoundingClientRect().top ?? null,
+		leavingTop: document.querySelector('[data-leaving]:not(.glass)')?.getBoundingClientRect().top,
 		there: !!content,
 		content: opacityOf(content),
 		contentTop: content?.getBoundingClientRect().top ?? null,
@@ -240,6 +241,19 @@ for (const { to, content, open, ms } of [
 			expect(strength + content, 'never blank').toBeGreaterThan(0.35);
 			expect(copies).toBeLessThanOrEqual(1);
 			if (content) expect(header, 'the title stays').toBe(1);
+		}
+		for (const [index, { leavingTop }] of seen.entries()) {
+			const before = seen[index - 1];
+			if (leavingTop === undefined || !before) continue;
+			const place = before.leavingTop ?? before.shapesTop ?? 0;
+			expect.soft(leavingTop, 'shapes leave where they were').toBeCloseTo(place, 0);
+		}
+		// A button of the header that comes later comes smoothly, also with a new screen.
+		const comes = seen.findIndex(({ action }) => action !== null);
+		if (comes > 0) {
+			const actions = seen.slice(comes).map(({ action }) => action ?? 0);
+			expect.soft(partly(actions).length, 'the header button fades in').toBeGreaterThan(0);
+			expect(actions.at(-1)).toBe(1);
 		}
 		expect(partly(seen.map(({ content }) => content)).length).toBeGreaterThan(0);
 		expect(seen.at(-1)).toMatchObject({ strength: 0, content: 1, copies: 0 });
