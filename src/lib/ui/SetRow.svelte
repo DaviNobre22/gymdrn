@@ -148,7 +148,7 @@ export function focusOptions(): void {
 			aria-label={w.setOptions(setNumber)}
 			aria-haspopup="dialog"
 			onclick={() => onOptions(triggerEl)}
-			class="pressable inline-flex size-12 items-center justify-center raised rounded-control text-base font-bold text-ink select-none"
+			class="raised pressable inline-flex size-12 items-center justify-center rounded-control text-base font-bold text-ink select-none"
 		>
 			{setNumber}
 		</button>

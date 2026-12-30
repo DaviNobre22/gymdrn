@@ -15,11 +15,10 @@
 	--color-ground: light-dark(#f4f4f5, #0b0b0c);
 	--color-surface: light-dark(#ffffff, #18181a);
 	--color-fill: light-dark(#ececee, #29292c);
-	--color-fill-press: light-dark(#dcdce0, #37373b);
 
 	/* What you press stands out from any surface: lighter, with an edge and a soft shadow. */
 	--color-raised: light-dark(#ffffff, #323236);
-	--color-raised-press: light-dark(#ececee, #3d3d42);
+	--color-raised-press: light-dark(#ececee, #3a3a3f);
 	--color-raised-edge: light-dark(rgb(17 17 19 / 16%), rgb(255 255 255 / 14%));
 	--color-raised-shadow: light-dark(rgb(17 17 19 / 14%), rgb(0 0 0 / 45%));
 
@@ -49,7 +48,6 @@
 
 	--color-scrim: light-dark(rgb(0 0 0 / 36%), rgb(0 0 0 / 60%));
 	--color-sheet-fill: light-dark(rgb(17 17 19 / 4%), rgb(255 255 255 / 7%));
-	--color-sheet-press: light-dark(rgb(17 17 19 / 12%), rgb(255 255 255 / 14%));
 	--color-sheet-shadow: light-dark(rgb(17 17 19 / 18%), rgb(0 0 0 / 60%));
 
 	/* Outer corner = inner corner + the padding between them. */
@@ -144,7 +142,10 @@ html[data-theme="dark"] {
 	}
 
 	@media (prefers-contrast: more) {
-		box-shadow: 0 0 0 1px var(--color-line-control);
+		&,
+		&:is(:active, :disabled, [aria-disabled="true"]) {
+			box-shadow: 0 0 0 1px var(--color-line-control);
+		}
 	}
 
 	@media (forced-colors: active) {
@@ -288,10 +289,11 @@ html[data-theme="dark"] {
 	--color-raised-edge: light-dark(rgb(244 244 245 / 24%), rgb(11 11 12 / 24%));
 	--color-raised-shadow: transparent;
 	--color-ink: var(--color-ground);
+}
 
-	@media (forced-colors: active) {
-		border: 1px solid ButtonText;
-	}
+/* Only an edge: putting a message away must not look like the thing to do. */
+.message .dismiss {
+	--color-raised: transparent;
 }
 
 .message.problem {

@@ -5,13 +5,23 @@ type Colour = [red: number, green: number, blue: number, alpha: number];
 
 const css = readFileSync('src/routes/layout.css', 'utf8');
 const COLOUR = String.raw`(#[0-9a-f]{6}|rgb\([^)]+\))`;
-const tokens = new Map(
-	[
-		...css.matchAll(
-			new RegExp(`--color-([\\w-]+):\\s*light-dark\\(${COLOUR},\\s*${COLOUR}\\)`, 'g'),
-		),
-	].map(([, name = '', light = '', dark = '']) => [name, { light, dark }]),
-);
+
+/** The colours set in one block: other blocks may give the same name another value. */
+function colours(opening: string) {
+	const start = css.indexOf(opening);
+	if (start < 0) throw new Error(`no block ${opening}`);
+	const block = css.slice(start, css.indexOf('\n}', start));
+	return new Map(
+		[
+			...block.matchAll(
+				new RegExp(`--color-([\\w-]+):\\s*light-dark\\(${COLOUR},\\s*${COLOUR}\\)`, 'g'),
+			),
+		].map(([, name = '', light = '', dark = '']) => [name, { light, dark }]),
+	);
+}
+
+const tokens = colours('@theme static {');
+const onMessage = colours('.message > * > :is(button, a) {');
 
 function parse(value: string): Colour {
 	if (value.startsWith('#')) {
@@ -22,8 +32,8 @@ function parse(value: string): Colour {
 	return [red, green, blue, alpha / 100];
 }
 
-function token(name: string, theme: 'light' | 'dark'): Colour {
-	const value = tokens.get(name);
+function token(name: string, theme: 'light' | 'dark', from = tokens): Colour {
+	const value = from.get(name);
 	if (!value) throw new Error(`no colour called ${name}`);
 	return parse(value[theme]);
 }
@@ -48,7 +58,7 @@ function contrast(a: Colour, b: Colour): number {
 const TEXT = 4.5;
 const EDGE = 3;
 const PAIRS: [colour: string, grounds: string, minimum: number][] = [
-	['ink', 'ground surface fill fill-press raised raised-press accent-soft', TEXT],
+	['ink', 'ground surface fill raised raised-press accent-soft', TEXT],
 	['ink-2', 'ground surface fill accent-soft', TEXT],
 	['accent', 'ground surface accent-soft', TEXT],
 	['on-accent', 'accent', TEXT],
@@ -68,6 +78,19 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 				.map((ground) => `${name} on ${ground}`),
 		);
 		expect(failures).toEqual([]);
+	});
+
+	test('a button can be read on a message, and the main one under the pointer', () => {
+		const ground = token('ground', theme);
+		for (const name of ['raised', 'raised-press']) {
+			const button = over(token(name, theme, onMessage), token('ink', theme));
+			expect(contrast(ground, button), name).toBeGreaterThanOrEqual(TEXT);
+		}
+		const source = readFileSync('src/lib/ui/Button.svelte', 'utf8');
+		const share = Number(/--color-primary\) (\d+)%, var\(--color-ground\)/.exec(source)?.[1]);
+		const [red, green, blue] = token('primary', theme);
+		const hovered = over([red, green, blue, share / 100], ground);
+		expect(contrast(token('on-primary', theme), hovered)).toBeGreaterThanOrEqual(TEXT);
 	});
 
 	test('text on glass can be read whatever scrolls under it', () => {
@@ -118,4 +141,26 @@ test('components take their colours from the tokens', () => {
 	);
 	expect(files.length).toBeGreaterThan(10);
 	expect(raw).toEqual([]);
+});
+
+test('nothing you press looks like plain text', () => {
+	const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(
+		(file) => file.endsWith('.svelte') && !file.endsWith('Button.svelte'),
+	);
+	// A row of a list, an option, a tab, a set's check, or a name with an arrow after it.
+	const shape =
+		/\b(raised|exercise-row|result-row|record-row|set-row|option|done-btn|tab-link)\b|name="back"/;
+	const menu = /<div class="[^"]*\bdivide-y\b[^"]*\bbg-fill">[\s\S]*?<\/div>/g;
+	let seen = 0;
+	const bare = files.flatMap((file) => {
+		const source = readFileSync(`src/${file}`, 'utf8');
+		const pressed = [...source.matchAll(/<(button|a)\s[\s\S]*?<\/\1>/g)].map(([all]) => all);
+		seen += pressed.length;
+		return [
+			...pressed.filter((element) => !shape.test(element)),
+			...(source.replace(menu, '').match(/variant="(danger-)?row"/g) ?? []),
+		].map((found) => `${file}: ${found}`);
+	});
+	expect(seen).toBeGreaterThan(20);
+	expect(bare).toEqual([]);
 });

@@ -401,13 +401,8 @@ test('with routines, the next one comes first, then two big buttons, then the ot
 	const order = await place(others.getByRole('link', { name: 'Change order', exact: true }));
 	expect(Math.abs(heading.y + heading.height / 2 - (order.y + order.height / 2))).toBeLessThan(2);
 	expect(order.x).toBeGreaterThan(heading.right);
-	// Its text ends where the card below it ends.
-	const words = await others.getByRole('link', { name: 'Change order' }).evaluate((element) => {
-		const range = document.createRange();
-		range.selectNodeContents(element);
-		return range.getBoundingClientRect().right;
-	});
-	expect(Math.abs(words - next.right)).toBeLessThanOrEqual(2);
+	// It has an edge you can see, and that ends where the card below it ends.
+	expect(Math.abs(order.right - next.right)).toBeLessThanOrEqual(1);
 	await button(page, 'Start empty workout').tap();
 	await expect(button(page, 'Finish')).toBeVisible();
 });

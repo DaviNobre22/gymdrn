@@ -116,8 +116,11 @@ onMount(() => {
 							href={`/routines/${encodeURIComponent(item.id)}`}
 							class="pressable flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-control underline-offset-4 hover:underline"
 						>
-							<span class="min-w-0 text-base leading-snug font-[560] text-ink wrap-anywhere">
-								{item.name}
+							<span
+								class="inline-flex min-w-0 items-center gap-1 text-base leading-snug font-[560] text-ink"
+							>
+								<span class="min-w-0 wrap-anywhere">{item.name}</span>
+								<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
 							</span>
 							<span class="text-[13px] leading-4 text-ink-2">{factsLine(item)}</span>
 						</a>
@@ -147,7 +150,9 @@ onMount(() => {
 
 	<Toast open={!!pageError} text={h.failed} kind="warning" of={pageError}>
 		{#snippet action()}
-			<Button variant="quiet" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+			<Button variant="quiet" class="dismiss" onclick={() => (pageError = null)}
+				>{w.dismiss}</Button
+			>
 		{/snippet}
 	</Toast>
 </Screen>

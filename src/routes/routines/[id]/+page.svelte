@@ -512,7 +512,7 @@ async function handleStart(): Promise<void> {
 {/snippet}
 
 {#snippet dismissAction()}
-	<Button variant="quiet" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+	<Button variant="quiet" class="dismiss" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen {title} back={isDraft ? undefined : { href: '/', label: w.back }}>

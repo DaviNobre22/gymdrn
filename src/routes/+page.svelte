@@ -235,7 +235,9 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 {/snippet}
 
 {#snippet dismissAction()}
-	<Button variant="quiet" onclick={() => workoutStore.dismissProblem()}>{w.dismiss}</Button>
+	<Button variant="quiet" class="dismiss" onclick={() => workoutStore.dismissProblem()}
+		>{w.dismiss}</Button
+	>
 {/snippet}
 
 <Screen title={i18n.messages.shell.tabs.workout}>
