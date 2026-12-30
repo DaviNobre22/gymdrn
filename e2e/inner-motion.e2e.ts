@@ -102,7 +102,7 @@ const lookAtLoading = () => {
 	};
 	const all = [...document.querySelectorAll('[data-skeleton], [data-leaving]:not(.glass)')];
 	const shapes = document.querySelector('[data-skeleton], [data-leaving]:not(.glass)');
-	const content = document.querySelector(document.documentElement.dataset.content ?? '');
+	const content = document.querySelector(document.documentElement.dataset.content || 'none');
 	const action = document.querySelector('main header button');
 	return {
 		path: location.pathname,
