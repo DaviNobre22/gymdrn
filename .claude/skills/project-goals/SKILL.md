@@ -28,14 +28,14 @@ Values are from 2026-12-29, commit `5dce936`. A goal isn't a gate: bug fixes, se
 
 Build with `bun run build`, then run `node node_modules/@playwright/test/cli.js test <file>`, one at a time. `bun run perf` runs them all, and the README has every limit. From one PC, with Chrome slowed 4 times; CI's `perf` job is steadier, but the syncing row is close to its limit there too. First-load code is full: a feature on the first screen trims first, then asks for more.
 
-| What                        | File in `e2e/`    | Today                       | Limit           |
-| --------------------------- | ----------------- | --------------------------- | --------------- |
-| First-load code             | `budgets.e2e.ts`  | 91.2 KB, **no room left**   | 91.4 KB         |
-| First download              | `budgets.e2e.ts`  | 465 KB                      | 1 MB            |
-| Opening with no signal      | `budgets.e2e.ts`  | 268-316 ms                  | 1 s             |
-| 5 years: storage, memory    | `database.e2e.ts` | 13.8 MB, 2.7 MB             | 25 MB, 20 MB    |
-| Search, per letter          | `library.e2e.ts`  | 8-28 ms                     | 50 ms           |
-| Opening the exercise list   | `add-exercise.e2e.ts` | 151-168 ms (middle)     | 250 ms (middle) |
-| Adding the one tapped       | `add-exercise.e2e.ts` | 195-239 ms (middle)     | 350 ms (middle) |
-| Marking a set done, alone   | `workout.e2e.ts`  | 54-78 ms                    | 100 ms          |
-| Marking a set done, syncing | `sync.e2e.ts`     | 42-168 ms, middle 78 and 80 | 100 ms (middle) |
+| What                        | File in `e2e/`        | Today                       | Limit           |
+| --------------------------- | --------------------- | --------------------------- | --------------- |
+| First-load code             | `budgets.e2e.ts`      | 91.2 KB, **no room left**   | 91.4 KB         |
+| First download              | `budgets.e2e.ts`      | 465 KB                      | 1 MB            |
+| Opening with no signal      | `budgets.e2e.ts`      | 268-316 ms                  | 1 s             |
+| 5 years: storage, memory    | `database.e2e.ts`     | 13.8 MB, 2.7 MB             | 25 MB, 20 MB    |
+| Search, per letter          | `library.e2e.ts`      | 8-28 ms                     | 50 ms           |
+| Opening the exercise list   | `add-exercise.e2e.ts` | 151-168 ms (middle)         | 250 ms (middle) |
+| Adding the one tapped       | `add-exercise.e2e.ts` | 195-239 ms (middle)         | 350 ms (middle) |
+| Marking a set done, alone   | `workout.e2e.ts`      | 54-78 ms                    | 100 ms          |
+| Marking a set done, syncing | `sync.e2e.ts`         | 42-168 ms, middle 78 and 80 | 100 ms (middle) |
