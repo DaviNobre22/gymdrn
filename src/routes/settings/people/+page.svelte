@@ -213,14 +213,12 @@ async function confirmEndAgent(): Promise<void> {
 				: person,
 		);
 		endAgentSheet?.close();
-		endAgentTarget = null;
 		await tick();
 		sectionHeadings[owner.id]?.focus({ preventScroll: true });
 		return;
 	}
 	if (result.error === 'session' || result.error === 'forbidden') {
 		endAgentSheet?.close();
-		endAgentTarget = null;
 		viewState = 'forbidden';
 		return;
 	}

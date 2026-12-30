@@ -118,8 +118,8 @@ test('a number that doesn’t work says why, and stays to be corrected', async (
 	await signIn(page, await newOwnerCode());
 	await page.goto(CONNECT);
 	let asked = 0;
-	page.on('request', ({ url }) => {
-		if (url().endsWith('/api/agents/requests')) asked++;
+	page.on('request', (request) => {
+		if (request.url().endsWith('/api/agents/requests')) asked++;
 	});
 	const alert = page.getByRole('alert');
 	await typeNumber(page, '482 91');
@@ -147,6 +147,25 @@ test('a number that doesn’t work says why, and stays to be corrected', async (
 		await expect(alert).toHaveText(text);
 		await expect(field(page)).toHaveValue('482 915');
 	}
+});
+
+test('disconnecting an agent that just arrived takes its message away', async ({ page }) => {
+	await signIn(page, await newOwnerCode());
+	await page.goto(CONNECT);
+	await known(page);
+	const at = Date.now() + 60_000;
+	await page.route(AGENTS, (route) =>
+		route.fulfill({ json: [{ id: 'a1', name: 'Claude Code', createdAt: at, lastSeenAt: at }] }),
+	);
+	await page.route('**/api/agents/a1', (route) => route.fulfill({ status: 204 }));
+	await page.route('**/api/agents/requests/r1/approve', (route) => route.fulfill({ status: 204 }));
+	await typeNumber(page, '482915');
+	await button(page, 'Approve').tap();
+	await expect(page.getByRole('status')).toHaveText('Claude Code is connected.');
+	await page.getByRole('main').getByRole('listitem').getByRole('button').tap();
+	await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).tap();
+	await expect(page.getByText(/Connect Claude or ChatGPT and ask/)).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText('');
 });
 
 test('approving can be tried again after a lost signal, and a number can run out', async ({

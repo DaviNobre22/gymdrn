@@ -205,15 +205,14 @@ async function confirmDisconnect(): Promise<void> {
 
 	if (result.ok) {
 		agents = agents.filter((item) => item.id !== target.id);
+		if (waitingKind === 'arrived') waitingKind = null;
 		endSheet?.close();
-		endTarget = null;
 		await tick();
 		connectEl?.focus({ preventScroll: true });
 		return;
 	}
 	if (result.error === 'session') {
 		endSheet?.close();
-		endTarget = null;
 		waitingRequest = null;
 		waitingKind = null;
 		clearWaitTimer();

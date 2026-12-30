@@ -8,6 +8,9 @@ export interface SelectOption {
 <script lang="ts">
 import Icon from './Icon.svelte';
 
+const CHEVRON =
+	'M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z';
+
 let {
 	label,
 	value = $bindable(),
@@ -47,7 +50,7 @@ const id = $props.id();
 			{/each}
 		</select>
 		<Icon
-			name="chevron-down"
+			path={CHEVRON}
 			class="pointer-events-none absolute top-1/2 right-[14px] size-5 -translate-y-1/2 text-ink-2"
 		/>
 	</div>
@@ -62,7 +65,7 @@ const id = $props.id();
 				{/each}
 			</select>
 			<Icon
-				name="chevron-down"
+				path={CHEVRON}
 				class="pointer-events-none absolute top-1/2 right-[14px] size-5 -translate-y-1/2 text-ink-2"
 			/>
 		</div>

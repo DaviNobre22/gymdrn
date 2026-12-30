@@ -13,6 +13,9 @@ import Skeleton from '#lib/ui/Skeleton.svelte';
 import { goto } from '$app/navigation';
 import type { PageProps } from './$types';
 
+const CROSS =
+	'M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z';
+
 let { data }: PageProps = $props();
 
 const uid = $props.id();
@@ -148,19 +151,16 @@ async function handleAnswer(answer: 'approve' | 'refuse'): Promise<void> {
 	if (result.ok) {
 		if (answer === 'approve') handOverRequest(request);
 		approvalSheet?.close();
-		pending = null;
 		await goto('/settings/agents', { replaceState: true });
 		return;
 	}
 	if (result.error === 'session') {
 		approvalSheet?.close();
-		pending = null;
 		viewState = 'signed-out';
 		return;
 	}
 	if (result.error === 'missing') {
 		approvalSheet?.close();
-		pending = null;
 		if (answer === 'refuse') {
 			await goto('/settings/agents', { replaceState: true });
 			return;
@@ -291,17 +291,9 @@ $effect(() => {
 							<span>{text.approval.workouts}</span>
 						</li>
 						<li class="flex items-start gap-3">
-							<svg
-								class="size-5 shrink-0 text-ink-2"
-								style="margin-top: 0.125rem;"
-								viewBox="0 0 256 256"
-								fill="currentColor"
-								aria-hidden="true"
-							>
-								<path
-									d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"
-								/>
-							</svg>
+							<span class="shrink-0 text-ink-2" style="margin-top: 0.125rem;">
+								<Icon path={CROSS} class="size-5" />
+							</span>
 							<span>{text.approval.readOnly}</span>
 						</li>
 					</ul>
