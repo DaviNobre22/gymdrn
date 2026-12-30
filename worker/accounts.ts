@@ -194,7 +194,8 @@ export async function countAttemptPair(
 	second: { key: string; maxAttempts: number },
 	now: number,
 ): Promise<AttemptResult> {
-	const resetsAt = now + ATTEMPT_WINDOW_MS;
+	// Shared fixed windows keep an address from resetting before the global window does.
+	const resetsAt = (Math.floor(now / ATTEMPT_WINDOW_MS) + 1) * ATTEMPT_WINDOW_MS;
 	const result = await env.DB.prepare(
 		`INSERT INTO attempts (key, count, resets_at)
 		 SELECT ?, 1, ?
