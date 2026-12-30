@@ -152,6 +152,7 @@ test('past workouts are listed, the newest first, and open', async ({ page }) =>
 	await rows(page).nth(0).tap();
 	await title(page, 'Legs');
 	expect(path(page)).toBe('/history/legs');
+	await expect(page.getByRole('navigation').locator('[aria-current="page"]')).toHaveText('Workout');
 	await expect(main(page)).toContainText('Nov 9, 2026 · 1 h 5 min');
 	await expect(main(page).getByRole('heading', { level: 2 })).toHaveText([
 		'Barbell Squat',

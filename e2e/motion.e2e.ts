@@ -225,6 +225,18 @@ test.describe('with motion', () => {
 		}
 	});
 
+	test('the History button is there at once when coming back to Workout', async ({ page }) => {
+		await prepareSlowReads(page);
+		await openHistory(page);
+		await tab(page, 'Workout').tap();
+		await historyLink(page).tap();
+		await expect(pastRow(page)).toBeVisible();
+		await slowReads(page, 1500);
+		await page.getByRole('main').getByRole('link', { name: 'Workout', exact: true }).tap();
+		await expect(page.getByRole('heading', { level: 1, name: 'Workout' })).toBeVisible();
+		expect(await historyLink(page).isVisible(), 'before the phone has answered').toBe(true);
+	});
+
 	test('a tab fades in without moving', async ({ page }) => {
 		await page.goto('/settings');
 		const frames = await watch(page, () => tab(page, 'Exercises').tap());
