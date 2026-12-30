@@ -124,7 +124,7 @@ const lookAtLoading = () => {
 const LOADING = [
 	{
 		name: 'the history',
-		from: '/settings',
+		from: '/',
 		to: '/history',
 		content: 'main a[href="/history/past"]',
 	},
@@ -284,18 +284,13 @@ for (const loaded of [true, false]) {
 		});
 		await prepareSlowReads(page);
 		await seed(page, { open: false });
-		await page.evaluate(
-			(ms) => {
-				document.documentElement.dataset.slow = ms;
-			},
-			loaded ? '250' : '5000',
-		);
-		const tab = (name: string) => page.locator(`nav a[href="/${name}"]`);
+		const content = 'main a[href="/history/past"]';
 		for (let visit = 0; visit < 4; visit++) {
-			await tab('history').tap();
+			// Not through Workout, which has grey shapes of its own.
+			await openSlowly(page, '/history', content, loaded ? 250 : 5000);
 			await expect(page.locator('main [data-skeleton]')).toBeVisible();
-			if (loaded) await expect(page.locator('main a[href="/history/past"]')).toBeVisible();
-			await tab('settings').tap();
+			if (loaded) await expect(page.locator(content)).toBeVisible();
+			await page.locator('nav a[href="/settings"]').tap();
 			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 		}
 		await page.waitForTimeout(MOST_MS);
@@ -340,6 +335,7 @@ test('grey shapes that are still coming in leave from where they are', async ({ 
 	});
 	await prepareSlowReads(page);
 	await seed(page, { open: false });
+	await page.goto('/');
 	const link = page.locator('a[href="/history"]').first();
 	await expect(link).toBeVisible();
 	await page.evaluate(() => {

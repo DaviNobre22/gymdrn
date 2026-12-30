@@ -165,12 +165,80 @@ test('past workouts are listed, the newest first, and open', async ({ page }) =>
 	await title(page, 'History');
 });
 
+for (const [locale, history, workout] of [
+	['en-US', 'History', 'Workout'],
+	['pt-BR', 'Histórico', 'Treino'],
+] as const) {
+	test.describe(`the History button, ${locale}`, () => {
+		test.use({ locale, viewport: { width: 320, height: 640 } });
+
+		test('is on Workout with no workout open, and moves nothing', async ({ page, browser }) => {
+			const button = (on: Page) => main(on).getByRole('link', { name: history, exact: true });
+			const layout = async (on: Page) => {
+				const heading = await on.getByRole('heading', { level: 1 }).boundingBox();
+				const header = await on.locator('main > header').boundingBox();
+				return { heading, header };
+			};
+			const open = async (prepare?: (on: Page) => Promise<unknown>) => {
+				const context = await browser.newContext({
+					...{ locale, baseURL: test.info().project.use.baseURL, reducedMotion: 'reduce' },
+					viewport: { width: 320, height: 640 },
+				});
+				const on = await context.newPage();
+				await prepare?.(on);
+				await on.goto('/');
+				return on;
+			};
+
+			await page.goto('/');
+			await expect(button(page)).toBeVisible();
+			await still(page);
+			const empty = await layout(page);
+			const box = await button(page).boundingBox();
+			expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(48);
+			expect((box?.x ?? 0) + (box?.width ?? 0), 'in the corner').toBe(320 - 16);
+
+			const broken = await open(breakDatabase);
+			await expect(main(broken).getByRole('alert')).toBeVisible();
+			await expect(button(broken)).toBeVisible();
+			expect(await layout(broken)).toEqual(empty);
+
+			// Until it is known whether a workout is open, whose buttons have the same place.
+			const loading = await open((on) =>
+				on.addInitScript(() => {
+					// Never answers.
+					const { open } = IDBFactory.prototype;
+					IDBFactory.prototype.open = function () {
+						const request = open.call(this, 'never');
+						for (const type of ['upgradeneeded', 'success']) {
+							request.addEventListener(type, (event) => event.stopImmediatePropagation());
+						}
+						return request;
+					};
+				}),
+			);
+			await expect(loading.locator('[data-skeleton]')).toBeVisible();
+			await expect(button(loading)).toHaveCount(0);
+			expect(await layout(loading)).toEqual(empty);
+
+			await button(page).tap();
+			await title(page, history);
+			await main(page).getByRole('link', { name: workout, exact: true }).tap();
+			await title(page, workout);
+			await addPast(page, [{ id: 'now', day: 0, sets: [['Pullups', 'reps', 5]] }]);
+			await page.reload();
+			await expect(main(page).getByRole('region').first()).toBeVisible();
+			await expect(button(page)).toHaveCount(0);
+		});
+	});
+}
+
 test('coming back keeps the place in the list', async ({ page }) => {
 	await page.goto('/settings');
 	await seedFiveYears(page);
 	for (const way of ['link', 'browser'] as const) {
-		await page.goto('/settings');
-		await page.getByRole('navigation').getByRole('link', { name: 'History' }).tap();
+		await page.goto('/');
+		await main(page).getByRole('link', { name: 'History' }).tap();
 		await expect(rows(page).first()).toBeVisible();
 		// Only the rows near the screen are in the page.
 		expect(await rows(page).count()).toBeLessThan(60);
