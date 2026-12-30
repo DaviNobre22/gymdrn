@@ -12,6 +12,20 @@ const box = (page: Page, name: string) =>
 const headings = (page: Page) => main(page).getByRole('heading', { level: 2 });
 const search = (page: Page, text: string) => page.getByRole('searchbox').fill(text);
 
+/** Every write fails while `data-full` is on the page, wherever it goes. */
+async function failWrites(page: Page) {
+	await page.addInitScript(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (...args) {
+			const request = put.apply(this, args);
+			if ('full' in document.documentElement.dataset) {
+				request.addEventListener('success', () => this.transaction.abort());
+			}
+			return request;
+		};
+	});
+}
+
 async function pick(page: Page, names: string[]) {
 	for (const name of names) {
 		await search(page, name);
@@ -46,6 +60,20 @@ for (const [where, open, title] of [
 		await expect(headings(page)).toHaveText(PICKED);
 		await expect(page.getByRole('region', { name: 'Plank' })).toBeInViewport();
 		await page.reload();
+		await expect(headings(page)).toHaveText(PICKED);
+	});
+
+	test(`picked exercises the ${where} could not save stay picked, to try again`, async ({
+		page,
+	}) => {
+		await failWrites(page);
+		await open(page);
+		await pick(page, PICKED);
+		await page.evaluate(() => document.documentElement.setAttribute('data-full', ''));
+		await button(page, 'Add 3 exercises').tap();
+		await expect(page.getByRole('alert')).toHaveText('Couldn’t add these exercises. Try again.');
+		await page.evaluate(() => document.documentElement.removeAttribute('data-full'));
+		await button(page, 'Add 3 exercises').tap();
 		await expect(headings(page)).toHaveText(PICKED);
 	});
 
