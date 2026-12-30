@@ -75,6 +75,9 @@ export class RestAlert {
 		}
 		if (action.do === 'register') {
 			const { endpoint, sender } = action;
+			// The phone counts on starting with nothing waiting.
+			await this.storage.deleteAlarm();
+			await this.storage.delete('rest');
 			await this.storage.put('subscription', { endpoint, sender } satisfies Subscription);
 			return new Response(null, { status: 204 });
 		}
@@ -99,7 +102,8 @@ export class RestAlert {
 			},
 		});
 		if (response.ok) return;
-		if (response.status === 404 || response.status === 410) {
+		// Unknown there, or made for another key: the phone registers again at its next rest.
+		if ([401, 403, 404, 410].includes(response.status)) {
 			await this.storage.delete('subscription');
 			return;
 		}

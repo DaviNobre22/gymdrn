@@ -15,13 +15,20 @@ const SETTLE_MS = 400;
 const HANDOVER_MS = 3000;
 /** A phone that can't reach its push service may never answer. */
 const SUBSCRIBE_MS = 15_000;
+const RETRY_MS = 3000;
+const MAX_RETRIES = 3;
 
 export type TurnOnResult = 'on' | 'signed-out' | 'unsupported' | 'blocked' | 'failed';
 
 let isOn = $state(readSetting(KEY) === 'on');
 let started = false;
-/** When the server thinks the rest ends. 0 when it waits for nothing. */
-let sentAt = 0;
+/**
+ * When the server thinks the rest ends. 0 when it surely waits for nothing, and `null` when that isn't
+ * known: the app was just opened, or a request failed and may still have arrived.
+ */
+let sentAt: number | null = null;
+let retries = 0;
+let forgetting: Promise<unknown> = Promise.resolve();
 let lastOrder = 0;
 let settling: ReturnType<typeof setTimeout> | undefined;
 let handover: ReturnType<typeof setTimeout> | undefined;
@@ -47,18 +54,24 @@ async function update(): Promise<void> {
 	if (!isOn) return;
 	const at = wantedAt();
 	// One that already rang has nothing to cancel.
-	if (at === 0 && sentAt <= Date.now()) sentAt = 0;
+	if (at === 0 && sentAt !== null && sentAt <= Date.now()) sentAt = 0;
 	if (at === sentAt) return;
 	sentAt = at;
 	let result = await send(at);
 	// The push service forgot this phone.
-	if (!result.ok && result.error === 'missing' && at !== 0 && (await subscribe())) {
-		result = await send(at);
+	if (!result.ok && result.error === 'missing') {
+		if (at === 0) return;
+		if (await subscribe()) result = await send(at);
 	}
-	if (!result.ok && sentAt === at) sentAt = 0;
+	if (result.ok || sentAt !== at) return;
+	sentAt = null;
+	if (result.error !== 'session' && retries++ < MAX_RETRIES) {
+		settling = setTimeout(update, RETRY_MS);
+	}
 }
 
 function plan(): void {
+	retries = 0;
 	clearTimeout(settling);
 	clearTimeout(handover);
 	settling = setTimeout(update, SETTLE_MS);
@@ -102,7 +115,7 @@ export function startRestPush(): void {
 		});
 	});
 	document.addEventListener('visibilitychange', onVisibility);
-	addEventListener('online', () => void update());
+	addEventListener('online', plan);
 }
 
 async function subscribe(): Promise<boolean> {
@@ -135,6 +148,8 @@ export const restPush = {
 		if (!('PushManager' in window && 'Notification' in window)) return 'unsupported';
 		if (!sync.status?.account) return 'signed-out';
 		if ((await Notification.requestPermission()) !== 'granted') return 'blocked';
+		// Or it could arrive after the new registration, and undo it.
+		await forgetting;
 		if (!(await subscribe())) return 'failed';
 		sentAt = 0;
 		isOn = true;
@@ -149,7 +164,7 @@ export const restPush = {
 		removeSetting(KEY);
 		clearTimeout(settling);
 		clearTimeout(handover);
-		void sync.call('DELETE', '/api/rest-alert/phone');
+		forgetting = sync.call('DELETE', '/api/rest-alert/phone');
 		const registration = await navigator.serviceWorker.getRegistration();
 		await (await registration?.pushManager.getSubscription())?.unsubscribe();
 	},

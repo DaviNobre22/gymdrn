@@ -3,6 +3,10 @@ import { readSetting } from '#lib/storage.ts';
 
 async function boot(): Promise<void> {
 	try {
+		// Also signed out: signing in again doesn't open the app again.
+		if (readSetting('restPush')) {
+			void import('#lib/workout/rest-push.svelte.ts').then((push) => push.startRestPush());
+		}
 		const db = await database();
 		const account: { value?: unknown } | undefined = await db.transact(
 			['meta'],
@@ -11,9 +15,6 @@ async function boot(): Promise<void> {
 			(tx) => tx.objectStore('meta').get('account'),
 		);
 		if (!account?.value) return;
-		if (readSetting('restPush')) {
-			void import('#lib/workout/rest-push.svelte.ts').then((push) => push.startRestPush());
-		}
 		const { sync } = await import('./sync.svelte');
 		if (await sync.start()) return;
 	} catch {

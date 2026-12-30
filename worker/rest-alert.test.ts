@@ -125,16 +125,28 @@ test('a push service in trouble is tried again', async () => {
 	await expect(server.restAlerts.ring()).rejects.toThrow();
 });
 
-test('a phone the push service no longer knows has to register again', async () => {
+test.each([401, 403, 404, 410])(
+	'after a %i from the push service the phone registers again',
+	async (status) => {
+		await register();
+		await set(1000);
+		vi.setSystemTime(START + 1000);
+		push.mockImplementationOnce(async () => new Response(null, { status }));
+		await server.restAlerts.ring();
+		const response = await set(1000);
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({ error: 'missing' });
+		expect(server.restAlerts.alarms()).toEqual([]);
+	},
+);
+
+test('a phone that registers again starts with nothing waiting', async () => {
 	await register();
-	await set(1000);
-	vi.setSystemTime(START + 1000);
-	push.mockImplementationOnce(async () => new Response(null, { status: 410 }));
-	await server.restAlerts.ring();
-	const response = await set(1000);
-	expect(response.status).toBe(404);
-	expect(await response.json()).toEqual({ error: 'missing' });
+	await set(60_000, START + 5);
+	await register();
 	expect(server.restAlerts.alarms()).toEqual([]);
+	await set(30_000, START + 1);
+	expect(server.restAlerts.alarms()).toEqual([START + 30_000]);
 });
 
 test('the key stays the same for a phone', async () => {
