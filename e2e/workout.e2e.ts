@@ -3,11 +3,10 @@ import type { Workout, WorkoutSet } from '../src/lib/db/types';
 import { scan } from './support/accessibility';
 import { addDatabase, openPhone, seedFiveYears } from './support/database';
 import { still } from './support/motion';
+import { controlWrites } from './support/writes';
 
 declare global {
 	interface Window {
-		/** What happens to writes of sets: kept waiting, or aborted after they were accepted. */
-		writes?: 'hold' | 'abort';
 		marked: Promise<number>;
 	}
 }
@@ -67,25 +66,6 @@ async function saved(page: Page): Promise<{ workouts: Workout[]; sets: WorkoutSe
 		};
 		db.close();
 		return result;
-	});
-}
-
-/** Lets a test hold back, or abort, the writes of sets after the phone accepted them. */
-async function controlWrites(page: Page) {
-	await page.addInitScript(() => {
-		const { put } = IDBObjectStore.prototype;
-		IDBObjectStore.prototype.put = function (...args) {
-			const request = put.apply(this, args);
-			if (this.name === 'sets' && window.writes) {
-				const wait = () => {
-					if (window.writes === 'abort') this.transaction.abort();
-					// Another request keeps the transaction from finishing.
-					else if (window.writes === 'hold') this.count().onsuccess = wait;
-				};
-				request.addEventListener('success', wait);
-			}
-			return request;
-		};
 	});
 }
 

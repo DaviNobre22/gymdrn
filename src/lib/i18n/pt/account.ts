@@ -1,6 +1,10 @@
 export const account: typeof import('../en/account').account = {
 	title: 'Backup e sincronização',
 	settingsBack: 'Ajustes',
+	hevy: {
+		title: 'Importar do Hevy',
+		hint: 'Traga seus treinos antigos para cá',
+	},
 	shortStatus: {
 		signedOut: 'Não conectado',
 		ended: 'Sessão encerrada pelo dono',
