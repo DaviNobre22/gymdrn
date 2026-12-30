@@ -1,7 +1,12 @@
+<script lang="ts" module>
+let shown: Element | null = null;
+let shownAt = '';
+</script>
+
 <script lang="ts">
 import type { Snippet } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
-import { fadeIn, fadeOut } from './bar.ts';
+import { fadeIn, fadeOut, reducedMotion } from './bar.ts';
 
 // Most things come from the phone faster than this, and a flash of grey would feel slower.
 const DELAY_MS = 150;
@@ -15,9 +20,12 @@ let {
 	children: Snippet;
 } = $props();
 
-let late = $state(false);
+const path = location.pathname;
+const handedOver = !!shown?.isConnected && shownAt === path;
+let late = $state(handedOver);
 
 $effect(() => {
+	if (late) return;
 	const timer = setTimeout(() => {
 		late = true;
 	}, DELAY_MS);
@@ -27,34 +35,55 @@ $effect(() => {
 const isOverlay = (node: Element) => getComputedStyle(node).position === 'fixed';
 
 function watchSwap(shapes: HTMLDivElement) {
-	const main = shapes.closest('main');
 	const parent = shapes.parentElement;
-	if (!main || !parent) return;
+	const host = shapes.closest('main')?.parentElement;
+	if (!parent || !host) return;
+	shown = shapes;
+	shownAt = path;
+
+	if (!reducedMotion()) {
+		shapes.lastElementChild?.animate(
+			{ opacity: 0.5 },
+			{ duration: 1400, easing: 'ease-in-out', direction: 'alternate', iterations: Infinity },
+		);
+	}
 
 	// Queue after enter.ts's MutationObserver so this fade isn't overridden by the screen entrance.
-	queueMicrotask(() => {
-		if (shapes.isConnected) fadeIn(shapes);
-	});
+	if (!handedOver) {
+		queueMicrotask(() => {
+			if (shapes.isConnected) fadeIn(shapes);
+		});
+	}
 
 	const observer = new MutationObserver((records) => {
 		if (shapes.isConnected) return;
 		observer.disconnect();
-		if (!main.isConnected) return;
+		if (shown === shapes) shown = null;
+		if (location.pathname !== path) return;
 
 		const added: Element[] = [];
 		let spot: Element | undefined;
-		for (const record of records) {
-			for (const node of record.addedNodes) {
+		let nextMain: Element | undefined;
+		for (const { addedNodes, target } of records) {
+			for (const node of addedNodes) {
 				if (!(node instanceof Element)) continue;
 				if (!added.includes(node)) added.push(node);
-				if (!spot && record.target === parent && !isOverlay(node)) spot = node;
+				if (node.localName === 'main') nextMain = node;
+				else if (!spot && target === parent && !isOverlay(node)) spot = node;
 			}
 		}
 
-		for (const node of added) {
-			const inside = added.some((other) => other !== node && other.contains(node));
-			if (inside || isOverlay(node) || node.getAnimations().length) continue;
-			fadeIn(node);
+		if (nextMain) spot = undefined;
+		for (const node of nextMain ? nextMain.children : added) {
+			if (
+				nextMain
+					? node.localName === 'header'
+					: added.some((other) => other !== node && other.contains(node))
+			)
+				continue;
+			if (isOverlay(node)) continue;
+			if (nextMain && !spot) spot = node;
+			if (!node.getAnimations().length) fadeIn(node);
 		}
 
 		if (spot) {
@@ -65,27 +94,13 @@ function watchSwap(shapes: HTMLDivElement) {
 		}
 	});
 	// Not disconnected in cleanup so the observer still receives the removal records.
-	observer.observe(main, { childList: true, subtree: true });
+	observer.observe(host, { childList: true, subtree: true });
 }
 </script>
 
 {#if late}
 	<div {@attach watchSwap} data-skeleton class={className}>
 		<span class="sr-only">{i18n.messages.shell.loading}</span>
-		<div aria-hidden="true" class="shapes">{@render children()}</div>
+		<div aria-hidden="true">{@render children()}</div>
 	</div>
 {/if}
-
-<style>
-@media (prefers-reduced-motion: no-preference) {
-	.shapes {
-		animation: breathe 1.4s ease-in-out infinite alternate;
-	}
-}
-
-@keyframes breathe {
-	to {
-		opacity: 0.5;
-	}
-}
-</style>

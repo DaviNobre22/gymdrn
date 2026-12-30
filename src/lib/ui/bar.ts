@@ -6,8 +6,8 @@ let lastHeight = 0;
 let leaving: HTMLElement | null = null;
 
 /** Fade an element in over 160 ms. */
-export const fadeIn = (el: Element): Animation =>
-	el.animate({ opacity: [0, 1] }, { duration: 160, easing: EASE });
+export const fadeIn = (el: Element, from = '0'): Animation =>
+	el.animate({ opacity: [from, '1'] }, { duration: 160, easing: EASE });
 
 /** Put a removed element back on `body`, fade it out, and drop it. */
 export function fadeOut(el: HTMLElement): void {
@@ -21,7 +21,9 @@ export function fadeOut(el: HTMLElement): void {
 /** Smooth a bar's arrival, swap, and exit. */
 export function takePlace(bar: HTMLElement): () => void {
 	const height = bar.getBoundingClientRect().height;
-	const previous = current || leaving?.isConnected ? lastHeight : null;
+	const old = leaving?.isConnected ? leaving : null;
+	const previous = current || old ? lastHeight : null;
+	const from = old && getComputedStyle(old).opacity;
 	leaving?.remove();
 	leaving = null;
 	current = bar;
@@ -39,6 +41,7 @@ export function takePlace(bar: HTMLElement): () => void {
 			}
 		} else {
 			for (const child of bar.children) fadeIn(child);
+			if (from) fadeIn(bar, from);
 			if (gliding) {
 				const padding = Number.parseFloat(getComputedStyle(bar).paddingTop);
 				const fromPadding = Math.max(0, padding + (previous - height) / 2);
@@ -57,7 +60,7 @@ export function takePlace(bar: HTMLElement): () => void {
 	const observer = new ResizeObserver(() => {
 		if (current === bar) lastHeight = bar.getBoundingClientRect().height;
 	});
-	observer.observe(bar);
+	observer.observe(bar, { box: 'border-box' });
 
 	return () => {
 		observer.disconnect();
