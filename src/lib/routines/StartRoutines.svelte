@@ -209,7 +209,7 @@ onMount(() => {
 				class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
 			>
 				<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{r.listFailed}</p>
-				<Button variant="plain" onclick={loadRoutines} class="shrink-0">
+				<Button variant="quiet" onclick={loadRoutines} class="shrink-0">
 					{i18n.messages.shell.failed.retry}
 				</Button>
 			</div>
@@ -277,7 +277,7 @@ onMount(() => {
 						<h2 id={othersHeadingId} class="min-w-0 text-sm font-semibold text-ink-2">
 							{r.others}
 						</h2>
-						<Button variant="plain" href="/routines" class="-mr-4 shrink-0 text-sm"
+						<Button variant="quiet" href="/routines" class="shrink-0 text-sm"
 							>{r.changeOrder}</Button
 						>
 					</div>
@@ -345,15 +345,10 @@ onMount(() => {
 {/if}
 
 <style>
-.tiles {
-	--color-fill: var(--color-tile);
-}
-
-.tiles :global(.quiet) {
+.tiles :global(.raised) {
 	min-height: 6rem;
 	justify-content: space-between;
 	border-radius: var(--radius-card);
-	box-shadow: inset 0 0 0 1px var(--color-tile-edge);
 }
 
 li + li::before {

@@ -397,6 +397,21 @@ test('the tab bar keeps its size where the browser shows a scrollbar', async ({ 
 	}
 });
 
+test('a button keeps its strong edge when the phone asks for more contrast, pressed or not', async ({
+	page,
+}) => {
+	await page.goto('/');
+	await page.emulateMedia({ contrast: 'more' });
+	const start = page.getByRole('button', { name: 'Start workout' });
+	const edge = () => start.evaluate((element) => getComputedStyle(element).boxShadow);
+	const strong = await edge();
+	expect(strong).toMatch(/ 0px 0px 0px 1px$/);
+	await start.evaluate((element) => element.setAttribute('aria-disabled', 'true'));
+	expect(await edge()).toBe(strong);
+	await page.emulateMedia({ contrast: 'no-preference' });
+	expect(await edge()).not.toBe(strong);
+});
+
 test('the tab bar is glass, and solid when the phone asks for more contrast or less transparency', async ({
 	page,
 	context,

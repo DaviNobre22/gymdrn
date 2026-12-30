@@ -11,13 +11,16 @@
 
 /* The design system. Ink is what you press, a green outline is where you are, solid green is done. */
 @theme static {
-	/* Surfaces: the page, a flat group on it, a quiet control. */
+	/* Surfaces: the page, a flat group on it, a grey group or shape. */
 	--color-ground: light-dark(#f4f4f5, #0b0b0c);
 	--color-surface: light-dark(#ffffff, #18181a);
 	--color-fill: light-dark(#ececee, #29292c);
-	--color-fill-press: light-dark(#dcdce0, #37373b);
-	--color-tile: light-dark(#ffffff, #29292c);
-	--color-tile-edge: light-dark(#d4d4d8, rgb(0 0 0 / 0%));
+
+	/* What you press stands out from any surface: lighter, with an edge and a soft shadow. */
+	--color-raised: light-dark(#ffffff, #323236);
+	--color-raised-press: light-dark(#ececee, #3a3a3f);
+	--color-raised-edge: light-dark(rgb(17 17 19 / 16%), rgb(255 255 255 / 14%));
+	--color-raised-shadow: light-dark(rgb(17 17 19 / 14%), rgb(0 0 0 / 45%));
 
 	--color-ink: light-dark(#111113, #f5f5f6);
 	--color-ink-2: light-dark(#55555c, #adadb6);
@@ -45,7 +48,6 @@
 
 	--color-scrim: light-dark(rgb(0 0 0 / 36%), rgb(0 0 0 / 60%));
 	--color-sheet-fill: light-dark(rgb(17 17 19 / 4%), rgb(255 255 255 / 7%));
-	--color-sheet-press: light-dark(rgb(17 17 19 / 12%), rgb(255 255 255 / 14%));
 	--color-sheet-shadow: light-dark(rgb(17 17 19 / 18%), rgb(0 0 0 / 60%));
 
 	/* Outer corner = inner corner + the padding between them. */
@@ -114,6 +116,40 @@ html[data-theme="dark"] {
 		background-color: var(--color-glass-solid);
 		box-shadow: 0 0 0 1px var(--color-line-control);
 		backdrop-filter: none;
+	}
+}
+
+/* Every button that isn't a row of a list or a menu. A field has a hard edge and no shadow. */
+@utility raised {
+	background-color: var(--color-raised);
+	box-shadow:
+		0 0 0 1px var(--color-raised-edge),
+		0 1px 2px var(--color-raised-shadow),
+		0 4px 10px -2px var(--color-raised-shadow);
+
+	@media (hover: hover) and (pointer: fine) {
+		&:hover {
+			background-color: var(--color-raised-press);
+		}
+	}
+
+	&:active {
+		background-color: var(--color-raised-press);
+	}
+
+	&:is(:active, :disabled, [aria-disabled="true"]) {
+		box-shadow: 0 0 0 1px var(--color-raised-edge);
+	}
+
+	@media (prefers-contrast: more) {
+		&,
+		&:is(:active, :disabled, [aria-disabled="true"]) {
+			box-shadow: 0 0 0 1px var(--color-line-control);
+		}
+	}
+
+	@media (forced-colors: active) {
+		border: 1px solid ButtonText;
 	}
 }
 
@@ -248,13 +284,16 @@ html[data-theme="dark"] {
 	overflow-wrap: anywhere;
 	border-radius: 20px;
 	/* Controls and focus rings sit on the inverted message surface (matches --color-ground). */
-	--color-fill: light-dark(rgb(244 244 245 / 16%), rgb(11 11 12 / 16%));
-	--color-fill-press: light-dark(rgb(244 244 245 / 28%), rgb(11 11 12 / 28%));
+	--color-raised: light-dark(rgb(244 244 245 / 16%), rgb(11 11 12 / 16%));
+	--color-raised-press: light-dark(rgb(244 244 245 / 28%), rgb(11 11 12 / 28%));
+	--color-raised-edge: light-dark(rgb(244 244 245 / 24%), rgb(11 11 12 / 24%));
+	--color-raised-shadow: transparent;
 	--color-ink: var(--color-ground);
+}
 
-	@media (forced-colors: active) {
-		border: 1px solid ButtonText;
-	}
+/* Only an edge: putting a message away must not look like the thing to do. */
+.message .dismiss {
+	--color-raised: transparent;
 }
 
 .message.problem {
