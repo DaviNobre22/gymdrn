@@ -470,6 +470,50 @@ for (const [action, says] of [
 	});
 }
 
+test('an Undo that fails under another problem takes its place', async ({ page }) => {
+	await limitWrites(page);
+	await seed(page);
+	await page.goto('/routines/routine');
+	await button(page, 'Options for Barbell Squat').tap();
+	await inSheet(page, 'Remove exercise').tap();
+	await expect(button(page, 'Undo')).toBeVisible();
+	await setFull(page, true);
+	await button(page, 'Add set').first().tap();
+	const problem = main(page).getByRole('alert');
+	await expect(problem).toHaveText('Couldn’t save. Nothing was lost: try again.');
+	await button(page, 'Undo').tap();
+	await expect(problem).toHaveText('Couldn’t undo.');
+	await setFull(page, false);
+	await button(page, 'Try again').tap();
+	await expect(main(page).getByRole('region', { name: 'Barbell Squat' })).toBeVisible();
+	await expect(messages(page)).toHaveCount(0);
+});
+
+for (const [says, action] of [
+	['Workout saved.', 'Save as routine'],
+	['Treino salvo.', 'Salvar como rotina'],
+] as const) {
+	test(`at the usual text size "${action}" stays beside its message`, async ({ page }) => {
+		await page.setViewportSize({ width: 360, height: 640 });
+		await seed(page);
+		await page.goto('/');
+		await finish(page, 'Leg day');
+		await expect(page.getByRole('link', { name: 'Save as routine' })).toBeVisible();
+		const height = await messages(page).evaluate(
+			(element, { says, action }) => {
+				const text = element.querySelector('p');
+				const link = element.querySelector('a');
+				if (!text || !link) return 0;
+				text.textContent = says;
+				link.textContent = action;
+				return element.getBoundingClientRect().height;
+			},
+			{ says, action },
+		);
+		expect(height).toBeCloseTo(56, 1);
+	});
+}
+
 test('Try again also saves a set whose Done failed meanwhile', async ({ page }) => {
 	await limitWrites(page);
 	await seed(page);

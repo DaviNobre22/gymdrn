@@ -29,20 +29,15 @@ let shown = $state.raw<{
 	swap: boolean;
 } | null>(null);
 let wasOpen = false;
-let prevAction: Snippet | undefined;
 
 // While leaving, keep showing the last text, kind and action until hidden.
 $effect.pre(() => {
 	void newsOf;
-	const lost =
-		boxEl?.contains(document.activeElement) &&
-		((wasOpen && !open) || (open && action !== prevAction));
+	if (boxEl?.contains(document.activeElement)) rescueFocus(boxEl);
 	if (open && text) {
 		shown = { text, kind, action, swap: wasOpen };
 	}
 	wasOpen = open;
-	prevAction = action;
-	if (lost) rescueFocus(boxEl);
 });
 
 const isProblem = $derived(kind === 'warning');

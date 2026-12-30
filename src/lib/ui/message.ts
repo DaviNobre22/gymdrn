@@ -71,19 +71,14 @@ export function leaveBehind(): void {
 
 /** Moves focus off a closing or replaced message button unless something else took it. */
 export function rescueFocus(box: HTMLElement): void {
+	// After the page has changed, and after a screen that moves the focus itself.
 	setTimeout(() => {
-		const active = document.activeElement;
-		if (
-			!box.isConnected ||
-			(active &&
-				active !== document.body &&
-				(box.parentElement?.classList.contains('open') || !box.contains(active)))
-		) {
-			return;
-		}
-		(
-			document.querySelector<HTMLElement>('.message.problem.open :is(button,a)') ??
-			document.querySelector<HTMLElement>('main h1')
-		)?.focus({ preventScroll: true });
-	}, 0);
+		const active = document.activeElement ?? document.body;
+		const lost = box.contains(active) ? !active.closest('.open') : active === document.body;
+		if (!lost || !box.isConnected) return;
+		const next =
+			document.querySelector<HTMLElement>('.problem.open :is(button,a)') ??
+			document.querySelector<HTMLElement>('h1');
+		next?.focus({ preventScroll: true });
+	});
 }

@@ -227,7 +227,7 @@ html[data-theme="dark"] {
 
 .message > * > p {
 	min-width: 0;
-	flex: 1 1 8em;
+	flex: 1 1 6em;
 	padding-block: 8px;
 	font-size: 0.9375rem;
 	line-height: 1.375;

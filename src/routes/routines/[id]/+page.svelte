@@ -403,6 +403,7 @@ async function handleUndo(): Promise<void> {
 	else {
 		// One message: close Undo and offer Try again with no time limit.
 		hideUndo();
+		pageError = null;
 		undoFailed = { kind: 'undoFailed' };
 	}
 }
