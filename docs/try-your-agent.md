@@ -1,6 +1,8 @@
 # Try your AI agent
 
-For the owner, before the real sign-in exists (#31). You make a token, give it to Claude, and ask about your own training. The agent can only read: no tool changes anything yet.
+**The normal way is now in the app:** Settings → AI agents → Connect an agent, for Claude and ChatGPT.
+
+This guide is the older way, for the owner: you make a token, give it to Claude, and ask about your own training. The agent can only read: no tool changes anything yet.
 
 Claude Code was tried this way against a server on a computer, and it worked. The Claude app was not: its steps come from [Claude's help page](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), so note where they differ.
 
@@ -32,7 +34,7 @@ The token stays as plain text in Claude Code's settings on that computer, and ma
 3. Sign-in method: **API key**. Paste the token alone, and in **Send as** choose **Authorization: Bearer**. Add.
 4. Open the Claude app on the phone, start a new chat and ask the first question below.
 
-**ChatGPT** has to wait for #31: it accepts only OAuth or no sign-in at all. Never use "no sign-in".
+**ChatGPT** can’t use a token, only the way in the app: it accepts only OAuth or no sign-in at all. Never use "no sign-in".
 
 ## 3. Ask
 

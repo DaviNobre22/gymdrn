@@ -341,9 +341,7 @@ async function handleInvited(
 										: undefined}
 								>
 									{#each person.agents as agent (agent.id)}
-										<li
-											class="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
-										>
+										<li class="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
 											<div class="flex min-w-0 flex-col gap-0.5">
 												<span class="truncate text-base font-medium text-ink">{agent.name}</span>
 												<span class="text-sm text-ink-2">
@@ -356,7 +354,7 @@ async function handleInvited(
 											</div>
 											<Button
 												variant="danger"
-												class="-me-4"
+												class="-me-4 shrink-0"
 												aria-label={account.agents.endLabel(agent.name)}
 												onclick={(event) =>
 													askEndAgent(person, agent, event.currentTarget as HTMLElement)}

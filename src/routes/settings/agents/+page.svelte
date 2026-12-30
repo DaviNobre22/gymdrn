@@ -267,16 +267,18 @@ $effect(() => {
 {:else if text}
 	<Screen title={text.title} back={{ href: '/settings', label: text.back }}>
 		{#if viewState === 'loading'}
-			<Skeleton class="flex flex-col gap-4">
-				<div class="flex flex-col gap-3">
-					{#each [0, 1] as index (index)}
-						<div class="flex flex-col gap-2 rounded-card bg-surface p-4">
-							<div class="h-5 w-1/3 rounded-chip bg-fill"></div>
-							<div class="h-4 w-2/3 rounded-chip bg-fill"></div>
-						</div>
-					{/each}
+			<Skeleton>
+				<div class="flex flex-col gap-4">
+					<div class="flex flex-col gap-3">
+						{#each [0, 1] as index (index)}
+							<div class="flex flex-col gap-2 rounded-card bg-surface p-4">
+								<div class="h-5 w-1/3 rounded-chip bg-fill"></div>
+								<div class="h-4 w-2/3 rounded-chip bg-fill"></div>
+							</div>
+						{/each}
+					</div>
+					<div class="h-12 w-full rounded-control bg-fill"></div>
 				</div>
-				<div class="h-12 w-full rounded-control bg-fill"></div>
 			</Skeleton>
 		{:else if viewState === 'signed-out'}
 			<div class="flex flex-col items-start gap-4">

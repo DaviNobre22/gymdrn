@@ -204,14 +204,16 @@ $effect(() => {
 {:else if text}
 	<Screen title={text.connect} back={{ href: '/settings/agents', label: text.title }}>
 		{#if viewState === 'loading'}
-			<Skeleton class="flex flex-col gap-6">
-				<div class="h-4 w-4/5 rounded-chip bg-fill"></div>
-				<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
-					<div class="h-4 w-1/3 rounded-chip bg-fill"></div>
-					<div class="h-5 w-2/3 rounded-chip bg-fill"></div>
+			<Skeleton>
+				<div class="flex flex-col gap-6">
+					<div class="h-4 w-4/5 rounded-chip bg-fill"></div>
+					<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
+						<div class="h-4 w-1/3 rounded-chip bg-fill"></div>
+						<div class="h-5 w-2/3 rounded-chip bg-fill"></div>
+						<div class="h-12 w-full rounded-control bg-fill"></div>
+					</div>
 					<div class="h-12 w-full rounded-control bg-fill"></div>
 				</div>
-				<div class="h-12 w-full rounded-control bg-fill"></div>
 			</Skeleton>
 		{:else if viewState === 'signed-out'}
 			<div class="flex flex-col items-start gap-4">
