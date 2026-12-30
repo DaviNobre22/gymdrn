@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from 'svelte';
+import { picks } from '#lib/exercises/picks.svelte.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -7,7 +8,7 @@ import ExerciseList from '#lib/ui/ExerciseList.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
-import { goto } from '$app/navigation';
+import { beforeNavigate, goto } from '$app/navigation';
 
 const w = $derived(i18n.messages.workout);
 
@@ -18,22 +19,27 @@ onMount(() => {
 	void workoutStore.load();
 });
 
+// Making an exercise that is missing is part of picking.
+beforeNavigate(({ to }) => {
+	if (to?.url.pathname !== '/exercises/new') picks.clear();
+});
+
 $effect(() => {
 	if (workoutStore.status === 'none') {
 		void goto('/', { replaceState: true });
 	}
 });
 
-async function handleSelect(exercise: Exercise): Promise<void> {
+async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 	if (selecting) return;
 	selecting = true;
 	selectError = '';
-	const ok = await workoutStore.addExercise(exercise);
+	const ok = await workoutStore.addExercise(...exercises);
 	selecting = false;
 	if (ok) {
 		await goto('/', { replaceState: true });
 	} else {
-		selectError = w.addFailed;
+		selectError = exercises.length > 1 ? i18n.messages.exercises.addPickedFailed : w.addFailed;
 	}
 }
 </script>

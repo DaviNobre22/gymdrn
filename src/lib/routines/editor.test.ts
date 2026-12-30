@@ -105,6 +105,19 @@ test('every edit is on the phone at once', async () => {
 	expect((await real.get('routines', 'a'))?.name).toBe('Push B');
 });
 
+test('several exercises are added in one go, in the order given', async () => {
+	const editor = await open();
+	const add = (...picked: string[]) =>
+		editor.addExercises(picked.map((exerciseId) => ({ exerciseId, kind: 'reps', sets: [] })));
+	full = true;
+	expect(await add('plank', 'curl')).toBe('failed');
+	expect(await ids()).toEqual(['squat', 'bench', 'row']);
+	full = false;
+	expect(await add('plank', 'bench', 'curl')).toBe('saved');
+	expect(await ids()).toEqual(['squat', 'bench', 'row', 'plank', 'curl']);
+	expect(editor.routine?.exercises).toEqual(await kept());
+});
+
 test('changes asked for at the same time are all kept', async () => {
 	const editor = await open();
 	const all = [editor.addSet('squat'), editor.addSet('squat'), editor.moveExercise('row', -1)];
