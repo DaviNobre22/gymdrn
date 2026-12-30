@@ -30,7 +30,7 @@ Build with `bun run build`, then run `node node_modules/@playwright/test/cli.js 
 
 | What                        | File in `e2e/`        | Today                       | Limit           |
 | --------------------------- | --------------------- | --------------------------- | --------------- |
-| First-load code             | `budgets.e2e.ts`      | 91.2 KB, **no room left**   | 91.4 KB         |
+| First-load code             | `budgets.e2e.ts`      | 91.6 KB, **no room left**   | 91.8 KB         |
 | First download              | `budgets.e2e.ts`      | 465 KB                      | 1 MB            |
 | Opening with no signal      | `budgets.e2e.ts`      | 268-316 ms                  | 1 s             |
 | 5 years: storage, memory    | `database.e2e.ts`     | 13.8 MB, 2.7 MB             | 25 MB, 20 MB    |

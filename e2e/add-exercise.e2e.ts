@@ -144,3 +144,32 @@ test('your exercises come first, led by what goes with the workout', async ({ pa
 	await expect(yours.last()).toContainText('Added');
 	await expect(page.getByRole('list', { name: 'Popular' })).toBeVisible();
 });
+
+test('going back to the list with a sheet open leaves nothing over it', async ({ page }) => {
+	await addHistory(page);
+	await page
+		.getByRole('button', { name: /^Start/ })
+		.first()
+		.tap();
+	await add(page).tap();
+	await rows(page).first().getByRole('button').tap();
+	const sheets = [
+		page.getByRole('button', { name: 'Go to another screen' }),
+		page.getByRole('main').getByRole('button', { name: 'Finish', exact: true }),
+	];
+	for (const opener of sheets) {
+		await add(page).tap();
+		await expect(page.getByRole('searchbox')).toBeVisible();
+		await page.getByRole('main').getByRole('link', { name: 'Workout', exact: true }).tap();
+		await opener.tap();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.goBack();
+		await expect(page).toHaveURL('/workout/add');
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		await page.getByRole('searchbox').tap();
+		await page.keyboard.type('squat');
+		await expect(rows(page).first()).toContainText('Squat');
+		expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+		await page.getByRole('main').getByRole('link', { name: 'Workout', exact: true }).tap();
+	}
+});

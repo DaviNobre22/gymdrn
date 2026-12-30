@@ -51,6 +51,13 @@ test('the exercises people know come first, unless another one is named exactly'
 	expect(names('', ['chest'])).toEqual(['Dumbbell Bench Press', 'Bench Press']);
 	expect(names('ben')).toEqual(['Dumbbell Bench Press', 'Bench Press']);
 	expect(names('bench press')).toEqual(['Bench Press', 'Dumbbell Bench Press']);
+	// Also where only the inside of a word matches, or the name in the other language.
+	const pullups = createSearch(all, 'en', ['Pullups']);
+	const first = (query: string) => pullups({ query, muscles: null, equipment: null })[0]?.en;
+	expect(find('up')[0]).toBe('Band Assisted Pull-Up');
+	expect(first('up')).toBe('Pullups');
+	expect(find('barra')[0]).toBe('Band Assisted Pull-Up');
+	expect(first('barra')).toBe('Pullups');
 });
 
 test('ignores accents, capitals and punctuation', () => {

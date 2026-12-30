@@ -6,7 +6,7 @@ import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
-import type FinishDialog from '#lib/ui/FinishDialog.svelte';
+import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import { messageTimer } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
@@ -126,35 +126,34 @@ $effect(() => {
 
 // The rows were read again from the phone: what is still being typed was for the old ones.
 $effect(() => {
-	if (workoutStore.actionError !== 'changedElsewhere') return;
+	if (hidden || workoutStore.actionError !== 'changedElsewhere') return;
 	// First, because closing can give the focus back to a field.
 	optionsSheet?.close();
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
 });
 
-$effect(() => {
-	// Its code reads the list too, so the next tap finds it ready.
-	if (workoutStore.status === 'open') void preloadCode('/(workout)/workout/add').catch(() => {});
-});
-
-// Only a workout under way needs it, so it isn't in what opens the app.
-let Finish = $state.raw<typeof FinishDialog | null>(null);
-
-async function loadFinish(): Promise<void> {
-	Finish ??= (await import('#lib/ui/FinishDialog.svelte')).default;
-}
+/** How long nothing else happens before the list of exercises is fetched and prepared. */
+const PREPARE_MS = 300;
+/** On a first visit that code still comes from the network, and starting a workout must not wait. */
+const FIRST_PREPARE_MS = 3000;
 
 $effect(() => {
-	// A tap tries again.
-	if (workoutStore.status === 'open') loadFinish().catch(() => {});
+	const isReady = workoutStore.status === 'open' && !!navigator.serviceWorker?.controller;
+	const timer = setTimeout(
+		() => void preloadCode('/(workout)/workout/add').catch(() => {}),
+		isReady ? PREPARE_MS : FIRST_PREPARE_MS,
+	);
+	return () => clearTimeout(timer);
 });
 
-async function openFinish(opener?: HTMLElement | null): Promise<void> {
-	await loadFinish();
-	await tick();
-	finishDialogRef?.open(opener);
-}
+// A sheet still open would hold the whole page while nobody can see it.
+$effect(() => {
+	if (!hidden) return;
+	optionsSheet?.close();
+	navSheet?.close();
+	finishDialogRef?.close();
+});
 
 function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
 	const at = exerciseIds.indexOf(exerciseId);
@@ -272,7 +271,11 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
 			<div class="flex items-center gap-2">
-				<Button variant="quiet" bind:element={finishBtnEl} onclick={() => openFinish(finishBtnEl)}>
+				<Button
+					variant="quiet"
+					bind:element={finishBtnEl}
+					onclick={() => finishDialogRef?.open(finishBtnEl)}
+				>
 					{w.finish}
 				</Button>
 				<Button
@@ -392,16 +395,17 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
 		/>
 	{/if}
-	{#if Finish}
-		<!-- Stays after the workout is gone, while it slides out. -->
-		<Finish
-			bind:this={finishDialogRef}
-			onFinished={handleLeftWorkout}
-			onDiscarded={handleLeftWorkout}
-		/>
-	{/if}
+	<FinishDialog
+		bind:this={finishDialogRef}
+		onFinished={handleLeftWorkout}
+		onDiscarded={handleLeftWorkout}
+	/>
 </Screen>
 
 {#if !hidden && workoutStore.status === 'open' && workoutStore.workout}
-	<Dock onFinish={openFinish} onRevealCurrent={revealCurrent} onFocusField={focusSetField} />
+	<Dock
+		onFinish={(opener) => finishDialogRef?.open(opener)}
+		onRevealCurrent={revealCurrent}
+		onFocusField={focusSetField}
+	/>
 {/if}

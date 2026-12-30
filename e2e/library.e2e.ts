@@ -126,7 +126,7 @@ test('all of a part of the body can be chosen at once, and cleared in one tap', 
 }) => {
 	await openLibrary(page);
 	await page.getByRole('button', { name: 'Muscle' }).tap();
-	await page.getByRole('button', { name: /^All: Legs, / }).tap();
+	await page.getByRole('button', { name: /^All .*: Legs$/ }).tap();
 	const chosen = page.getByRole('button', { name: 'Muscle: Legs' });
 	await expect(chosen).toBeFocused();
 	await expect(count(page)).not.toHaveText('897 exercises');
@@ -654,7 +654,7 @@ test.describe('while something is still loading', () => {
 		await expect(count(page)).toHaveText('897 exercises');
 		await expect(placeholder).toHaveCount(0);
 		// Nothing jumps when the exercises take its place.
-		const list = await page.getByRole('main').getByRole('list').boundingBox();
+		const list = await page.getByRole('heading', { name: 'Popular' }).boundingBox();
 		expect(list?.y).toBe(before?.y);
 	});
 

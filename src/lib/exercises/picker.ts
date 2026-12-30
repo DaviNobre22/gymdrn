@@ -15,21 +15,20 @@ export interface PickerData {
 }
 
 /** The exercises of each finished workout since `since`, the last finished first. */
-export function recentExercises(db: Database, since: number): Promise<string[][]> {
-	return db.transact(['workouts'], 'readonly', undefined, async (tx) => {
-		const byFinished = tx.objectStore('workouts').index('byFinished');
-		// One read of many rows: a cursor takes a trip to the database for each.
-		const read = async (range: IDBKeyRange) => {
+export async function recentExercises(db: Database, since: number): Promise<string[][]> {
+	// Many rows in one read, which a cursor would take one by one.
+	const read = (range: IDBKeyRange) =>
+		db.transact(['workouts'], 'readonly', undefined, async (tx) => {
+			const byFinished = tx.objectStore('workouts').index('byFinished');
 			const rows = (await byFinished.getAll(range)) as Workout[];
 			return rows.filter((row) => row.deletedAt === null).reverse();
-		};
-		const recent = await read(IDBKeyRange.lowerBound(Math.max(since, OPEN + 1)));
-		const found =
-			recent.length >= RECENT_WORKOUTS
-				? recent
-				: (await read(IDBKeyRange.lowerBound(OPEN, true))).slice(0, RECENT_WORKOUTS);
-		return found.map((row) => row.exerciseIds);
-	});
+		});
+	const recent = await read(IDBKeyRange.lowerBound(Math.max(since, OPEN + 1)));
+	const found =
+		recent.length >= RECENT_WORKOUTS
+			? recent
+			: (await read(IDBKeyRange.lowerBound(OPEN, true))).slice(0, RECENT_WORKOUTS);
+	return found.map((row) => row.exerciseIds);
 }
 
 let last: PickerData | null = null;

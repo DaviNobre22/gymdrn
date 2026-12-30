@@ -41,7 +41,7 @@ export const exercises: typeof import('../en/exercises').exercises = {
 		failed: 'Não foi possível salvar. Nada foi perdido: tente de novo.',
 	},
 	clear: (name) => `Limpar ${name}`,
-	all: 'Todos',
+	all: 'Tudo',
 	groupNames: {
 		back: 'Costas',
 		traps: 'Trapézio e pescoço',

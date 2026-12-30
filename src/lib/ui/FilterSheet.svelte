@@ -35,12 +35,11 @@ let {
 
 const messages = $derived(i18n.messages.exercises);
 let sheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
-let isOpen = $state(false);
 // Counted when it opens, not for every letter typed in the search.
-const shown = $derived(isOpen ? sections() : []);
+let shown = $state.raw<readonly FilterSection<T>[]>([]);
 
 export function open(opener?: HTMLElement | null): void {
-	isOpen = true;
+	shown = sections();
 	sheet?.open(opener);
 }
 
@@ -54,7 +53,9 @@ function choose(next: T): void {
 	<button
 		type="button"
 		aria-pressed={value === option.value}
-		aria-label="{isAll ? `${messages.all}: ` : ''}{option.label}, {messages.results(option.count)}"
+		aria-label={isAll
+			? `${messages.all} ${messages.results(option.count)}: ${option.label}`
+			: `${option.label}, ${messages.results(option.count)}`}
 		disabled={option.count === 0 && value !== option.value}
 		onclick={() => choose(option.value)}
 		class={[

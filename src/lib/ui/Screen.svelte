@@ -21,7 +21,12 @@ let {
 let mainEl: HTMLElement;
 
 $effect(() => {
-	if (!hidden) return untrack(() => enter(mainEl, () => back?.href));
+	if (hidden) {
+		// The room kept for a message lasts until the screen is left.
+		mainEl.removeAttribute('style');
+		return;
+	}
+	return untrack(() => enter(mainEl, () => back?.href));
 });
 </script>
 
