@@ -134,6 +134,7 @@ const ALL: { name: string; says: string; button?: string; show: (page: Page) => 
 			...{ name: 'the end of the rest', says: 'Rest over', button: 'Go to workout' },
 			async show(page) {
 				await page.goto('/history');
+				await expect(page.getByRole('navigation')).toBeVisible();
 				await endRestIn(page, 200);
 			},
 		},
