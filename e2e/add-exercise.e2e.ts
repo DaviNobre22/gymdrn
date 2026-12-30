@@ -74,7 +74,7 @@ test('adding an exercise is quick, with 5 years of workouts', async ({ page, con
 		await page.getByRole('searchbox').fill(PICKS[run] ?? '');
 		await page.waitForTimeout(200);
 		pick.push(
-			await tapUntil(page, next.first().getByRole('button'), 'main:not([hidden]) section input'),
+			await tapUntil(page, next.first().getByRole('button'), 'main:not([hidden]) fieldset input'),
 		);
 		await page.waitForTimeout(400);
 	}
