@@ -19,6 +19,8 @@ import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 
 const ROW_HEIGHT = 64;
+/** About where the first row starts on a phone. */
+const LIST_TOP = 290;
 // Phosphor.
 const CHEVRON =
 	'M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z';
@@ -376,7 +378,7 @@ $effect(() => {
 						<VirtualList
 							{items}
 							itemHeight={ROW_HEIGHT}
-							top={start * ROW_HEIGHT}
+							top={LIST_TOP + start * ROW_HEIGHT}
 							label={heading || title}
 							class="rounded-card bg-surface"
 						>

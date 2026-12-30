@@ -330,9 +330,14 @@ function takeOut(exerciseId: string, added: SetState[]): void {
 	}
 }
 
+let namedFrom: readonly Exercise[] | null = null;
+
 async function refreshExercises(preserveExisting = true): Promise<void> {
 	const { loadExercises } = await import('#lib/exercises/library.ts');
 	const list = await loadExercises();
+	// The same array while nothing changed: then every name on screen is already right.
+	if (list === namedFrom) return;
+	namedFrom = list;
 	const map: Record<string, Exercise> = preserveExisting ? { ...exercisesById } : {};
 	for (const item of list) map[item.id] = item;
 	exercisesById = map;
@@ -350,6 +355,9 @@ function fallbackValues(exerciseId: string, index: number): SetNumbers {
 	};
 }
 
+/** After a screen has slid in. */
+const REFRESH_MS = 250;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let lastRefresh = 0;
 
 /** Updates "Last" numbers after edits in history without touching typed values or pending writes. */
@@ -469,8 +477,13 @@ export const workoutStore = {
 
 	load(): Promise<void> {
 		if (status === 'open') {
-			void refreshExercises(false).catch(() => {});
-			if (workout) void refreshLastSets(workout);
+			// Everything is on screen already, and a new screen must not wait behind these reads.
+			clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(() => {
+				if (status !== 'open' || !workout) return;
+				void refreshExercises(false).catch(() => {});
+				void refreshLastSets(workout);
+			}, REFRESH_MS);
 			return Promise.resolve();
 		}
 		if (loadPromise) return loadPromise;
@@ -578,8 +591,7 @@ export const workoutStore = {
 		let last: WorkoutSet[] = [];
 		if (!hasExercise(exercise.id)) {
 			try {
-				const db = await database();
-				[last] = await Promise.all([db.lastSets(exercise.id), refreshExercises(true)]);
+				last = await (await database()).lastSets(exercise.id);
 			} catch {
 				return false;
 			}
