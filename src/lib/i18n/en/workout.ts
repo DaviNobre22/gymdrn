@@ -49,7 +49,7 @@ export const workout = {
 	discardFailed: 'Couldn’t discard this workout. Try again.',
 	startFailed: 'Couldn’t start a workout. Try again.',
 	addFailed: 'Couldn’t add this exercise. Try again.',
-	actionFailed: 'Couldn’t save that change. Try again.',
+	actionFailed: 'Couldn’t save that change.',
 	changedElsewhere: 'This workout was changed in another window. Check your last change.',
 	dismiss: 'Dismiss',
 	empty: 'No exercises yet.',

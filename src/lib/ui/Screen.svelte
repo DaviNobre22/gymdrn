@@ -57,6 +57,7 @@ onMount(() => enter(mainEl, () => back?.href));
 	padding-bottom: calc(
 		var(--tab-bar-space) +
 		var(--toast-room, 0rem) +
+		var(--problem-room, 0rem) +
 		var(--rest-room, 0rem) +
 		1.5rem
 	);

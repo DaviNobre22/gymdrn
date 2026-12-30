@@ -75,7 +75,7 @@ $effect(() => {
 	const el = barEl;
 	if (!el) return;
 	const update = () => {
-		root.style.scrollPaddingBottom = `calc(var(--tab-bar-space) + var(--toast-space, 0rem) + var(--rest-space, 0rem) + ${el.offsetHeight}px + 0.75rem)`;
+		root.style.scrollPaddingBottom = `calc(var(--tab-bar-space) + var(--toast-space, 0rem) + var(--problem-space, 0rem) + var(--rest-space, 0rem) + ${el.offsetHeight}px + 0.75rem)`;
 	};
 	update();
 	const observer = new ResizeObserver(update);

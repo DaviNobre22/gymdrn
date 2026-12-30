@@ -9,7 +9,7 @@ import {
 	type WorkoutSet,
 } from '#lib/db/types.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
-import { LEAVE_MS } from '#lib/ui/message.ts';
+import { messageTimer } from '#lib/ui/message.ts';
 import { rest } from './rest.svelte';
 import { type SetField, type SetNumbers, SetState } from './set.svelte';
 
@@ -24,8 +24,6 @@ export interface CurrentSet {
 	index: number;
 	count: number;
 }
-
-const UNDO_MS = 8000;
 
 export type UndoItem =
 	| { kind: 'set'; exerciseId: string; index: number; set: SetState }
@@ -46,10 +44,19 @@ let lastSetsByExercise = $state.raw<Record<string, WorkoutSet[]>>({});
 let exercisesById = $state.raw<Record<string, Exercise>>({});
 let savedNotice = $state<{ id: string; name: string } | null>(null);
 let actionError = $state<ActionError>(null);
+let errorSeq = $state(0);
 let undoItem = $state.raw<UndoItem | null>(null);
 let leavingUndo: UndoItem | null = null;
 
-let undoTimer: ReturnType<typeof setTimeout> | null = null;
+const undoTimer = messageTimer(
+	() => {
+		leavingUndo = undoItem;
+		undoItem = null;
+	},
+	() => {
+		leavingUndo = null;
+	},
+);
 let loadPromise: Promise<void> | null = null;
 let starting = false;
 let addedId: string | null = null;
@@ -65,10 +72,7 @@ let reported = false;
 let writing: Promise<boolean> | null = null;
 
 function clearUndo(): void {
-	if (undoTimer !== null) {
-		clearTimeout(undoTimer);
-		undoTimer = null;
-	}
+	undoTimer.stop();
 	undoItem = null;
 	leavingUndo = null;
 }
@@ -76,14 +80,7 @@ function clearUndo(): void {
 function showUndo(item: UndoItem): void {
 	clearUndo();
 	undoItem = item;
-	undoTimer = setTimeout(() => {
-		leavingUndo = item;
-		undoItem = null;
-		undoTimer = setTimeout(() => {
-			undoTimer = null;
-			leavingUndo = null;
-		}, LEAVE_MS);
-	}, UNDO_MS);
+	undoTimer.start();
 }
 
 /** Leaves memory with nothing waiting to be saved. */
@@ -264,6 +261,7 @@ async function takeOver(): Promise<void> {
 		reset('failed');
 	}
 	actionError = 'changedElsewhere';
+	errorSeq++;
 }
 
 /** The only write. It stops at the first failure, leaving everything for the next one. */
@@ -283,7 +281,10 @@ async function save(next: () => Batch | null): Promise<boolean> {
 			await takeOver();
 		} else {
 			for (const entry of dirty) entry.notSaved();
-			if (reported) actionError = 'actionFailed';
+			if (reported) {
+				actionError = 'actionFailed';
+				errorSeq++;
+			}
 		}
 		return false;
 	} finally {
@@ -426,6 +427,9 @@ export const workoutStore = {
 	get actionError() {
 		return actionError;
 	},
+	get errorSeq() {
+		return errorSeq;
+	},
 	get undoItem() {
 		return undoItem;
 	},
@@ -450,13 +454,14 @@ export const workoutStore = {
 		savedNotice = null;
 	},
 
-	/** For a screen that tells it itself. */
-	dismissStartError(): void {
-		if (actionError === 'startFailed') actionError = null;
+	retry(): Promise<boolean> {
+		reported = true;
+		return write();
 	},
 
-	dismissChangeNotice(): void {
-		if (actionError === 'changedElsewhere') actionError = null;
+	/** For a screen that tells it itself. Never hides `actionFailed`. */
+	dismissProblem(): void {
+		if (actionError !== 'actionFailed') actionError = null;
 	},
 
 	load(): Promise<void> {
@@ -504,6 +509,7 @@ export const workoutStore = {
 					const routine = await db.get('routines', routineId);
 					if (!routine) {
 						actionError = 'startFailed';
+						errorSeq++;
 						return false;
 					}
 					const exerciseIds: string[] = [];
@@ -554,6 +560,7 @@ export const workoutStore = {
 				actionError = null;
 			} else {
 				actionError = 'startFailed';
+				errorSeq++;
 			}
 			return false;
 		} finally {

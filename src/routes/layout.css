@@ -34,6 +34,7 @@
 	--color-record: light-dark(#ffcf33, #ffcf33);
 	--color-on-record: light-dark(#2a1f00, #2a1f00);
 	--color-danger: light-dark(#c42b1c, #ff8375);
+	--color-danger-on-ink: light-dark(#ff8375, #c42b1c);
 
 	/* Glass is only for what stays while the page scrolls. On bars, only ink. */
 	--color-glass: light-dark(rgb(255 255 255 / 56%), rgb(38 38 42 / 74%));
@@ -65,6 +66,7 @@ html {
 	scroll-padding-bottom: calc(
 		var(--tab-bar-space) +
 		var(--toast-space, 0rem) +
+		var(--problem-space, 0rem) +
 		var(--rest-space, 0rem) +
 		0.5rem
 	);
@@ -186,6 +188,9 @@ html[data-theme="dark"] {
 	padding-inline: 0.75rem;
 	visibility: hidden;
 	pointer-events: none;
+	/* Resolved on the wrapper so the box can swap --color-ink for its controls and focus ring. */
+	--msg-bg: var(--color-ink);
+	--msg-fg: var(--color-ground);
 	translate: 0 calc(-1 * (var(--tab-bar-space) + var(--under, 0rem) + 0.5rem));
 	transition:
 		visibility 0s 150ms,
@@ -197,12 +202,72 @@ html[data-theme="dark"] {
 	transition-delay: 0s;
 }
 
-.message > .glass {
+.message > * {
+	display: flex;
+	min-height: 3.5rem;
+	max-width: 28rem;
+	margin-inline: auto;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.25rem 0.25rem 0.25rem 1rem;
+	border-radius: var(--radius-float);
+	background-color: var(--msg-bg);
+	color: var(--msg-fg);
+	box-shadow: 0 10px 28px var(--color-sheet-shadow);
+	backdrop-filter: none;
+	--color-fill: color-mix(in srgb, var(--msg-fg) 16%, transparent);
+	--color-fill-press: color-mix(in srgb, var(--msg-fg) 28%, transparent);
+	--color-ink: var(--msg-fg);
 	opacity: 0;
 	transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+	@media (prefers-contrast: more) {
+		box-shadow: 0 0 0 1px var(--color-line-control);
+	}
+
+	@media (forced-colors: active) {
+		border: 1px solid CanvasText;
+	}
 }
 
-.message.open > .glass {
+.message > * > p {
+	min-width: 0;
+	flex: 1;
+	padding-block: 0.5rem;
+	font-size: 0.9375rem;
+	line-height: 1.375;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+
+.message > * > p:last-child {
+	padding-right: 0.75rem;
+}
+
+.message > * > :is(button, a) {
+	flex-shrink: 0;
+	border-radius: 20px;
+}
+
+.message.problem {
+	--under: var(--toast-space, 0rem);
+}
+
+.message.alert-wrap {
+	--under: calc(var(--toast-space, 0rem) + var(--problem-space, 0rem));
+}
+
+@keyframes msg-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.message .msg-swap {
+	animation: msg-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.message.open > * {
 	opacity: 1;
 	pointer-events: auto;
 	transition-duration: 160ms;
@@ -215,19 +280,19 @@ html[data-theme="dark"] {
 			translate 220ms cubic-bezier(0.23, 1, 0.32, 1);
 	}
 
-	.message > .glass {
+	.message > * {
 		transform: translateY(12px);
 		transition-property: opacity, transform;
 	}
 
-	.message.open > .glass {
+	.message.open > * {
 		transform: none;
 		transition-duration: 160ms, 220ms;
 	}
 }
 
 @starting-style {
-	.message.open > .glass {
+	.message.open > * {
 		opacity: 0;
 		transform: translateY(12px);
 	}
