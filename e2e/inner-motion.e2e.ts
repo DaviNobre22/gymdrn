@@ -121,8 +121,8 @@ const LOADING = [
 		to: '/history',
 		content: 'main a[href="/history/past"]',
 	},
-	{ name: 'a past workout', from: '/history', to: '/history/past', content: 'main h2' },
-	{ name: 'a routine', from: '/', to: '/routines/routine', content: 'main h2' },
+	{ name: 'a past workout', from: '/history', to: '/history/past', content: 'main section h2' },
+	{ name: 'a routine', from: '/', to: '/routines/routine', content: 'main section h2' },
 	{ name: 'the exercises', from: '/settings', to: '/exercises', content: 'main li' },
 ];
 
@@ -174,6 +174,30 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 		});
 	}
 }
+
+test('grey shapes that are still coming in leave from where they are', async ({ page }) => {
+	// Five times slower, so the content always comes while the shapes fade in.
+	await page.addInitScript(() => {
+		const { animate } = Element.prototype;
+		Element.prototype.animate = function (keyframes, options) {
+			const usual = options as KeyframeAnimationOptions;
+			return animate.call(this, keyframes, { ...usual, duration: Number(usual.duration) * 5 });
+		};
+	});
+	await prepareSlowReads(page);
+	await seed(page, { open: false });
+	const link = page.locator('a[href="/history"]').first();
+	await expect(link).toBeVisible();
+	await page.evaluate(() => {
+		document.documentElement.dataset.content = 'main a[href="/history/past"]';
+		document.documentElement.dataset.slow = '220';
+	});
+	const frames = await framesOf(page, lookAtLoading, () => link.tap(), 1500);
+	const first = frames.findIndex(({ leaving }) => leaving);
+	const before = frames[first - 1]?.shapes ?? 1;
+	expect(before, 'they were still coming in').toBeLessThan(0.9);
+	expect(frames[first]?.shapes).toBeLessThan(before + 0.12);
+});
 
 const QUESTIONS = [
 	{ path: '/', opener: 'Finish', ask: 'Discard workout', confirm: 'Yes, discard it' },
