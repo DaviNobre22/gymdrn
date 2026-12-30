@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import type { Person } from '../src/lib/sync/protocol';
 import { routineDocument } from '../src/lib/sync/test/documents';
 import {
 	appApi,
@@ -386,6 +387,41 @@ test('one address can open 10 pages in 15 minutes, and another is not held back'
 	expect((await openPage(server, CLAUDE, {}, address)).response.status).toBe(200);
 }, 20_000);
 
+test('addresses of the same IPv6 network count together', async () => {
+	const from = async (address: string) =>
+		(await openPage(server, CLAUDE, {}, address)).response.status;
+	for (let i = 0; i < 10; i++) expect(await from(`2001:db8:1:2::${i + 1}`)).toBe(200);
+	expect(await from('2001:db8:1:2:a:b:c:d')).toBe(429);
+	expect(await from('2001:db8:1:3::1')).toBe(200);
+});
+
+test('pages opened at the same time can not pass the limit either', async () => {
+	for (let i = 0; i < 29; i++) await openPage(server);
+	const saved = (await count('attempts')) ?? 0;
+	const pages = await Promise.all(Array.from({ length: 12 }, () => openPage(server)));
+	expect(pages.filter(({ response }) => response.status === 200)).toHaveLength(1);
+	expect(await count('attempts'), 'and the refused write nothing').toBe(saved + 1);
+}, 20_000);
+
+test('a number that is taken is drawn again', async () => {
+	const real = crypto.getRandomValues.bind(crypto);
+	let same = 2;
+	vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+		if (array instanceof Uint32Array && same > 0) {
+			same--;
+			array.fill(7);
+			return array;
+		}
+		return real(array);
+	});
+	const [first, second] = [await openPage(server), await openPage(server)];
+	expect(same, 'both drew the same one').toBe(0);
+	expect(first.number).toBe('000007');
+	expect(second.response.status).toBe(200);
+	expect(second.number).toMatch(/^\d{6}$/);
+	expect(second.number).not.toBe(first.number);
+});
+
 test('a number belongs to the first person who types it', async () => {
 	const { number } = await openPage(server);
 	const ana = appApi(server, phone);
@@ -702,6 +738,43 @@ test('each person sees and ends only their own agents', async () => {
 	expect(await ana.list()).toHaveLength(1);
 });
 
+test('the owner sees and ends the agents of everybody', async () => {
+	const { id: ana, code } = await server.invite(owner, 'Ana');
+	const { token: anas } = await server.signIn(code);
+	const { access_token } = await connect(server, anas);
+	await connect(server, anas, CHATGPT);
+	const people = async () =>
+		(await (await server.call('GET', '/api/people', { token: owner })).json()) as Person[];
+	const agents = async () => (await people()).find(({ id }) => id === ana)?.agents;
+	const [claude, chatgpt] = (await agents()) ?? [];
+	expect(claude).toEqual({
+		id: expect.any(String),
+		name: 'Claude',
+		createdAt: expect.any(Number),
+		lastSeenAt: expect.any(Number),
+	});
+	expect(chatgpt?.name).toBe('ChatGPT');
+	expect((await people()).every((person) => Array.isArray(person.agents))).toBe(true);
+	expect((await appApi(server, phone).end(claude?.id ?? '')).status, 'others can not').toBe(204);
+	expect(await agents()).toHaveLength(2);
+	expect((await appApi(server, owner).end(claude?.id ?? '')).status).toBe(204);
+	expect((await agents())?.map(({ name }) => name)).toEqual(['ChatGPT']);
+	expect((await mcp(server, access_token)).status).toBe(401);
+	later(91 * DAY);
+	expect(await agents(), 'not one that is out by itself').toEqual([]);
+});
+
+test('connecting removes the agents this person has not used for 90 days', async () => {
+	const other = await person('Caio');
+	await connect(server, phone);
+	await connect(server, other);
+	const before = (await count('agents')) ?? 0;
+	later(91 * DAY);
+	await connect(server, phone, CHATGPT);
+	expect(await count('agents'), 'one gone, one new').toBe(before);
+	expect((await appApi(server, phone).list()).map(({ name }) => name)).toEqual(['ChatGPT']);
+});
+
 test('ending an agent while it renews leaves it ended', async () => {
 	const app = appApi(server, phone);
 	const { refresh_token } = await connect(server, phone);
@@ -754,6 +827,8 @@ test('no code, token or browser secret is saved as it is', async () => {
 });
 
 test('old requests are cleared, and a removed person leaves nothing', async () => {
+	// Other tests leave some from a time they made up.
+	await server.DB.prepare('DELETE FROM agent_requests').run();
 	const { id, code } = await server.invite(owner, 'Gone');
 	const gone = (await server.signIn(code)).token;
 	const { refresh_token } = await connect(server, gone);

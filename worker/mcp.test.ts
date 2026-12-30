@@ -213,6 +213,27 @@ test('headers that disagree with the body are refused', async () => {
 	}
 });
 
+test('the current version asks for what its specification asks for', async () => {
+	const version = 'io.modelcontextprotocol/protocolVersion';
+	const capabilities = 'io.modelcontextprotocol/clientCapabilities';
+	const { body, headers } = modern('tools/list');
+	const meta = body.params._meta as Record<string, unknown>;
+	const { [capabilities]: _, ...without } = meta;
+	for (const wrong of [
+		without,
+		{ ...meta, [capabilities]: null },
+		{ ...meta, [capabilities]: 'tools' },
+		{ ...meta, [version]: 20260728 },
+		{ ...meta, [version]: [MODERN] },
+	]) {
+		const response = await post({ ...body, params: { _meta: wrong } }, headers);
+		expect(response.status, JSON.stringify(wrong)).toBe(400);
+		expect((await json(response)).error.code, JSON.stringify(wrong)).toBe(-32602);
+	}
+	const { 'io.modelcontextprotocol/clientInfo': __, ...unnamed } = meta;
+	expect((await post({ ...body, params: { _meta: unnamed } }, headers)).status).toBe(200);
+});
+
 test('a version nobody knows gets the list of the known ones', async () => {
 	for (const request of [
 		modern('tools/list', {}, '2030-01-01'),
