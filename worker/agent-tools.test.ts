@@ -582,3 +582,33 @@ test('a call that fails on our side still counts', async () => {
 	}
 	expect(await used(ana.userId)).toBe(RESERVED);
 });
+
+test('an answer is not lost when its cost can not be saved', async () => {
+	const { DB } = server.env;
+	server.env.DB = {
+		prepare(sql: string) {
+			if (/UPDATE attempts/i.test(sql) && !/INSERT/i.test(sql)) throw new Error('down');
+			return DB.prepare(sql);
+		},
+	} as unknown as D1Database;
+	const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		expect(await use('list_routines')).toEqual({ routines: [] });
+		expect(error).toHaveBeenCalled();
+	} finally {
+		server.env.DB = DB;
+		error.mockRestore();
+	}
+	expect(await used(ana.userId)).toBe(RESERVED);
+});
+
+test('a call that starts just before 00:00 UTC is settled in the day that counted it', async () => {
+	const end = midnight();
+	for (const who of [ana.userId, 'all']) await setUsed(who, 500);
+	await server.DB.prepare('UPDATE attempts SET resets_at = ?')
+		.bind(end + 86_400_000)
+		.run();
+	vi.useFakeTimers({ toFake: ['Date'], now: end - 1 });
+	await use('list_routines');
+	for (const who of [ana.userId, 'all']) expect(await used(who), who).toBe(1000);
+});

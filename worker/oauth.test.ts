@@ -393,15 +393,35 @@ test('addresses of the same IPv6 network count together', async () => {
 	for (let i = 0; i < 10; i++) expect(await from(`2001:db8:1:2::${i + 1}`)).toBe(200);
 	expect(await from('2001:db8:1:2:a:b:c:d')).toBe(429);
 	expect(await from('2001:db8:1:3::1')).toBe(200);
-});
+}, 20_000);
 
 test('pages opened at the same time can not pass the limit either', async () => {
 	for (let i = 0; i < 29; i++) await openPage(server);
-	const saved = (await count('attempts')) ?? 0;
+	const saved = await tries();
 	const pages = await Promise.all(Array.from({ length: 12 }, () => openPage(server)));
 	expect(pages.filter(({ response }) => response.status === 200)).toHaveLength(1);
-	expect(await count('attempts'), 'and the refused write nothing').toBe(saved + 1);
+	expect(await tries(), 'and the refused write nothing').toEqual({
+		rows: saved.rows + 1,
+		sum: saved.sum + 2,
+	});
 }, 20_000);
+
+test('one address opening many pages at once does not use up the ones of everybody', async () => {
+	const address = '203.0.113.9';
+	const pages = await Promise.all(
+		Array.from({ length: 30 }, () => openPage(server, CLAUDE, {}, address)),
+	);
+	expect(pages.filter(({ response }) => response.status === 200)).toHaveLength(10);
+	expect(await tries(), 'and the refused write nothing').toEqual({ rows: 2, sum: 20 });
+	expect((await openPage(server)).response.status).toBe(200);
+}, 20_000);
+
+/** Every row in `attempts`, and all they count together. */
+async function tries() {
+	return server.DB.prepare(
+		'SELECT count(*) AS rows, coalesce(sum(count), 0) AS sum FROM attempts',
+	).first<{ rows: number; sum: number }>() as Promise<{ rows: number; sum: number }>;
+}
 
 test('a number that is taken is drawn again', async () => {
 	const real = crypto.getRandomValues.bind(crypto);
@@ -687,6 +707,38 @@ test.each([
 	const again = await tokens(await renew(server, first.refresh_token));
 	expect(tokenPair(again)).toEqual(tokenPair(during));
 });
+
+test('an agent that keeps renewing has to wait, and keeps its connection', async () => {
+	let { refresh_token } = await connect(server, phone);
+	for (let i = 0; i < 20; i++) {
+		({ refresh_token } = await tokens(await renew(server, refresh_token)));
+	}
+	const row = () => server.DB.prepare('SELECT * FROM agents ORDER BY created_at DESC').first();
+	const [agent, saved] = [await row(), await tries()];
+	const waiting = await renew(server, refresh_token);
+	expect(waiting.status).toBe(429);
+	expect(Number(waiting.headers.get('Retry-After'))).toBeGreaterThan(0);
+	expect(waiting.headers.get('Cache-Control')).toBe('no-store');
+	expect(await waiting.json(), 'not invalid_grant, or the app forgets it').toEqual({
+		error: 'temporarily_unavailable',
+	});
+	expect([await row(), await tries()], 'a refused one writes nothing').toEqual([agent, saved]);
+	const other = await connect(server, await person('Caio'));
+	expect((await renew(server, other.refresh_token)).status).toBe(200);
+	later(16 * MINUTE);
+	const next = await tokens(await renew(server, refresh_token));
+	expect((await mcp(server, next.access_token)).status).toBe(200);
+}, 20_000);
+
+test('the same answer again is never refused', async () => {
+	const first = await connect(server, phone);
+	const second = await tokens(await renew(server, first.refresh_token));
+	for (let i = 0; i < 25; i++) {
+		expect(tokenPair(await tokens(await renew(server, first.refresh_token)))).toEqual(
+			tokenPair(second),
+		);
+	}
+}, 20_000);
 
 test('access lasts an hour, and the test token for the owner has no end', async () => {
 	const { access_token, refresh_token } = await connect(server, phone);
