@@ -1,10 +1,11 @@
 <script lang="ts" generics="T">
-import type { Snippet } from 'svelte';
+import { type Snippet, untrack } from 'svelte';
 
 let {
 	items,
 	itemHeight,
 	overscan = 10,
+	top = 0,
 	label,
 	class: className = '',
 	row,
@@ -12,13 +13,15 @@ let {
 	items: readonly T[];
 	itemHeight: number;
 	overscan?: number;
+	/** About where the list starts on the screen, until it can be measured. */
+	top?: number;
 	label?: string;
 	class?: string;
 	row: Snippet<[T, number]>;
 } = $props();
 
 let listEl = $state<HTMLUListElement | undefined>(undefined);
-let listTop = $state(0);
+let listTop = $state(untrack(() => top));
 let viewportHeight = $state(typeof window === 'undefined' ? 844 : window.innerHeight);
 
 function measure() {
@@ -51,11 +54,12 @@ $effect(() => {
 const range = $derived.by(() => {
 	const total = items.length;
 	if (total === 0) return { start: 0, end: 0 };
-	const startPx = Math.max(0, -listTop);
-	const endPx = Math.max(0, viewportHeight - listTop);
-	const start = Math.max(0, Math.floor(startPx / itemHeight) - overscan);
-	const end = Math.min(total, Math.ceil(endPx / itemHeight) + overscan);
-	return { start, end };
+	// Nothing at all for a list far from the screen: there can be several, one under the other.
+	const within = (index: number) => Math.min(total, Math.max(0, index));
+	return {
+		start: within(Math.floor(-listTop / itemHeight) - overscan),
+		end: within(Math.ceil((viewportHeight - listTop) / itemHeight) + overscan),
+	};
 });
 
 const visible = $derived.by(() => {

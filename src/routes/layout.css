@@ -189,7 +189,9 @@ html[data-theme="dark"] {
 	font-weight: 500;
 	user-select: none;
 
-	&:has(input:checked) {
+	&:has(input:checked),
+	&[aria-pressed="true"],
+	&[data-chosen] {
 		border-color: var(--color-primary);
 		background-color: var(--color-primary);
 		color: var(--color-on-primary);

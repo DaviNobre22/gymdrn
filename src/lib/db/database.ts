@@ -524,6 +524,23 @@ export async function openDatabase(
 			});
 		},
 
+		recentExercises(since: number, atLeast: number): Promise<string[][]> {
+			return withTransaction(['workouts'], 'readonly', undefined, async (tx) => {
+				const byFinished = tx.objectStore('workouts').index('byFinished');
+				// One read of many rows: a cursor takes a trip to the database for each.
+				const read = async (range: IDBKeyRange) => {
+					const rows = (await byFinished.getAll(range)) as Workout[];
+					return rows.filter((row) => row.deletedAt === null).reverse();
+				};
+				const recent = await read(IDBKeyRange.lowerBound(Math.max(since, OPEN + 1)));
+				const found =
+					recent.length >= atLeast
+						? recent
+						: (await read(IDBKeyRange.lowerBound(OPEN, true))).slice(0, atLeast);
+				return found.map((row) => row.exerciseIds);
+			});
+		},
+
 		doneSets(exerciseId: string): Promise<WorkoutSet[]> {
 			return withTransaction(['sets'], 'readonly', undefined, async (tx) => {
 				const range = IDBKeyRange.bound([exerciseId], [exerciseId, []]);

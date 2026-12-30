@@ -1,31 +1,47 @@
 <script lang="ts">
 import { tick, untrack } from 'svelte';
-import { loadExercises } from '#lib/exercises/library.ts';
+import { COMMON } from '#lib/exercises/common.ts';
 import type { ListState } from '#lib/exercises/list-state.ts';
+import { loadPicker, type PickerData, peekPicker } from '#lib/exercises/picker.ts';
+import { rankUsed } from '#lib/exercises/rank.ts';
 import { createSearch } from '#lib/exercises/search.ts';
-import {
-	EQUIPMENT,
-	type Equipment,
-	type Exercise,
-	MUSCLES,
-	type Muscle,
-} from '#lib/exercises/types.ts';
+import { EQUIPMENT, type Equipment, type Exercise, type Muscle } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
-import Select from '#lib/ui/Select.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 
 const ROW_HEIGHT = 64;
+/** The filters, the muscles people look for most first. */
+const MUSCLE_ORDER: readonly Muscle[] = [
+	'chest',
+	'lats',
+	'shoulders',
+	'quadriceps',
+	'biceps',
+	'triceps',
+	'hamstrings',
+	'glutes',
+	'abdominals',
+	'calves',
+	'middle-back',
+	'lower-back',
+	'traps',
+	'forearms',
+	'adductors',
+	'abductors',
+	'neck',
+];
 
 let {
 	title,
 	back,
 	initial = null,
 	createQuery = '',
+	current = [],
 	onSelect,
 	selectError = '',
 }: {
@@ -33,6 +49,8 @@ let {
 	back?: { href: string; label: string };
 	initial?: ListState | null;
 	createQuery?: string;
+	/** What the workout or routine already has. */
+	current?: readonly string[];
 	onSelect?: (exercise: Exercise) => void;
 	selectError?: string;
 } = $props();
@@ -40,8 +58,12 @@ let {
 let query = $state(untrack(() => initial?.query ?? ''));
 let muscle = $state<Muscle | ''>(untrack(() => initial?.muscle ?? ''));
 let equipment = $state<Equipment | ''>(untrack(() => initial?.equipment ?? ''));
-let exercises = $state.raw<Exercise[]>([]);
-let loaded = $state(false);
+// What was read last is on screen from the first frame; `loadList` then checks it.
+let data = $state.raw<PickerData | null>(peekPicker());
+const loaded = $derived(data !== null);
+// As it was when the list opened, so nothing moves under a finger.
+const currentAtStart = untrack(() => [...current]);
+const used = $derived(rankUsed(data?.recent ?? [], currentAtStart));
 let failed = $state(false);
 let pendingScrollY: number | null = untrack(() => initial?.scrollY ?? null);
 let loadRequest = 0;
@@ -71,18 +93,13 @@ const muscleNames = $derived(ex.muscleNames);
 const equipmentNames = $derived(ex.equipmentNames);
 const collator = $derived(new Intl.Collator(i18n.language, { sensitivity: 'base' }));
 
-const muscleOptions = $derived(
-	[...MUSCLES]
-		.sort((a, b) => collator.compare(muscleNames[a], muscleNames[b]))
-		.map((value) => ({ value, label: muscleNames[value] })),
-);
 const equipmentOptions = $derived(
 	[...EQUIPMENT]
 		.sort((a, b) => collator.compare(equipmentNames[a], equipmentNames[b]))
 		.map((value) => ({ value, label: equipmentNames[value] })),
 );
 
-const search = $derived(createSearch(exercises, i18n.language));
+const search = $derived(createSearch(data?.exercises ?? [], i18n.language, [...used, ...COMMON]));
 const filtered = $derived(
 	search({
 		query,
@@ -91,6 +108,22 @@ const filtered = $derived(
 	}),
 );
 const trimmedQuery = $derived(query.trim());
+const chosen = $derived(new Set(current));
+const sections = $derived.by(() => {
+	if (trimmedQuery || muscle || equipment) return [{ title: '', items: filtered, start: 0 }];
+	// `filtered` has the used ones first, then the common ones, then the others.
+	const mine = new Set(used);
+	const common = new Set(COMMON);
+	const firstNotMine = filtered.findIndex(({ id }) => !mine.has(id));
+	const afterMine = firstNotMine < 0 ? filtered.length : firstNotMine;
+	const firstOther = filtered.findIndex(({ id }) => !mine.has(id) && !common.has(id));
+	const afterCommon = firstOther < 0 ? filtered.length : firstOther;
+	return [
+		{ title: ex.mostUsed, items: filtered.slice(0, afterMine), start: 0 },
+		{ title: ex.common, items: filtered.slice(afterMine, afterCommon), start: afterMine },
+		{ title: ex.more, items: filtered.slice(afterCommon), start: afterCommon },
+	].filter(({ items }) => items.length > 0);
+});
 
 const searchId = $props.id();
 
@@ -108,6 +141,7 @@ function rowMeta(item: Exercise): string {
 	}
 	if (item.equipment) parts.push(equipmentNames[item.equipment]);
 	if (item.custom) parts.push(ex.custom);
+	if (chosen.has(item.id)) parts.push(ex.added);
 	return parts.join(' · ');
 }
 
@@ -123,11 +157,10 @@ function scrollToFirstRow() {
 function loadList() {
 	const request = ++loadRequest;
 	failed = false;
-	loadExercises()
-		.then(async (list) => {
+	loadPicker()
+		.then(async (latest) => {
 			if (request !== loadRequest) return;
-			exercises = list;
-			loaded = true;
+			data = latest;
 			if (pendingScrollY !== null) {
 				const target = pendingScrollY;
 				pendingScrollY = null;
@@ -139,7 +172,7 @@ function loadList() {
 		})
 		.catch(() => {
 			if (request !== loadRequest) return;
-			failed = true;
+			failed = !loaded;
 		});
 }
 
@@ -189,7 +222,7 @@ $effect(() => {
 		</Button>
 	{/snippet}
 
-	<div bind:this={wrapperEl} class="-mt-6 flex flex-col">
+	<div bind:this={wrapperEl} class="-mt-5 flex flex-col">
 		<div
 			bind:this={controlsEl}
 			class="sticky-controls sticky z-10 flex flex-col gap-2 bg-ground py-2"
@@ -211,23 +244,34 @@ $effect(() => {
 				<Icon name="search" class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
 			</div>
 
-			<div class="grid grid-cols-2 gap-2">
-				<Select
-					label={ex.muscle}
-					bind:value={muscle}
-					onchange={scrollToFirstRow}
-					options={muscleOptions}
-					emptyLabel={ex.any}
-					labelInside
-				/>
-				<Select
-					label={ex.equipment}
+			<div class="filters flex gap-2 overflow-x-auto">
+				<select
 					bind:value={equipment}
 					onchange={scrollToFirstRow}
-					options={equipmentOptions}
-					emptyLabel={ex.any}
-					labelInside
-				/>
+					aria-label={ex.equipment}
+					data-chosen={equipment ? '' : undefined}
+					class="chip equipment shrink-0"
+				>
+					<option value="">{ex.equipment}</option>
+					{#each equipmentOptions as option (option.value)}
+						<option value={option.value}>{option.label}</option>
+					{/each}
+				</select>
+				<fieldset aria-label={ex.muscle} class="flex min-w-0 shrink-0 gap-2">
+					{#each MUSCLE_ORDER as value (value)}
+						<button
+							type="button"
+							aria-pressed={muscle === value}
+							onclick={() => {
+								muscle = muscle === value ? '' : value;
+								scrollToFirstRow();
+							}}
+							class="chip pressable shrink-0"
+						>
+							{muscleNames[value]}
+						</button>
+					{/each}
+				</fieldset>
 			</div>
 
 			{#if selectError}
@@ -255,39 +299,58 @@ $effect(() => {
 				{/if}
 			</div>
 		{:else if loaded}
-			<VirtualList
-				items={filtered}
-				itemHeight={ROW_HEIGHT}
-				label={title}
-				class="rounded-card bg-surface"
-			>
-				{#snippet row(item, index)}
-					{#if onSelect}
-						<button
-							type="button"
-							onclick={() => onSelect(item)}
-							class={['exercise-row pressable', index > 0 && 'divided']}
+			<div class="flex flex-col gap-5">
+				{#each sections as { title: heading, items, start } (heading)}
+					<section class="flex flex-col gap-2" aria-label={heading || title}>
+						{#if heading}
+							<h2 class="px-1 text-sm leading-5 font-semibold text-ink-2">{heading}</h2>
+						{/if}
+						<VirtualList
+							{items}
+							itemHeight={ROW_HEIGHT}
+							top={start * ROW_HEIGHT}
+							label={heading || title}
+							class="rounded-card bg-surface"
 						>
-							{@render content(item)}
-						</button>
-					{:else}
-						<a
-							href={`/exercises/${encodeURIComponent(item.id)}`}
-							class={['exercise-row pressable opens', index > 0 && 'divided']}
-						>
-							{@render content(item)}
-						</a>
-					{/if}
-				{/snippet}
-			</VirtualList>
-		{:else}
-			<Skeleton class="overflow-hidden rounded-card bg-surface">
-				{#each Array.from({ length: 8 }).keys() as index (index)}
-					<div class="flex h-16 flex-col justify-center gap-2 px-4">
-						<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
-						<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
-					</div>
+							{#snippet row(item, index)}
+								{#if onSelect}
+									<button
+										type="button"
+										onclick={() => onSelect(item)}
+										class={[
+											'exercise-row pressable',
+											index > 0 && 'divided',
+											chosen.has(item.id) && 'added',
+										]}
+									>
+										{@render content(item)}
+									</button>
+								{:else}
+									<a
+										href={`/exercises/${encodeURIComponent(item.id)}`}
+										class={['exercise-row pressable opens', index > 0 && 'divided']}
+									>
+										{@render content(item)}
+									</a>
+								{/if}
+							{/snippet}
+						</VirtualList>
+					</section>
 				{/each}
+			</div>
+		{:else}
+			<Skeleton>
+				<div class="mb-2 flex h-5 items-center px-1">
+					<div class="h-3 w-28 rounded-chip bg-fill"></div>
+				</div>
+				<div class="overflow-hidden rounded-card bg-surface">
+					{#each Array.from({ length: 8 }).keys() as index (index)}
+						<div class="flex h-16 flex-col justify-center gap-2 px-4">
+							<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+							<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
+						</div>
+					{/each}
+				</div>
 			</Skeleton>
 		{/if}
 	</div>
@@ -296,6 +359,43 @@ $effect(() => {
 <style>
 .safe-top-shield {
 	height: env(safe-area-inset-top);
+}
+
+/* To both edges of the screen, so it's clear that there is more to the side. */
+.filters {
+	margin-inline: -1rem;
+	padding-inline: 1rem;
+	scroll-padding-inline: 1rem;
+	scrollbar-width: none;
+}
+
+/* A mouse can't swipe, and there is room. */
+@media (min-width: 40rem) {
+	.filters {
+		flex-wrap: wrap;
+	}
+
+	.filters fieldset {
+		display: contents;
+	}
+}
+
+.filters .chip {
+	min-height: 2.75rem;
+	white-space: nowrap;
+}
+
+.equipment {
+	field-sizing: content;
+	appearance: none;
+	padding-right: 2.25rem;
+	background:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%2385858d' d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E")
+		no-repeat right 0.75rem center / 1.25rem;
+}
+
+.equipment[data-chosen] {
+	background-color: var(--color-primary);
 }
 
 .sticky-controls {

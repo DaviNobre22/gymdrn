@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
+import { warmPicker } from '#lib/exercises/warm.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { takeRoutineNotice, takeRoutineStarted } from '#lib/routines/list-state.ts';
 import StartRoutines from '#lib/routines/StartRoutines.svelte';
@@ -126,6 +127,10 @@ $effect(() => {
 	optionsSheet?.close();
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
+});
+
+$effect(() => {
+	if (workoutStore.status === 'open') return warmPicker('/workout/add', i18n.language);
 });
 
 function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {

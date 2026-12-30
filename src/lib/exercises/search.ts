@@ -68,63 +68,79 @@ function everyTermStartsWord(name: FoldedName, terms: readonly string[]): boolea
 	return true;
 }
 
-/** Prepares the exercises for one language, so that each search only compares text. */
-export function createSearch(
-	exercises: readonly Exercise[],
-	language: Language,
-): (filters: Filters) => Exercise[] {
+/** Folding and sorting every name takes long enough to feel, so one list is only prepared once. */
+const prepared = new WeakMap<readonly Exercise[], Partial<Record<Language, Entry[]>>>();
+
+function prepare(exercises: readonly Exercise[], language: Language): Entry[] {
+	const languages = prepared.get(exercises) ?? {};
+	prepared.set(exercises, languages);
+	const ready = languages[language];
+	if (ready) return ready;
 	const otherLanguage: Language = language === 'pt' ? 'en' : 'pt';
 	const collator = new Intl.Collator(language, { sensitivity: 'base' });
-	const entries: Entry[] = exercises
+	const entries = exercises
 		.map((exercise) => ({
 			exercise,
 			active: fold(exercise[language]),
 			other: fold(exercise[otherLanguage]),
 		}))
 		.sort((a, b) => collator.compare(a.exercise[language], b.exercise[language]));
+	languages[language] = entries;
+	return entries;
+}
 
-	return (filters: Filters): Exercise[] => {
-		const { muscle, equipment } = filters;
-		const query = fold(filters.query);
+/**
+ * Prepares the exercises for one language, so that each search only compares text.
+ * The `known` ids come first, in their order, and the others in alphabetical order.
+ */
+export function createSearch(
+	exercises: readonly Exercise[],
+	language: Language,
+	known: readonly string[] = [],
+): (filters: Filters) => Exercise[] {
+	const alphabetical = prepare(exercises, language);
+	const places = new Map([...new Set(known)].map((id, place) => [id, place]));
+	const placeOf = ({ exercise }: Entry) => places.get(exercise.id) ?? known.length;
+	const entries =
+		known.length === 0 ? alphabetical : alphabetical.toSorted((a, b) => placeOf(a) - placeOf(b));
 
-		if (query.words.length === 0) {
-			if (!muscle && !equipment) return entries.map((entry) => entry.exercise);
-			const result: Exercise[] = [];
-			for (const entry of entries) {
-				if (equipment && entry.exercise.equipment !== equipment) continue;
-				if (muscle && !entry.exercise.primary.includes(muscle)) continue;
-				result.push(entry.exercise);
-			}
-			return result;
-		}
+	return ({ query: text, muscle, equipment }: Filters): Exercise[] => {
+		const query = fold(text);
+		const terms = query.words;
+		const singleTerm = terms.length === 1;
 
+		const all: Exercise[] = [];
+		const wholeName: Exercise[] = [];
+		const knownWords: Exercise[] = [];
 		const startsName: Exercise[] = [];
 		const startsWords: Exercise[] = [];
 		const otherActive: Exercise[] = [];
 		const otherLanguageMatches: Exercise[] = [];
-		const terms = query.words;
-		const singleTerm = terms.length === 1;
+
+		const groupOf = ({ exercise, active, other }: Entry): Exercise[] | null => {
+			if (terms.length === 0) return all;
+			if (!matchesAll(active, terms)) return matchesAll(other, terms) ? otherLanguageMatches : null;
+			if (active.spaced === query.spaced) return wholeName;
+			const start =
+				active.spaced.startsWith(query.spaced) ||
+				(singleTerm && active.tight.startsWith(query.tight));
+			if (!start && !everyTermStartsWord(active, terms)) return otherActive;
+			if (places.has(exercise.id)) return knownWords;
+			return start ? startsName : startsWords;
+		};
 
 		for (const entry of entries) {
 			if (equipment && entry.exercise.equipment !== equipment) continue;
 			if (muscle && !entry.exercise.primary.includes(muscle)) continue;
-
-			if (matchesAll(entry.active, terms)) {
-				if (
-					entry.active.spaced.startsWith(query.spaced) ||
-					(singleTerm && entry.active.tight.startsWith(query.tight))
-				) {
-					startsName.push(entry.exercise);
-				} else if (everyTermStartsWord(entry.active, terms)) {
-					startsWords.push(entry.exercise);
-				} else {
-					otherActive.push(entry.exercise);
-				}
-			} else if (matchesAll(entry.other, terms)) {
-				otherLanguageMatches.push(entry.exercise);
-			}
+			groupOf(entry)?.push(entry.exercise);
 		}
-
-		return startsName.concat(startsWords, otherActive, otherLanguageMatches);
+		return all.concat(
+			wholeName,
+			knownWords,
+			startsName,
+			startsWords,
+			otherActive,
+			otherLanguageMatches,
+		);
 	};
 }

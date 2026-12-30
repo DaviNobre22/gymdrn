@@ -3,6 +3,7 @@ import { onMount, tick, untrack } from 'svelte';
 import type { RoutineExercise, WorkoutSet } from '#lib/db/types.ts';
 import { loadExercises } from '#lib/exercises/library.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
+import { warmPicker } from '#lib/exercises/warm.ts';
 import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
@@ -154,6 +155,8 @@ $effect(() => {
 		clearStartingTimer();
 	};
 });
+
+$effect(() => warmPicker('/routines/[id]/add', i18n.language));
 
 $effect(() => {
 	const target = pendingReveal;

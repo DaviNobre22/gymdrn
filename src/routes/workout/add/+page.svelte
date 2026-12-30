@@ -52,6 +52,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 		title={w.addExerciseTitle}
 		back={{ href: '/', label: w.back }}
 		createQuery="add=1"
+		current={workoutStore.workout?.exerciseIds ?? []}
 		onSelect={handleSelect}
 		{selectError}
 	/>

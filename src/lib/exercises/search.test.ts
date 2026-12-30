@@ -37,6 +37,22 @@ test('no query lists everything in alphabetical order of the language shown', ()
 	expect(find('', 'pt').at(-1)).toBe('Triceps Pushdown');
 });
 
+test('the exercises people know come first, unless another one is named exactly', () => {
+	// Someone's own exercise can be a common one too: its first place counts.
+	const known = ['Dumbbell_Bench_Press', 'Triceps_Pushdown', 'Dumbbell_Bench_Press'];
+	const search = createSearch(all, 'en', known);
+	const names = (query: string, muscle: Filters['muscle'] = null) =>
+		search({ query, muscle, equipment: null }).map((e) => e.en);
+	expect(names('').slice(0, 3)).toEqual([
+		'Dumbbell Bench Press',
+		'Triceps Pushdown',
+		'Band Assisted Pull-Up',
+	]);
+	expect(names('', 'chest')).toEqual(['Dumbbell Bench Press', 'Bench Press']);
+	expect(names('ben')).toEqual(['Dumbbell Bench Press', 'Bench Press']);
+	expect(names('bench press')).toEqual(['Bench Press', 'Dumbbell Bench Press']);
+});
+
 test('ignores accents, capitals and punctuation', () => {
 	for (const query of ['tríceps pul', 'TRICEPS PUL', 'triceps  pul ', 'trÍceps, pul']) {
 		expect(find(query, 'pt')).toEqual(['Triceps Pushdown']);
