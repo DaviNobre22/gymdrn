@@ -56,46 +56,67 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 	});
 }
 
-test('with forced colours the current set still looks different', async ({ page }) => {
-	await page.emulateMedia({ forcedColors: 'active' });
-	await seed(page);
-	await page.goto('/');
-	await expect(page.locator('main fieldset').first()).toBeVisible();
-	await still(page);
-	const numbers = await page.locator('main fieldset').evaluateAll((rows) =>
-		rows.map((row) => {
-			const number = row.querySelector('button');
-			return {
-				current: row.getAttribute('aria-current') === 'step',
-				color: number ? getComputedStyle(number).backgroundColor : '',
-			};
-		}),
-	);
-	const current = numbers.filter((number) => number.current);
-	expect(current).toHaveLength(1);
-	expect(numbers.filter(({ color }) => color === current[0]?.color)).toHaveLength(1);
-});
+for (const media of [
+	{ colorScheme: 'light' },
+	{ colorScheme: 'dark' },
+	{ forcedColors: 'active' },
+] as const) {
+	const [look] = Object.values(media);
+	test(`the current set has a number of its own colour, and no box (${look})`, async ({ page }) => {
+		await page.emulateMedia(media);
+		await seed(page);
+		await page.goto('/');
+		await expect(page.locator('main fieldset').first()).toBeVisible();
+		await still(page);
+		const rows = await page.locator('main fieldset').evaluateAll((all) =>
+			all.map((row) => {
+				const number = row.querySelector('button');
+				const { outlineStyle, borderStyle, borderWidth, boxShadow } = getComputedStyle(row);
+				return {
+					current: row.getAttribute('aria-current') === 'step',
+					color: number ? getComputedStyle(number).backgroundColor : '',
+					boxed:
+						outlineStyle !== 'none' ||
+						(borderStyle !== 'none' && borderWidth !== '0px') ||
+						boxShadow !== 'none',
+				};
+			}),
+		);
+		expect(rows.filter(({ boxed }) => boxed)).toEqual([]);
+		const current = rows.filter((row) => row.current);
+		expect(current).toHaveLength(1);
+		expect(rows.filter(({ color }) => color === current[0]?.color)).toHaveLength(1);
+	});
+}
 
-/** The green band behind each done set, and the controls it holds. */
-const bandsOfDoneSets = () =>
-	[...document.querySelectorAll('main section:first-of-type fieldset')]
+/** The green band behind each done set of the first exercise, and its distance to what the row holds. */
+const bandsOfDoneSets = () => {
+	const probe = document.body.appendChild(document.createElement('i'));
+	probe.style.backgroundColor = 'var(--color-accent-soft)';
+	const green = getComputedStyle(probe).backgroundColor;
+	probe.remove();
+	return [...document.querySelectorAll('main section:first-of-type fieldset')]
 		.filter((row) => row.querySelector('[aria-pressed="true"]'))
 		.map((row) => {
 			const box = row.getBoundingClientRect();
 			const band = getComputedStyle(row, '::before');
-			const controls = [...row.querySelectorAll('button, input')].map((control) =>
-				control.getBoundingClientRect(),
+			const held = [...row.querySelectorAll(':scope > :not(legend)')].map((part) =>
+				part.getBoundingClientRect(),
 			);
 			const px = Number.parseFloat;
+			const top = box.top + px(band.top);
+			const bottom = box.bottom - px(band.bottom);
 			return {
-				opacity: band.opacity,
-				top: box.top + px(band.top),
-				bottom: box.bottom - px(band.bottom),
-				left: Math.min(...controls.map(({ left }) => left)) - (box.left + px(band.left)),
-				right: box.right - px(band.right) - Math.max(...controls.map(({ right }) => right)),
+				look: { opacity: band.opacity, green: band.backgroundColor === green },
+				...{ top, bottom },
+				above: Math.min(...held.map((part) => part.top)) - top,
+				below: bottom - Math.max(...held.map((part) => part.bottom)),
+				left: Math.min(...held.map((part) => part.left)) - (box.left + px(band.left)),
+				right: box.right - px(band.right) - Math.max(...held.map((part) => part.right)),
 				corners: [band.borderTopLeftRadius, band.borderBottomLeftRadius].map(px),
 			};
 		});
+};
 
 test('done sets share one green band, larger than their controls', async ({ page }) => {
 	await seed(page);
@@ -110,13 +131,38 @@ test('done sets share one green band, larger than their controls', async ({ page
 	await still(page);
 	const [first, second, ...others] = await page.evaluate(bandsOfDoneSets);
 	expect(others).toEqual([]);
-	for (const band of [first, second]) {
-		expect(band).toMatchObject({ opacity: '1', left: 6, right: 6 });
-	}
+	const look = { opacity: '1', green: true };
+	expect(first).toMatchObject({ look, left: 6, right: 6, above: 6, corners: [18, 0] });
+	expect(second).toMatchObject({ look, left: 6, right: 6, below: 6, corners: [0, 18] });
 	expect(first?.bottom).toBe(second?.top);
-	expect(first?.corners).toEqual([18, 0]);
-	expect(second?.corners).toEqual([0, 18]);
 });
+
+/** The lower end of the first set's band, where the second one joins it. */
+const lookAtJoin = () => {
+	const row = document.querySelector('main fieldset');
+	if (!row) return { bottom: '', corner: '' };
+	const { bottom, borderBottomLeftRadius } = getComputedStyle(row, '::before');
+	return { bottom, corner: borderBottomLeftRadius };
+};
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+	test(`the bands of two sets join and part smoothly (${reducedMotion})`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion });
+		await seed(page);
+		await page.goto('/');
+		const done = page.getByRole('main').getByRole('button', { name: 'Done', exact: true });
+		await done.first().tap();
+		await expect(done.first()).toHaveAttribute('aria-pressed', 'true');
+		await still(page);
+		for (const joined of [true, false]) {
+			const frames = await framesOf(page, lookAtJoin, () => done.nth(1).tap(), 700);
+			const end = joined ? { bottom: '-4px', corner: '0px' } : { bottom: '0px', corner: '18px' };
+			expect(frames.at(-1)).toMatchObject(end);
+			expect(between(frames.map(({ bottom }) => bottom)).length).toBeGreaterThan(0);
+			expect(between(frames.map(({ corner }) => corner)).length).toBeGreaterThan(0);
+		}
+	});
+}
 
 /** Before the page opens. The reads are slow only once `data-slow` says so. */
 async function prepareSlowReads(page: Page) {
