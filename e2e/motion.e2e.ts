@@ -321,12 +321,13 @@ test.describe('with motion', () => {
 		await page.evaluate(() => {
 			const link = Object.assign(document.createElement('a'), { href: '/history?again' });
 			document.body.append(link);
+			let clicked = false;
 			const look = () => {
-				if (location.pathname !== '/history') return requestAnimationFrame(look);
-				if (!location.search) link.click();
-				else {
-					history.back();
-					return;
+				if (location.search) return history.back();
+				// Once: a second click could land after going back, and open it again.
+				if (location.pathname === '/history' && !clicked) {
+					clicked = true;
+					link.click();
 				}
 				requestAnimationFrame(look);
 			};
