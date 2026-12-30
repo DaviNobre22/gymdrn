@@ -98,6 +98,7 @@ export interface Person {
 	name: string;
 	isOwner: boolean;
 	phones: Phone[];
+	agents: ConnectedAgent[];
 	/** When their unused code stops working, if they have one. */
 	codeExpiresAt: number | null;
 }

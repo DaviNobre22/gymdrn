@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type {
 	Account,
 	ApiError,
+	ConnectedAgent,
 	NewCode,
 	Person,
 	Phone,
@@ -25,6 +26,7 @@ export interface Session {
 }
 
 export const LAST_SEEN_INTERVAL_MS = 60 * 60 * 1000;
+export const IDLE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const SMALL_BODY_BYTES = 10 * 1024;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
@@ -149,23 +151,6 @@ function retryAfterSeconds(resetsAt: number, now: number): number {
 	return Math.max(1, Math.ceil((resetsAt - now) / 1000));
 }
 
-export async function checkAttemptLimit(
-	env: Env,
-	key: string,
-	now: number,
-	maxAttempts = MAX_ATTEMPTS,
-): Promise<AttemptResult> {
-	const db = drizzle(env.DB, { schema });
-	const [existing] = await db
-		.select({ count: schema.attempts.count, resetsAt: schema.attempts.resetsAt })
-		.from(schema.attempts)
-		.where(eq(schema.attempts.key, key));
-	if (existing && existing.resetsAt > now && existing.count >= maxAttempts) {
-		return { allowed: false, retryAfter: retryAfterSeconds(existing.resetsAt, now) };
-	}
-	return { allowed: true };
-}
-
 export async function countAttempt(
 	env: Env,
 	key: string,
@@ -203,6 +188,70 @@ export async function countAttempt(
 	return { allowed: true };
 }
 
+export async function countAttemptPair(
+	env: Env,
+	first: { key: string; maxAttempts: number },
+	second: { key: string; maxAttempts: number },
+	now: number,
+): Promise<AttemptResult> {
+	// Shared fixed windows keep an address from resetting before the global window does.
+	const resetsAt = (Math.floor(now / ATTEMPT_WINDOW_MS) + 1) * ATTEMPT_WINDOW_MS;
+	const result = await env.DB.prepare(
+		`INSERT INTO attempts (key, count, resets_at)
+		 SELECT ?, 1, ?
+		 WHERE NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		   AND NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		 UNION
+		 SELECT ?, 1, ?
+		 WHERE NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		   AND NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		 ON CONFLICT(key) DO UPDATE SET
+		   count = CASE WHEN resets_at <= ? THEN 1 ELSE count + 1 END,
+		   resets_at = CASE WHEN resets_at <= ? THEN ? ELSE resets_at END`,
+	)
+		.bind(
+			first.key,
+			resetsAt,
+			first.key,
+			now,
+			first.maxAttempts,
+			second.key,
+			now,
+			second.maxAttempts,
+			second.key,
+			resetsAt,
+			first.key,
+			now,
+			first.maxAttempts,
+			second.key,
+			now,
+			second.maxAttempts,
+			now,
+			now,
+			resetsAt,
+		)
+		.run();
+
+	if ((result.meta.changes ?? 0) === 0) {
+		const { results } = await env.DB.prepare(
+			'SELECT key, count, resets_at FROM attempts WHERE key IN (?, ?)',
+		)
+			.bind(first.key, second.key)
+			.all<{ key: string; count: number; resets_at: number }>();
+		let retryAfter = 0;
+		for (const limit of [first, second]) {
+			const row = results.find((entry) => entry.key === limit.key);
+			if (row && row.resets_at > now && row.count >= limit.maxAttempts) {
+				retryAfter = Math.max(retryAfter, retryAfterSeconds(row.resets_at, now));
+			}
+		}
+		return { allowed: false, retryAfter: retryAfter || retryAfterSeconds(resetsAt, now) };
+	}
+
+	await env.DB.prepare('DELETE FROM attempts WHERE resets_at <= ?').bind(now).run();
+	return { allowed: true };
+}
+
 async function matchingRepeat(
 	env: Env,
 	inviteSessionId: string | null,
@@ -231,12 +280,6 @@ async function signIn(c: AppContext): Promise<Response> {
 	if (!body) return apiError(c, 'invalid', 400);
 
 	const now = Date.now();
-	const limit = await countAttempt(c.env, addressKey(c.req.header('CF-Connecting-IP')), now);
-	if (!limit.allowed) {
-		c.header('Retry-After', String(limit.retryAfter));
-		return apiError(c, 'too-many', 429);
-	}
-
 	const codeHash = await hashCode(body.code);
 	if (!codeHash) return apiError(c, 'code', 401);
 	const tokenHash = await sha256Hex(body.token);
@@ -339,8 +382,9 @@ async function listPeople(c: AppContext): Promise<Response> {
 	const session = requireOwner(await requireSession(c), c);
 	if (session instanceof Response) return session;
 	const now = Date.now();
+	const cutoff = now - IDLE_TTL_MS;
 	const db = drizzle(c.env.DB, { schema });
-	const [userRows, sessionRows, inviteRows] = await db.batch([
+	const [userRows, sessionRows, agentRows, inviteRows] = await db.batch([
 		db
 			.select({
 				id: schema.users.id,
@@ -359,6 +403,17 @@ async function listPeople(c: AppContext): Promise<Response> {
 			})
 			.from(schema.sessions)
 			.orderBy(asc(schema.sessions.createdAt), asc(schema.sessions.id)),
+		db
+			.select({
+				id: schema.agents.id,
+				userId: schema.agents.userId,
+				name: schema.agents.name,
+				createdAt: schema.agents.createdAt,
+				lastSeenAt: schema.agents.lastSeenAt,
+			})
+			.from(schema.agents)
+			.where(gt(schema.agents.lastSeenAt, cutoff))
+			.orderBy(asc(schema.agents.createdAt), asc(schema.agents.id)),
 		db
 			.select({
 				userId: schema.invites.userId,
@@ -381,6 +436,18 @@ async function listPeople(c: AppContext): Promise<Response> {
 		phonesByUser.set(row.userId, list);
 	}
 
+	const agentsByUser = new Map<string, ConnectedAgent[]>();
+	for (const row of agentRows) {
+		const list = agentsByUser.get(row.userId) ?? [];
+		list.push({
+			id: row.id,
+			name: row.name,
+			createdAt: row.createdAt,
+			lastSeenAt: row.lastSeenAt,
+		});
+		agentsByUser.set(row.userId, list);
+	}
+
 	const expiryByUser = new Map<string, number>();
 	for (const row of inviteRows) {
 		const prev = expiryByUser.get(row.userId);
@@ -392,6 +459,7 @@ async function listPeople(c: AppContext): Promise<Response> {
 		name: user.name,
 		isOwner: user.isOwner,
 		phones: phonesByUser.get(user.id) ?? [],
+		agents: agentsByUser.get(user.id) ?? [],
 		codeExpiresAt: expiryByUser.get(user.id) ?? null,
 	}));
 	return c.json(people);

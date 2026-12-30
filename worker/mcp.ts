@@ -4,13 +4,13 @@ import type { Hono } from 'hono';
 import {
 	type AppContext,
 	type Env,
+	IDLE_TTL_MS,
 	isPlainObject,
 	LAST_SEEN_INTERVAL_MS,
 	readToken,
 } from './accounts';
-import { callTool, TOOLS } from './agent-tools';
+import { findTool, runTool, TOOLS } from './agent-tools';
 import { sha256Hex } from './codes';
-import { IDLE_TTL_MS } from './oauth';
 import * as schema from './schema';
 
 const MODERN_VERSION = '2026-07-28';
@@ -21,7 +21,14 @@ const LEGACY_VERSION_SET = new Set<string>(LEGACY_VERSIONS);
 const MAX_BODY_BYTES = 64 * 1024;
 const DISCOVER_TTL_MS = 3_600_000;
 const PROTOCOL_VERSION_META = 'io.modelcontextprotocol/protocolVersion';
+const CLIENT_CAPABILITIES_META = 'io.modelcontextprotocol/clientCapabilities';
 const SERVER_INFO_META = 'io.modelcontextprotocol/serverInfo';
+const USER_DAILY_ROWS = 1_000_000;
+const TOTAL_DAILY_ROWS = 3_000_000;
+const RESERVE_ROWS = 30_000;
+const MIN_CALL_ROWS = 500;
+const DAILY_LIMIT_MESSAGE =
+	'The daily limit for AI agents is used up. It starts again at 00:00 UTC. The gymdrn app itself still works.';
 const SERVER_INFO = { name: 'gymdrn', version: '0.0.1' };
 const INSTRUCTIONS =
 	'Read-only access to the user’s gymdrn workout tracker: exercise library (English and Portuguese), routines, past workouts, and per-exercise progress and personal records. Weights are in kg, set durations in seconds, and timestamps are ISO 8601 UTC. In routines, a null weight means "same as last time".';
@@ -139,21 +146,117 @@ function decodeHeaderValue(value: string | undefined): string | null {
 	}
 }
 
+function nextUtcMidnight(now: number): number {
+	return new Date(now).setUTCHours(24, 0, 0, 0);
+}
+
+async function reserveKey(
+	db: D1Database,
+	key: string,
+	now: number,
+	resetsAt: number,
+	amount: number,
+	limit: number,
+): Promise<number | null> {
+	const { results } = await db
+		.prepare(
+			`INSERT INTO attempts (key, count, resets_at)
+			 VALUES (?, ?, ?)
+			 ON CONFLICT(key) DO UPDATE SET
+			   count = CASE WHEN resets_at <= ? THEN ? ELSE count + ? END,
+			   resets_at = CASE WHEN resets_at <= ? THEN ? ELSE resets_at END
+			 WHERE resets_at <= ? OR count + ? <= ?
+			 RETURNING resets_at`,
+		)
+		.bind(key, amount, resetsAt, now, amount, amount, now, resetsAt, now, amount, limit)
+		.all<{ resets_at: number }>();
+	return results[0]?.resets_at ?? null;
+}
+
+async function settleKey(
+	db: D1Database,
+	key: string,
+	resetsAt: number,
+	delta: number,
+): Promise<void> {
+	await db
+		.prepare('UPDATE attempts SET count = MAX(0, count + ?) WHERE key = ? AND resets_at = ?')
+		.bind(delta, key, resetsAt)
+		.run();
+}
+
+async function reserveToolRows(
+	db: D1Database,
+	userId: string,
+	now: number,
+): Promise<{ userKey: string; userResetsAt: number; allKey: string; allResetsAt: number } | null> {
+	const userKey = `agent-rows:${userId}`;
+	const allKey = 'agent-rows:all';
+	const resetsAt = nextUtcMidnight(now);
+
+	const { results } = await db
+		.prepare('SELECT key, count, resets_at FROM attempts WHERE key IN (?, ?)')
+		.bind(userKey, allKey)
+		.all<{ key: string; count: number; resets_at: number }>();
+
+	const usedToday = (key: string) => {
+		const row = results.find((entry) => entry.key === key);
+		return row && row.resets_at > now ? row.count : 0;
+	};
+	if (
+		usedToday(userKey) + RESERVE_ROWS > USER_DAILY_ROWS ||
+		usedToday(allKey) + RESERVE_ROWS > TOTAL_DAILY_ROWS
+	) {
+		return null;
+	}
+
+	const userResetsAt = await reserveKey(db, userKey, now, resetsAt, RESERVE_ROWS, USER_DAILY_ROWS);
+	if (userResetsAt === null) {
+		return null;
+	}
+	const allResetsAt = await reserveKey(db, allKey, now, resetsAt, RESERVE_ROWS, TOTAL_DAILY_ROWS);
+	if (allResetsAt === null) {
+		await settleKey(db, userKey, userResetsAt, -RESERVE_ROWS);
+		return null;
+	}
+	return { userKey, userResetsAt, allKey, allResetsAt };
+}
+
 async function handleToolCall(
 	db: D1Database,
 	userId: string,
 	requestId: JsonRpcId,
 	params: Record<string, unknown>,
 	modern: boolean,
+	now: number,
 ): Promise<Response> {
 	const toolName = Object.hasOwn(params, 'name') ? params.name : undefined;
-	if (typeof toolName !== 'string') {
+	const runner = typeof toolName === 'string' ? findTool(toolName) : null;
+	if (!runner) {
 		return rpcError(requestId, -32602, 'Unknown tool', 200);
 	}
+	const reservation = await reserveToolRows(db, userId, now);
+	if (!reservation) {
+		const refused = {
+			isError: true as const,
+			content: [{ type: 'text' as const, text: DAILY_LIMIT_MESSAGE }],
+		};
+		return rpcResult(requestId, modern ? modernResult({ ...refused }) : { ...refused });
+	}
 	const toolArgs = Object.hasOwn(params, 'arguments') ? params.arguments : undefined;
-	const result = await callTool(db, userId, toolName, toolArgs);
-	if (!result) return rpcError(requestId, -32602, 'Unknown tool', 200);
-	return rpcResult(requestId, modern ? modernResult({ ...result }) : { ...result });
+	const outcome = await runTool(runner, db, userId, toolArgs);
+	const delta = Math.max(MIN_CALL_ROWS, outcome.rowsRead) - RESERVE_ROWS;
+	if (delta !== 0) {
+		try {
+			await Promise.all([
+				settleKey(db, reservation.userKey, reservation.userResetsAt, delta),
+				settleKey(db, reservation.allKey, reservation.allResetsAt, delta),
+			]);
+		} catch (err) {
+			console.error(err instanceof Error ? (err.cause ?? err) : err);
+		}
+	}
+	return rpcResult(requestId, modern ? modernResult({ ...outcome.result }) : { ...outcome.result });
 }
 
 function modernResult(result: Record<string, unknown>, cacheable = false): Record<string, unknown> {
@@ -257,6 +360,9 @@ async function handleMcp(c: AppContext): Promise<Response> {
 		const isModern = hasMetaVersion || versionHeader === MODERN_VERSION;
 
 		if (isModern) {
+			if (hasMetaVersion && typeof metaVersion !== 'string') {
+				return rpcError(requestId, -32602, 'Invalid params', 400);
+			}
 			if (hasMetaVersion && metaVersion !== MODERN_VERSION) {
 				return rpcError(requestId, -32022, 'Unsupported protocol version', 400, {
 					supported: [...SUPPORTED_VERSIONS],
@@ -273,6 +379,9 @@ async function handleMcp(c: AppContext): Promise<Response> {
 						decodeHeaderValue(c.req.header('Mcp-Name')) !== params.name))
 			) {
 				return rpcError(requestId, -32020, 'Protocol header mismatch', 400);
+			}
+			if (!meta || !isPlainObject(meta[CLIENT_CAPABILITIES_META])) {
+				return rpcError(requestId, -32602, 'Invalid params', 400);
 			}
 
 			if (method === 'server/discover') {
@@ -292,7 +401,7 @@ async function handleMcp(c: AppContext): Promise<Response> {
 				return rpcResult(requestId, modernResult({ tools: TOOLS }, true));
 			}
 			if (method === 'tools/call') {
-				return await handleToolCall(c.env.DB, agent.userId, requestId, params, true);
+				return await handleToolCall(c.env.DB, agent.userId, requestId, params, true, now);
 			}
 			return rpcError(requestId, -32601, 'Method not found', 404);
 		}
@@ -323,7 +432,7 @@ async function handleMcp(c: AppContext): Promise<Response> {
 			return rpcResult(requestId, { tools: TOOLS });
 		}
 		if (method === 'tools/call') {
-			return await handleToolCall(c.env.DB, agent.userId, requestId, params, false);
+			return await handleToolCall(c.env.DB, agent.userId, requestId, params, false, now);
 		}
 		return rpcError(requestId, -32601, 'Method not found', 200);
 	} catch (err) {

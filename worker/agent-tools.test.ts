@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { fiveYears } from '../src/lib/db/five-years';
 import type { SyncDocument } from '../src/lib/sync/protocol';
 import {
@@ -30,6 +30,10 @@ beforeEach(async () => {
 	bia = await server.signIn((await server.invite(owner, 'Bia')).code);
 	agent = await server.connectAgent(ana.userId);
 	other = await server.connectAgent(bia.userId);
+	await server.DB.prepare('DELETE FROM attempts').run();
+});
+afterEach(() => {
+	vi.useRealTimers();
 });
 afterAll(() => server?.stop());
 
@@ -104,6 +108,32 @@ async function save(...documents: SyncDocument[]) {
 	expect(results.filter(({ refused }) => refused)).toEqual([]);
 }
 
+const plannedSets = (count: number) =>
+	Array.from({ length: count }, () => ({ kind: 'weight', weight: 60, reps: 8, seconds: null }));
+
+/** Rows counted today for one person's agents, or for `all`. */
+async function used(who: string): Promise<number> {
+	const row = await server.DB.prepare('SELECT count FROM attempts WHERE key = ?')
+		.bind(`agent-rows:${who}`)
+		.first<{ count: number }>();
+	return row?.count ?? 0;
+}
+
+const midnight = (now = Date.now()) => new Date(now).setUTCHours(24, 0, 0, 0);
+
+async function setUsed(who: string, count: number): Promise<void> {
+	await server.DB.prepare(
+		'INSERT OR REPLACE INTO attempts (key, count, resets_at) VALUES (?, ?, ?)',
+	)
+		.bind(`agent-rows:${who}`, count, midnight())
+		.run();
+}
+
+const LIMIT = 'The daily limit for AI agents is used up.';
+const PERSON = 1_000_000;
+const EVERYBODY = 3_000_000;
+const RESERVED = 30_000;
+
 function routine(id: string, more: object = {}): SyncDocument {
 	const document = routineDocument(id);
 	return { kind: 'routines', data: { ...document.data, ...more } };
@@ -159,13 +189,20 @@ test('custom exercises come first, and deleted ones not at all', async () => {
 test('routines are listed in the order of the app', async () => {
 	await save(
 		routine('b', { name: 'Second', order: 2 }),
-		routine('a', { name: 'First', order: 1 }),
+		routine('a', {
+			name: 'First',
+			order: 1,
+			exercises: [
+				{ exerciseId: BENCH, sets: plannedSets(2) },
+				{ exerciseId: CRUNCH, sets: plannedSets(3) },
+			],
+		}),
 		routine('gone', { name: 'Removed', order: 0, deleted: true }),
 	);
 	const at = new Date(1000).toISOString();
 	expect(await use('list_routines')).toEqual({
 		routines: [
-			{ id: 'a', name: 'First', exercises: 1, sets: 1, updatedAt: at },
+			{ id: 'a', name: 'First', exercises: 2, sets: 5, updatedAt: at },
 			{ id: 'b', name: 'Second', exercises: 1, sets: 1, updatedAt: at },
 		],
 	});
@@ -438,6 +475,12 @@ test('answers stay small with 5 years of workouts', async () => {
 		expect(text.length).toBeLessThan(30_000);
 	}
 
+	const before = await used(ana.userId);
+	const read = await rowsRead('exercise_progress', { exerciseId: BENCH });
+	const cost = (await used(ana.userId)) - before;
+	expect(cost, 'a call costs what it read').toBeGreaterThan(1000);
+	expect(Math.abs(cost - read), 'give or take the counting itself').toBeLessThan(20);
+
 	// The free plan reads 5 million rows a day for everybody, and every set looked at is one.
 	expect(await rowsRead('exercise_progress', { exerciseId: BENCH })).toBeLessThan(8_000);
 	for (const exerciseId of ['nothing', 'weight', 'Push A', '%']) {
@@ -445,3 +488,183 @@ test('answers stay small with 5 years of workouts', async () => {
 	}
 	expect(await rowsRead('list_workouts', { limit: 10 })).toBeLessThan(2_500);
 }, 60_000);
+
+test('every call counts, with at least 500 rows, and only calls of tools', async () => {
+	const all = await used('all');
+	await use('list_routines');
+	expect(await used(ana.userId)).toBe(500);
+	await use(
+		'search_exercises',
+		{ query: 'press' },
+		await server.connectAgent(ana.userId, 'ChatGPT'),
+	);
+	expect(await used(ana.userId), 'all agents of a person together').toBe(1000);
+	expect(await used('all')).toBe(all + 1000);
+	expect(await used(bia.userId)).toBe(0);
+	const { body, headers } = legacy('tools/list');
+	await server.fetchApi('/mcp', {
+		method: 'POST',
+		headers: { ...headers, Authorization: `Bearer ${agent.token}` },
+		body: JSON.stringify(body),
+	});
+	expect(await used(ana.userId)).toBe(1000);
+	const row = await server.DB.prepare('SELECT resets_at FROM attempts WHERE key = ?')
+		.bind(`agent-rows:${ana.userId}`)
+		.first<{ resets_at: number }>();
+	expect(row?.resets_at).toBe(midnight());
+});
+
+test('an agent in a loop is stopped until 00:00 UTC, and nobody else is', async () => {
+	const end = midnight();
+	vi.useFakeTimers({ toFake: ['Date'], now: end - 600_000 });
+	await setUsed(ana.userId, PERSON - RESERVED);
+	await use('list_routines');
+	const full = PERSON - RESERVED + 500;
+	expect(await used(ana.userId)).toBe(full);
+	const all = await used('all');
+	const { isError, text } = await raw('list_routines', {});
+	expect(isError).toBe(true);
+	expect(text).toContain(LIMIT);
+	expect(text).toContain('00:00 UTC');
+	expect(await used(ana.userId), 'a refused call writes nothing').toBe(full);
+	expect(await used('all')).toBe(all);
+	await use('list_routines', {}, other);
+	vi.setSystemTime(end + 1000);
+	await use('list_routines');
+	expect(await used(ana.userId)).toBe(500);
+});
+
+test('everybody together has a limit too', async () => {
+	await setUsed('all', EVERYBODY - RESERVED + 1);
+	expect((await raw('list_routines', {})).text).toContain(LIMIT);
+	expect(await used(ana.userId)).toBe(0);
+	expect(await used('all')).toBe(EVERYBODY - RESERVED + 1);
+	await server.DB.prepare('DELETE FROM attempts').run();
+	await use('list_routines');
+});
+
+test('calls sent together can not pass the limit', async () => {
+	for (const [who, limit] of [
+		[ana.userId, PERSON],
+		['all', EVERYBODY],
+	] as const) {
+		await server.DB.prepare('DELETE FROM attempts').run();
+		await setUsed(who, limit - 2 * RESERVED);
+		const calls = await Promise.all(Array.from({ length: 8 }, () => raw('list_routines', {})));
+		const passed = calls.filter(({ isError }) => !isError).length;
+		// One that ends early makes room again, so a few may follow, one after the other.
+		expect(passed, who).toBeGreaterThanOrEqual(2);
+		expect(await used(who), who).toBe(limit - 2 * RESERVED + passed * 500);
+		const second = who === 'all' ? ana.userId : 'all';
+		expect(await used(second), 'both count the same').toBe(passed * 500);
+	}
+});
+
+test('a call that fails on our side still counts', async () => {
+	const { DB } = server.env;
+	server.env.DB = {
+		prepare(sql: string) {
+			if (/FROM records/.test(sql)) throw new Error('down');
+			return DB.prepare(sql);
+		},
+	} as unknown as D1Database;
+	const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		const { body, headers } = legacy('tools/call', { name: 'list_routines', arguments: {} });
+		await server.fetchApi('/mcp', {
+			method: 'POST',
+			headers: { ...headers, Authorization: `Bearer ${agent.token}` },
+			body: JSON.stringify(body),
+		});
+	} finally {
+		server.env.DB = DB;
+		error.mockRestore();
+	}
+	expect(await used(ana.userId)).toBe(RESERVED);
+});
+
+test('an answer is not lost when its cost can not be saved', async () => {
+	const { DB } = server.env;
+	server.env.DB = {
+		prepare(sql: string) {
+			if (/UPDATE attempts/i.test(sql) && !/INSERT/i.test(sql)) throw new Error('down');
+			return DB.prepare(sql);
+		},
+	} as unknown as D1Database;
+	const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		expect(await use('list_routines')).toEqual({ routines: [] });
+		expect(error).toHaveBeenCalled();
+	} finally {
+		server.env.DB = DB;
+		error.mockRestore();
+	}
+	expect(await used(ana.userId)).toBe(RESERVED);
+});
+
+test('a call that starts just before 00:00 UTC is settled in the day that counted it', async () => {
+	const end = midnight();
+	for (const who of [ana.userId, 'all']) await setUsed(who, 500);
+	await server.DB.prepare('UPDATE attempts SET resets_at = ?')
+		.bind(end + 86_400_000)
+		.run();
+	vi.useFakeTimers({ toFake: ['Date'], now: end - 1 });
+	await use('list_routines');
+	for (const who of [ana.userId, 'all']) expect(await used(who), who).toBe(1000);
+});
+
+test('a call that reads more than was reserved pays all of it', async () => {
+	const { DB } = server.env;
+	server.env.DB = {
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (!/FROM records/.test(sql)) return statement;
+			return {
+				bind: (...values: unknown[]) => ({
+					async all() {
+						const result = await statement.bind(...values).all();
+						return { ...result, meta: { ...result.meta, rows_read: 70_000 } };
+					},
+				}),
+			};
+		},
+	} as unknown as D1Database;
+	try {
+		await use('list_routines');
+	} finally {
+		server.env.DB = DB;
+	}
+	expect(await used(ana.userId)).toBe(70_000);
+	expect(await used('all')).toBe(70_000);
+});
+
+test('a call that is still running at 00:00 UTC does not change the new day', async () => {
+	const end = midnight();
+	vi.useFakeTimers({ toFake: ['Date'], now: end - 1000 });
+	const { DB } = server.env;
+	let held = false;
+	server.env.DB = {
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (held || !/FROM records/.test(sql)) return statement;
+			held = true;
+			return {
+				bind: (...values: unknown[]) => ({
+					async all() {
+						server.env.DB = DB;
+						vi.setSystemTime(end + 1000);
+						await use('list_routines');
+						return statement.bind(...values).all();
+					},
+				}),
+			};
+		},
+	} as unknown as D1Database;
+	try {
+		await use('list_routines');
+	} finally {
+		server.env.DB = DB;
+	}
+	expect(held).toBe(true);
+	for (const who of [ana.userId, 'all']) expect(await used(who), who).toBe(500);
+});

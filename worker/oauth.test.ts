@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import type { Person } from '../src/lib/sync/protocol';
 import { routineDocument } from '../src/lib/sync/test/documents';
 import {
 	appApi,
@@ -51,6 +52,8 @@ function at(time: number): void {
 	vi.useFakeTimers({ toFake: ['Date'], now: time });
 }
 const later = (ms: number) => at(Date.now() + ms);
+/** So that no new 15 minutes begin in the middle of a test. */
+const atWindowStart = () => at(Math.ceil(Date.now() / (15 * MINUTE)) * 15 * MINUTE);
 
 const get = (path: string) => server.app.request(`${ORIGIN}${path}`, {}, server.env);
 const tokens = async (response: Response) => {
@@ -350,6 +353,7 @@ test('a page loaded again after the approval still brings the code', async () =>
 });
 
 test('everybody together can open 30 pages in 15 minutes', async () => {
+	atWindowStart();
 	const waiting = await openPage(server);
 	for (let i = 1; i < 30; i++) expect((await openPage(server)).response.status).toBe(200);
 	const { response } = await openPage(server);
@@ -366,6 +370,7 @@ test('everybody together can open 30 pages in 15 minutes', async () => {
 }, 20_000);
 
 test('one address can open 10 pages in 15 minutes, and another is not held back', async () => {
+	atWindowStart();
 	const address = '203.0.113.7';
 	for (let i = 0; i < 10; i++) {
 		expect((await openPage(server, CLAUDE, {}, address)).response.status).toBe(200);
@@ -385,6 +390,85 @@ test('one address can open 10 pages in 15 minutes, and another is not held back'
 	later(16 * MINUTE);
 	expect((await openPage(server, CLAUDE, {}, address)).response.status).toBe(200);
 }, 20_000);
+
+test('addresses of the same IPv6 network count together', async () => {
+	atWindowStart();
+	const from = async (address: string) =>
+		(await openPage(server, CLAUDE, {}, address)).response.status;
+	for (let i = 0; i < 10; i++) expect(await from(`2001:db8:1:2::${i + 1}`)).toBe(200);
+	expect(await from('2001:db8:1:2:a:b:c:d')).toBe(429);
+	expect(await from('2001:db8:1:3::1')).toBe(200);
+}, 20_000);
+
+test('pages opened at the same time can not pass the limit either', async () => {
+	atWindowStart();
+	for (let i = 0; i < 29; i++) await openPage(server);
+	const saved = await tries();
+	const pages = await Promise.all(Array.from({ length: 12 }, () => openPage(server)));
+	expect(pages.filter(({ response }) => response.status === 200)).toHaveLength(1);
+	expect(await tries(), 'and the refused write nothing').toEqual({
+		rows: saved.rows + 1,
+		sum: saved.sum + 2,
+	});
+}, 20_000);
+
+test('one address opening many pages at once does not use up the ones of everybody', async () => {
+	atWindowStart();
+	const address = '203.0.113.9';
+	const pages = await Promise.all(
+		Array.from({ length: 30 }, () => openPage(server, CLAUDE, {}, address)),
+	);
+	expect(pages.filter(({ response }) => response.status === 200)).toHaveLength(10);
+	expect(await tries(), 'and the refused write nothing').toEqual({ rows: 2, sum: 20 });
+	expect((await openPage(server)).response.status).toBe(200);
+}, 20_000);
+
+test('one address never gets more than its 10 of everybody’s 30, whenever it comes', async () => {
+	const address = '203.0.113.10';
+	const open = async (times: number) => {
+		for (let i = 0; i < times; i++) await openPage(server, CLAUDE, {}, address);
+	};
+	atWindowStart();
+	later(5 * MINUTE);
+	await openPage(server);
+	later(MINUTE);
+	await open(1);
+	later(14.5 * MINUTE);
+	await openPage(server);
+	await open(9);
+	later(MINUTE);
+	await open(10);
+	const all = await server.DB.prepare("SELECT count FROM attempts WHERE key = 'oauth:all'").first<{
+		count: number;
+	}>();
+	expect(all?.count).toBeLessThanOrEqual(11);
+}, 20_000);
+
+/** Every row in `attempts`, and all they count together. */
+async function tries() {
+	return server.DB.prepare(
+		'SELECT count(*) AS rows, coalesce(sum(count), 0) AS sum FROM attempts',
+	).first<{ rows: number; sum: number }>() as Promise<{ rows: number; sum: number }>;
+}
+
+test('a number that is taken is drawn again', async () => {
+	const real = crypto.getRandomValues.bind(crypto);
+	let same = 2;
+	vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+		if (array instanceof Uint32Array && same > 0) {
+			same--;
+			array.fill(7);
+			return array;
+		}
+		return real(array);
+	});
+	const [first, second] = [await openPage(server), await openPage(server)];
+	expect(same, 'both drew the same one').toBe(0);
+	expect(first.number).toBe('000007');
+	expect(second.response.status).toBe(200);
+	expect(second.number).toMatch(/^\d{6}$/);
+	expect(second.number).not.toBe(first.number);
+});
 
 test('a number belongs to the first person who types it', async () => {
 	const { number } = await openPage(server);
@@ -576,6 +660,74 @@ test('a lost answer, or two at once, end with the same tokens', async () => {
 	expect((await mcp(server, again.access_token)).status).toBe(200);
 });
 
+/** Renews with `refresh`, and does `meanwhile` in the moment before the new tokens are saved. */
+async function renewSlowly(refresh: string, meanwhile: () => Promise<void>): Promise<Response> {
+	const { DB } = server;
+	let held = false;
+	server.env.DB = {
+		batch: DB.batch.bind(DB),
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (held || !/update agents\s+set token_hash/i.test(sql)) return statement;
+			held = true;
+			return {
+				bind: (...values: unknown[]) => ({
+					async run() {
+						server.env.DB = DB;
+						await meanwhile();
+						return statement.bind(...values).run();
+					},
+				}),
+			};
+		},
+	} as D1Database;
+	const response = await renew(server, refresh);
+	server.env.DB = DB;
+	expect(held).toBe(true);
+	return response;
+}
+
+test('of two at once, the slower one gets the same tokens even when they are in use already', async () => {
+	const first = await connect(server, phone);
+	let winner: Tokens | undefined;
+	const slower = await renewSlowly(first.refresh_token, async () => {
+		winner = await tokens(await renew(server, first.refresh_token));
+		expect((await mcp(server, winner.access_token)).status).toBe(200);
+	});
+	expect(tokenPair(await tokens(slower))).toEqual(tokenPair(winner as Tokens));
+	await refused(await renew(server, first.refresh_token), 'invalid_grant');
+	expect((await renew(server, (winner as Tokens).refresh_token)).status).toBe(200);
+});
+
+test('also with the old refresh token in the last minute', async () => {
+	const first = await connect(server, phone);
+	await tokens(await renew(server, first.refresh_token));
+	later(HOUR - MINUTE / 2);
+	let winner: Tokens | undefined;
+	const slower = await renewSlowly(first.refresh_token, async () => {
+		winner = await tokens(await renew(server, first.refresh_token));
+		expect((await mcp(server, winner.access_token)).status).toBe(200);
+	});
+	expect(tokenPair(await tokens(slower))).toEqual(tokenPair(winner as Tokens));
+});
+
+test('a slower one gets nothing once the agent was ended, or has gone further', async () => {
+	const app = appApi(server, phone);
+	const ended = await connect(server, phone);
+	const [agent] = await app.list();
+	const none = await renewSlowly(ended.refresh_token, async () => {
+		await app.end(agent?.id ?? '');
+	});
+	await refused(none, 'invalid_grant');
+
+	const first = await connect(server, phone);
+	const older = await renewSlowly(first.refresh_token, async () => {
+		const second = await tokens(await renew(server, first.refresh_token));
+		await tokens(await renew(server, second.refresh_token));
+	});
+	await refused(older, 'invalid_grant');
+});
+
 test('the answer that comes again says how long it still lasts', async () => {
 	const first = await connect(server, phone);
 	const second = await tokens(await renew(server, first.refresh_token));
@@ -652,6 +804,38 @@ test.each([
 	expect(tokenPair(again)).toEqual(tokenPair(during));
 });
 
+test('an agent that keeps renewing has to wait, and keeps its connection', async () => {
+	let { refresh_token } = await connect(server, phone);
+	for (let i = 0; i < 20; i++) {
+		({ refresh_token } = await tokens(await renew(server, refresh_token)));
+	}
+	const row = () => server.DB.prepare('SELECT * FROM agents ORDER BY created_at DESC').first();
+	const [agent, saved] = [await row(), await tries()];
+	const waiting = await renew(server, refresh_token);
+	expect(waiting.status).toBe(429);
+	expect(Number(waiting.headers.get('Retry-After'))).toBeGreaterThan(0);
+	expect(waiting.headers.get('Cache-Control')).toBe('no-store');
+	expect(await waiting.json(), 'not invalid_grant, or the app forgets it').toEqual({
+		error: 'temporarily_unavailable',
+	});
+	expect([await row(), await tries()], 'a refused one writes nothing').toEqual([agent, saved]);
+	const other = await connect(server, await person('Caio'));
+	expect((await renew(server, other.refresh_token)).status).toBe(200);
+	later(16 * MINUTE);
+	const next = await tokens(await renew(server, refresh_token));
+	expect((await mcp(server, next.access_token)).status).toBe(200);
+}, 20_000);
+
+test('the same answer again is never refused', async () => {
+	const first = await connect(server, phone);
+	const second = await tokens(await renew(server, first.refresh_token));
+	for (let i = 0; i < 25; i++) {
+		expect(tokenPair(await tokens(await renew(server, first.refresh_token)))).toEqual(
+			tokenPair(second),
+		);
+	}
+}, 20_000);
+
 test('access lasts an hour, and the test token for the owner has no end', async () => {
 	const { access_token, refresh_token } = await connect(server, phone);
 	const { userId } = await server.signIn((await server.invite(owner)).code);
@@ -700,6 +884,43 @@ test('each person sees and ends only their own agents', async () => {
 	expect((await mcp(server, access_token)).status).toBe(401);
 	await refused(await renew(server, refresh_token), 'invalid_grant');
 	expect(await ana.list()).toHaveLength(1);
+});
+
+test('the owner sees and ends the agents of everybody', async () => {
+	const { id: ana, code } = await server.invite(owner, 'Ana');
+	const { token: anas } = await server.signIn(code);
+	const { access_token } = await connect(server, anas);
+	await connect(server, anas, CHATGPT);
+	const people = async () =>
+		(await (await server.call('GET', '/api/people', { token: owner })).json()) as Person[];
+	const agents = async () => (await people()).find(({ id }) => id === ana)?.agents;
+	const [claude, chatgpt] = (await agents()) ?? [];
+	expect(claude).toEqual({
+		id: expect.any(String),
+		name: 'Claude',
+		createdAt: expect.any(Number),
+		lastSeenAt: expect.any(Number),
+	});
+	expect(chatgpt?.name).toBe('ChatGPT');
+	expect((await people()).every((person) => Array.isArray(person.agents))).toBe(true);
+	expect((await appApi(server, phone).end(claude?.id ?? '')).status, 'others can not').toBe(204);
+	expect(await agents()).toHaveLength(2);
+	expect((await appApi(server, owner).end(claude?.id ?? '')).status).toBe(204);
+	expect((await agents())?.map(({ name }) => name)).toEqual(['ChatGPT']);
+	expect((await mcp(server, access_token)).status).toBe(401);
+	later(91 * DAY);
+	expect(await agents(), 'not one that is out by itself').toEqual([]);
+});
+
+test('connecting removes the agents this person has not used for 90 days', async () => {
+	const other = await person('Caio');
+	await connect(server, phone);
+	await connect(server, other);
+	const before = (await count('agents')) ?? 0;
+	later(91 * DAY);
+	await connect(server, phone, CHATGPT);
+	expect(await count('agents'), 'one gone, one new').toBe(before);
+	expect((await appApi(server, phone).list()).map(({ name }) => name)).toEqual(['ChatGPT']);
 });
 
 test('ending an agent while it renews leaves it ended', async () => {
@@ -754,6 +975,8 @@ test('no code, token or browser secret is saved as it is', async () => {
 });
 
 test('old requests are cleared, and a removed person leaves nothing', async () => {
+	// Other tests leave some from a time they made up.
+	await server.DB.prepare('DELETE FROM agent_requests').run();
 	const { id, code } = await server.invite(owner, 'Gone');
 	const gone = (await server.signIn(code)).token;
 	const { refresh_token } = await connect(server, gone);

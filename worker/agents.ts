@@ -7,13 +7,14 @@ import {
 	apiError,
 	countAttempt,
 	type Env,
+	IDLE_TTL_MS,
 	isPlainObject,
 	limitBody,
 	readJson,
 	requireSession,
 	SMALL_BODY_BYTES,
 } from './accounts';
-import { IDLE_TTL_MS, knownApp } from './oauth';
+import { knownApp } from './oauth';
 import * as schema from './schema';
 
 const NUMBER_PATTERN = /^\d{6}$/;
@@ -131,7 +132,11 @@ async function deleteAgent(c: AppContext): Promise<Response> {
 	const db = drizzle(c.env.DB, { schema });
 	await db
 		.delete(schema.agents)
-		.where(and(eq(schema.agents.id, id), eq(schema.agents.userId, session.userId)));
+		.where(
+			session.isOwner
+				? eq(schema.agents.id, id)
+				: and(eq(schema.agents.id, id), eq(schema.agents.userId, session.userId)),
+		);
 	return c.body(null, 204);
 }
 

@@ -229,10 +229,19 @@ interface ExerciseInfo {
 	kind: Kind | null;
 }
 
+type RowCounter = (rows: number) => void;
+
+async function runAll<T>(statement: D1PreparedStatement, count: RowCounter): Promise<T[]> {
+	const result = await statement.all<T>();
+	count(result.meta?.rows_read ?? 0);
+	return result.results;
+}
+
 async function resolveExercises(
 	db: D1Database,
 	userId: string,
 	exerciseIds: Iterable<string>,
+	count: RowCounter,
 ): Promise<Map<string, ExerciseInfo>> {
 	const resolved = new Map<string, ExerciseInfo>();
 	const missing: string[] = [];
@@ -250,15 +259,17 @@ async function resolveExercises(
 	}
 
 	if (missing.length > 0) {
-		const { results } = await db
-			.prepare(
-				`SELECT id, json_extract(data, '$.data.name') AS name, json_extract(data, '$.data.kind') AS kind
-				 FROM records
-				 WHERE user_id = ? AND kind = 'customExercises'
-				   AND id IN (SELECT value FROM json_each(?))`,
-			)
-			.bind(userId, JSON.stringify(missing))
-			.all<{ id: string; name: string; kind: Kind }>();
+		const results = await runAll<{ id: string; name: string; kind: Kind }>(
+			db
+				.prepare(
+					`SELECT id, json_extract(data, '$.data.name') AS name, json_extract(data, '$.data.kind') AS kind
+					 FROM records
+					 WHERE user_id = ? AND kind = 'customExercises'
+					   AND id IN (SELECT value FROM json_each(?))`,
+				)
+				.bind(userId, JSON.stringify(missing)),
+			count,
+		);
 		for (const row of results) {
 			resolved.set(row.id, { en: row.name, pt: row.name, kind: row.kind });
 		}
@@ -306,6 +317,7 @@ async function searchExercises(
 	db: D1Database,
 	userId: string,
 	args: Record<string, unknown>,
+	count: RowCounter,
 ): Promise<ToolResult> {
 	const extra = findUnexpectedKey(args, SEARCH_KEYS);
 	if (extra !== null) {
@@ -336,21 +348,23 @@ async function searchExercises(
 		equipment = args.equipment as Equipment;
 	}
 
-	const { results } = await db
-		.prepare(
-			`SELECT
-				id,
-				json_extract(data, '$.data.name') AS name,
-				json_extract(data, '$.data.kind') AS kind,
-				json_extract(data, '$.data.equipment') AS equipment,
-				json_extract(data, '$.data.primaryMuscles') AS primary_muscles,
-				json_extract(data, '$.data.secondaryMuscles') AS secondary_muscles
-			 FROM records
-			 WHERE user_id = ? AND kind = 'customExercises'
-			   AND json_extract(data, '$.data.deleted') = 0`,
-		)
-		.bind(userId)
-		.all<CustomExerciseRow>();
+	const results = await runAll<CustomExerciseRow>(
+		db
+			.prepare(
+				`SELECT
+					id,
+					json_extract(data, '$.data.name') AS name,
+					json_extract(data, '$.data.kind') AS kind,
+					json_extract(data, '$.data.equipment') AS equipment,
+					json_extract(data, '$.data.primaryMuscles') AS primary_muscles,
+					json_extract(data, '$.data.secondaryMuscles') AS secondary_muscles
+				 FROM records
+				 WHERE user_id = ? AND kind = 'customExercises'
+				   AND json_extract(data, '$.data.deleted') = 0`,
+			)
+			.bind(userId),
+		count,
+	);
 
 	const filters = { query, muscle, equipment };
 	const customExercises = results.map(customToExercise);
@@ -370,30 +384,39 @@ async function listRoutines(
 	db: D1Database,
 	userId: string,
 	args: Record<string, unknown>,
+	count: RowCounter,
 ): Promise<ToolResult> {
 	const extra = findUnexpectedKey(args, NO_KEYS);
 	if (extra !== null) {
 		return toolError(`Unknown argument "${extra}". list_routines takes no arguments.`);
 	}
 
-	const { results } = await db
-		.prepare(
-			`SELECT
-				id,
-				json_extract(data, '$.data.name') AS name,
-				json_array_length(data, '$.data.exercises') AS exercises,
-				(
-					SELECT COALESCE(SUM(json_array_length(value, '$.sets')), 0)
-					FROM json_each(records.data, '$.data.exercises')
-				) AS sets,
-				json_extract(data, '$.data.updatedAt') AS updated_at
-			 FROM records
-			 WHERE user_id = ? AND kind = 'routines'
-			   AND json_extract(data, '$.data.deleted') = 0
-			 ORDER BY json_extract(data, '$.data.order') ASC, id ASC`,
-		)
-		.bind(userId)
-		.all<{ id: string; name: string; exercises: number; sets: number; updated_at: number }>();
+	const results = await runAll<{
+		id: string;
+		name: string;
+		exercises: number;
+		sets: number;
+		updated_at: number;
+	}>(
+		db
+			.prepare(
+				`SELECT
+					id,
+					json_extract(data, '$.data.name') AS name,
+					json_array_length(data, '$.data.exercises') AS exercises,
+					(
+						SELECT COALESCE(SUM(json_array_length(value, '$.sets')), 0)
+						FROM json_each(records.data, '$.data.exercises')
+					) AS sets,
+					json_extract(data, '$.data.updatedAt') AS updated_at
+				 FROM records
+				 WHERE user_id = ? AND kind = 'routines'
+				   AND json_extract(data, '$.data.deleted') = 0
+				 ORDER BY json_extract(data, '$.data.order') ASC, id ASC`,
+			)
+			.bind(userId),
+		count,
+	);
 
 	return toolOk({
 		routines: results.map((row) => ({
@@ -410,6 +433,7 @@ async function getRoutine(
 	db: D1Database,
 	userId: string,
 	args: Record<string, unknown>,
+	count: RowCounter,
 ): Promise<ToolResult> {
 	const extra = findUnexpectedKey(args, ROUTINE_KEYS);
 	if (extra !== null) {
@@ -421,14 +445,16 @@ async function getRoutine(
 		return toolError('"id" must be a non-empty string. Call list_routines to see valid IDs.');
 	}
 
-	const row = await db
-		.prepare(
-			`SELECT data FROM records
-			 WHERE user_id = ? AND kind = 'routines' AND id = ?
-			   AND json_extract(data, '$.data.deleted') = 0`,
-		)
-		.bind(userId, id)
-		.first<{ data: string }>();
+	const [row] = await runAll<{ data: string }>(
+		db
+			.prepare(
+				`SELECT data FROM records
+				 WHERE user_id = ? AND kind = 'routines' AND id = ?
+				   AND json_extract(data, '$.data.deleted') = 0`,
+			)
+			.bind(userId, id),
+		count,
+	);
 	if (!row) {
 		return toolError('Routine not found. Call list_routines to see valid routine IDs.');
 	}
@@ -438,6 +464,7 @@ async function getRoutine(
 		db,
 		userId,
 		routine.exercises.map((exercise) => exercise.exerciseId),
+		count,
 	);
 
 	return toolOk({
@@ -460,6 +487,7 @@ async function listWorkouts(
 	db: D1Database,
 	userId: string,
 	args: Record<string, unknown>,
+	count: RowCounter,
 ): Promise<ToolResult> {
 	const extra = findUnexpectedKey(args, WORKOUT_KEYS);
 	if (extra !== null) {
@@ -516,7 +544,7 @@ async function listWorkouts(
 				)
 				.bind(userId, limit + 1);
 
-	const { results } = await statement.all<{ id: string; data: string }>();
+	const results = await runAll<{ id: string; data: string }>(statement, count);
 	const hasMore = results.length > limit;
 	const pageRows = hasMore ? results.slice(0, limit) : results;
 	const parsed = pageRows.map((row) => (JSON.parse(row.data) as { data: SharedWorkout }).data);
@@ -527,7 +555,7 @@ async function listWorkouts(
 			if (!set.deleted && set.doneAt !== null) exerciseIds.add(set.exerciseId);
 		}
 	}
-	const names = await resolveExercises(db, userId, exerciseIds);
+	const names = await resolveExercises(db, userId, exerciseIds, count);
 
 	const workouts = parsed.map((workout) => {
 		const byExercise = new Map<string, SharedWorkout['sets']>();
@@ -573,20 +601,18 @@ async function listWorkouts(
 interface ProgressSetRow {
 	workout_id: string;
 	id: string;
-	exercise_id: string;
-	ord: number;
 	kind: Kind;
 	weight: number | null;
 	reps: number | null;
 	seconds: number | null;
 	done_at: number;
-	updated_at: number;
 }
 
 async function exerciseProgress(
 	db: D1Database,
 	userId: string,
 	args: Record<string, unknown>,
+	count: RowCounter,
 ): Promise<ToolResult> {
 	const extra = findUnexpectedKey(args, PROGRESS_KEYS);
 	if (extra !== null) {
@@ -600,32 +626,31 @@ async function exerciseProgress(
 		);
 	}
 
-	const [names, { results }] = await Promise.all([
-		resolveExercises(db, userId, [exerciseId]),
-		db
-			.prepare(
-				`SELECT
-					r.id AS workout_id,
-					json_extract(s.value, '$.id') AS id,
-					json_extract(s.value, '$.exerciseId') AS exercise_id,
-					json_extract(s.value, '$.order') AS ord,
-					json_extract(s.value, '$.kind') AS kind,
-					json_extract(s.value, '$.weight') AS weight,
-					json_extract(s.value, '$.reps') AS reps,
-					json_extract(s.value, '$.seconds') AS seconds,
-					json_extract(s.value, '$.doneAt') AS done_at,
-					json_extract(s.value, '$.updatedAt') AS updated_at
-				 FROM records r
-				 JOIN json_each(r.data, '$.data.sets') s
-				 WHERE r.user_id = ? AND r.kind = 'workouts'
-				   AND instr(r.data, ?) > 0
-				   AND json_extract(r.data, '$.data.deleted') = 0
-				   AND json_extract(s.value, '$.exerciseId') = ?
-				   AND json_extract(s.value, '$.deleted') = 0
-				   AND json_extract(s.value, '$.doneAt') IS NOT NULL`,
-			)
-			.bind(userId, `"exerciseId":${JSON.stringify(exerciseId)}`, exerciseId)
-			.all<ProgressSetRow>(),
+	const [names, results] = await Promise.all([
+		resolveExercises(db, userId, [exerciseId], count),
+		runAll<ProgressSetRow>(
+			db
+				.prepare(
+					`SELECT
+						r.id AS workout_id,
+						json_extract(s.value, '$.id') AS id,
+						json_extract(s.value, '$.kind') AS kind,
+						json_extract(s.value, '$.weight') AS weight,
+						json_extract(s.value, '$.reps') AS reps,
+						json_extract(s.value, '$.seconds') AS seconds,
+						json_extract(s.value, '$.doneAt') AS done_at
+					 FROM records r
+					 JOIN json_each(r.data, '$.data.sets') s
+					 WHERE r.user_id = ? AND r.kind = 'workouts'
+					   AND instr(r.data, ?) > 0
+					   AND json_extract(r.data, '$.data.deleted') = 0
+					   AND json_extract(s.value, '$.exerciseId') = ?
+					   AND json_extract(s.value, '$.deleted') = 0
+					   AND json_extract(s.value, '$.doneAt') IS NOT NULL`,
+				)
+				.bind(userId, `"exerciseId":${JSON.stringify(exerciseId)}`, exerciseId),
+			count,
+		),
 	]);
 
 	const info = names.get(exerciseId);
@@ -636,14 +661,14 @@ async function exerciseProgress(
 	const sets: WorkoutSet[] = results.map((row) => ({
 		id: row.id,
 		workoutId: row.workout_id,
-		exerciseId: row.exercise_id,
-		order: row.ord,
+		exerciseId,
+		order: 0,
 		kind: row.kind,
 		weight: row.weight,
 		reps: row.reps,
 		seconds: row.seconds,
 		doneAt: row.done_at,
-		updatedAt: row.updated_at,
+		updatedAt: 0,
 		deletedAt: null,
 	}));
 
@@ -684,38 +709,39 @@ async function exerciseProgress(
 	});
 }
 
-/** Runs one read-only tool for `userId`. Returns `null` when the tool name is unknown. */
-export async function callTool(
+export type ToolRunner = (
 	db: D1Database,
 	userId: string,
-	name: string,
-	rawArgs: unknown,
-): Promise<ToolResult | null> {
-	const args = rawArgs === undefined ? {} : rawArgs;
-	const isObject = isPlainObject(args);
+	args: Record<string, unknown>,
+	count: RowCounter,
+) => Promise<ToolResult>;
 
-	switch (name) {
-		case 'search_exercises':
-			return isObject
-				? searchExercises(db, userId, args)
-				: toolError('Arguments must be a JSON object.');
-		case 'list_routines':
-			return isObject
-				? listRoutines(db, userId, args)
-				: toolError('Arguments must be a JSON object.');
-		case 'get_routine':
-			return isObject
-				? getRoutine(db, userId, args)
-				: toolError('Arguments must be a JSON object.');
-		case 'list_workouts':
-			return isObject
-				? listWorkouts(db, userId, args)
-				: toolError('Arguments must be a JSON object.');
-		case 'exercise_progress':
-			return isObject
-				? exerciseProgress(db, userId, args)
-				: toolError('Arguments must be a JSON object.');
-		default:
-			return null;
-	}
+const TOOL_RUNNERS: Record<string, ToolRunner> = {
+	search_exercises: searchExercises,
+	list_routines: listRoutines,
+	get_routine: getRoutine,
+	list_workouts: listWorkouts,
+	exercise_progress: exerciseProgress,
+};
+
+export function findTool(name: string): ToolRunner | null {
+	return Object.hasOwn(TOOL_RUNNERS, name) ? (TOOL_RUNNERS[name] ?? null) : null;
+}
+
+/** Runs one read-only tool for `userId` and returns what it read. */
+export async function runTool(
+	runner: ToolRunner,
+	db: D1Database,
+	userId: string,
+	rawArgs: unknown,
+): Promise<{ result: ToolResult; rowsRead: number }> {
+	const args = rawArgs === undefined ? {} : rawArgs;
+	let rowsRead = 0;
+	const count: RowCounter = (rows) => {
+		rowsRead += rows;
+	};
+	const result = isPlainObject(args)
+		? await runner(db, userId, args, count)
+		: toolError('Arguments must be a JSON object.');
+	return { result, rowsRead };
 }

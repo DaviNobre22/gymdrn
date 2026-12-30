@@ -1,5 +1,5 @@
 import type { CallResult, Engine } from './engine';
-import type { ApiError, NewCode, Person, Phone } from './protocol';
+import type { ApiError, ConnectedAgent, NewCode, Person, Phone } from './protocol';
 
 export type PeopleResult<T> =
 	{ ok: true; data: T } | { ok: false; error: ApiError | 'offline' | 'failed' };
@@ -24,12 +24,21 @@ function parsePhone(raw: unknown): Phone | null {
 	return { id, phone, createdAt, lastSeenAt, current };
 }
 
+function parseAgent(raw: unknown): ConnectedAgent | null {
+	if (!isRecord(raw)) return null;
+	const { id, name, createdAt, lastSeenAt } = raw;
+	if (typeof id !== 'string' || id.length === 0) return null;
+	if (typeof name !== 'string') return null;
+	if (!isTimestamp(createdAt) || !isTimestamp(lastSeenAt)) return null;
+	return { id, name, createdAt, lastSeenAt };
+}
+
 export function parsePeople(raw: unknown): Person[] | null {
 	if (!Array.isArray(raw)) return null;
 	const people: Person[] = [];
 	for (const item of raw) {
 		if (!isRecord(item)) return null;
-		const { id, name, isOwner, phones, codeExpiresAt } = item;
+		const { id, name, isOwner, phones, agents, codeExpiresAt } = item;
 		if (typeof id !== 'string' || id.length === 0) return null;
 		if (typeof name !== 'string') return null;
 		if (typeof isOwner !== 'boolean') return null;
@@ -41,7 +50,16 @@ export function parsePeople(raw: unknown): Person[] | null {
 			if (!parsed) return null;
 			parsedPhones.push(parsed);
 		}
-		people.push({ id, name, isOwner, phones: parsedPhones, codeExpiresAt });
+		const parsedAgents: ConnectedAgent[] = [];
+		if (agents !== undefined) {
+			if (!Array.isArray(agents)) return null;
+			for (const rawAgent of agents) {
+				const parsed = parseAgent(rawAgent);
+				if (!parsed) return null;
+				parsedAgents.push(parsed);
+			}
+		}
+		people.push({ id, name, isOwner, phones: parsedPhones, agents: parsedAgents, codeExpiresAt });
 	}
 	return people;
 }
@@ -65,8 +83,9 @@ function unwrap<T>(result: CallResult, parse: (raw: unknown) => T | null): Peopl
 export async function listPeople(caller: Caller): Promise<PeopleResult<Person[]>> {
 	const result = unwrap(await caller.call('GET', '/api/people'), parsePeople);
 	if (!result.ok) return result;
-	for (const { phones } of result.data) {
+	for (const { phones, agents } of result.data) {
 		phones.sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt - a.lastSeenAt);
+		agents.sort((a, b) => b.lastSeenAt - a.lastSeenAt);
 	}
 	return result;
 }
