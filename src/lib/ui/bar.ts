@@ -10,12 +10,15 @@ export const fadeIn = (el: Element, from = '0'): Animation =>
 	el.animate({ opacity: [from, '1'] }, { duration: 160, easing: EASE });
 
 /** Put a removed element back on `body`, fade it out, and drop it. */
-export function fadeOut(el: HTMLElement): void {
+export function fadeOut(el: HTMLElement, done?: () => void): void {
 	el.inert = true;
 	el.dataset.leaving = '';
 	document.body.append(el);
 	// End keyframe only, so an element still arriving fades from its current opacity.
-	el.animate({ opacity: 0 }, { duration: 150, easing: EASE }).onfinish = () => el.remove();
+	el.animate({ opacity: 0 }, { duration: 150, easing: EASE }).onfinish = () => {
+		el.remove();
+		done?.();
+	};
 }
 
 /** Smooth a bar's arrival, swap, and exit. */
@@ -33,10 +36,7 @@ export function takePlace(bar: HTMLElement): () => void {
 		if (!previous) {
 			fadeIn(bar);
 			if (!reduced) {
-				bar.animate(
-					{ transform: ['translateY(12px)', 'translateY(0)'] },
-					{ duration: 220, easing: EASE },
-				);
+				bar.animate({ transform: ['translate(0,12px)', 'none'] }, { duration: 220, easing: EASE });
 			}
 		} else {
 			for (const child of bar.children) fadeIn(child);

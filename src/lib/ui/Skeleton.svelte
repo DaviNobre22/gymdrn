@@ -39,12 +39,12 @@ function watchSwap(shapes: HTMLDivElement) {
 	shown = shapes;
 	shownAt = path;
 
-	if (!reducedMotion()) {
-		shapes.lastElementChild?.animate(
-			{ opacity: 0.5 },
-			{ duration: 1400, easing: 'ease-in-out', direction: 'alternate', iterations: Infinity },
-		);
-	}
+	const breath = reducedMotion()
+		? null
+		: shapes.lastElementChild?.animate(
+				{ opacity: 0.5 },
+				{ duration: 1400, easing: 'ease-in-out', direction: 'alternate', iterations: Infinity },
+			);
 
 	// Queue after enter.ts's MutationObserver so this fade isn't overridden by the screen entrance.
 	if (!handedOver) {
@@ -57,24 +57,24 @@ function watchSwap(shapes: HTMLDivElement) {
 		if (shapes.isConnected) return;
 		observer.disconnect();
 		if (shown === shapes) shown = null;
-		if (location.pathname !== path) return;
-
-		const added = records.flatMap(({ addedNodes }) =>
-			[...addedNodes].filter((node): node is Element => node instanceof Element),
-		);
-		const nextMain = added.find((node) => node.localName === 'main');
-
 		let spot: Element | undefined;
-		for (const node of nextMain ? nextMain.children : added) {
-			if (getComputedStyle(node).position === 'fixed') continue;
-			let target: Element | undefined = node;
-			if (nextMain) {
-				// Keep Screen's title and back link still; fade only its action wrapper.
-				if (node.localName === 'header') target = node.lastElementChild?.children[1];
-				else spot ??= node;
-			} else if (added.some((other) => other !== node && other.contains(node))) continue;
-			else if (node.parentElement === parent) spot ??= node;
-			if (target && !node.getAnimations().length) fadeIn(target);
+		if (location.pathname === path) {
+			const added = records
+				.flatMap((record) => [...record.addedNodes])
+				.filter((node): node is Element => node instanceof Element);
+			const nextMain = added.find((node) => node.localName === 'main');
+
+			for (const node of nextMain?.children ?? added) {
+				if (getComputedStyle(node).position === 'fixed') continue;
+				let target: Element | undefined = node;
+				if (nextMain) {
+					// Keep Screen's title and back link still; fade only its action wrapper.
+					if (node.localName === 'header') target = node.lastElementChild?.children[1];
+					else spot ??= node;
+				} else if (added.some((other) => other !== node && other.contains(node))) continue;
+				else if (node.parentElement === parent) spot ??= node;
+				if (target && !node.getAnimations().length) fadeIn(target);
+			}
 		}
 
 		if (spot) {
@@ -82,8 +82,8 @@ function watchSwap(shapes: HTMLDivElement) {
 			delete shapes.dataset.skeleton;
 			// Cancel a negative top margin so leaving shapes stay where they sat.
 			shapes.style.cssText = `position:fixed;left:${rect.left}px;top:calc(${rect.top}px - ${getComputedStyle(spot).marginTop});width:${rect.width}px;z-index:0`;
-			fadeOut(shapes);
-		}
+			fadeOut(shapes, () => breath?.cancel());
+		} else breath?.cancel();
 	});
 	// Not disconnected in cleanup so the observer still receives the removal records.
 	observer.observe(host, { childList: true, subtree: true });
