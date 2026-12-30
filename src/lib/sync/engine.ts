@@ -151,6 +151,7 @@ function isValidDocument(value: unknown): value is SyncDocument {
 	return true;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 function parseSyncResponse(raw: unknown, sent: BatchItem[]): SyncResponse | null {
 	if (!isRecord(raw)) return null;
 	const { results, documents, cursor, more } = raw;
@@ -240,6 +241,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		toRefuse: OutboxAction[],
 	): Promise<boolean> {
 		if (toDrop.length === 0 && toRefuse.length === 0) return true;
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 		return db.transact(['meta', 'outbox'], 'readwrite', RELAXED, async (tx, done) => {
 			const account = await readMeta<StoredAccount | null>(tx, 'account');
 			if (account?.token !== token) return false;
@@ -272,6 +274,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		});
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 	async function readNextBatch(
 		token: string,
 	): Promise<{ ok: true; batch: BatchItem[] } | { ok: false; reason: 'signed-out' | 'failed' }> {
@@ -347,6 +350,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		finishCursor: number | null,
 		requeueAll: boolean,
 	): Promise<{ aborted: boolean; changed: boolean }> {
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 		return db.transact(WRITE_STORES, 'readwrite', RELAXED, async (tx, done) => {
 			const account = await readMeta<StoredAccount | null>(tx, 'account');
 			if (!account || account.token !== token) {
@@ -406,6 +410,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		});
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 	async function executeRun(): Promise<RunResult> {
 		let mustPull = true;
 
@@ -526,6 +531,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 
 	return {
 		async signIn(code: string, phone: string): Promise<SignInResult> {
+			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 			return withLock(async () => {
 				// As the server reads it, so a code typed in another way keeps its token.
 				const typed = code
@@ -651,6 +657,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		},
 
 		async status(): Promise<PhoneStatus> {
+			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 			return db.transact(['meta', 'outbox', 'workouts'], 'readonly', undefined, async (tx) => {
 				const [stored, ended, lastUserId, lastSyncedAt, entries, openRows] = (await Promise.all([
 					readMeta<StoredAccount | null>(tx, 'account'),
@@ -693,6 +700,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 			});
 		},
 
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 		async call(method: string, path: string, body?: unknown): Promise<CallResult> {
 			let account: StoredAccount | null | undefined;
 			try {

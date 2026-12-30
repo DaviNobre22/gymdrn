@@ -411,6 +411,7 @@ export class RoutineEditor {
 				['meta'],
 				'readwrite',
 				{ durability: 'strict' },
+				// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 				async (tx, done) => {
 					const store = tx.objectStore('meta');
 					const row = (await store.get(DRAFT_KEY)) as { key: string; value: Draft } | undefined;
@@ -457,6 +458,7 @@ export class RoutineEditor {
 	}
 
 	#mutate(build: (current: Routine) => Mutation | null | 'failed'): Promise<Result> {
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 		const job = this.#queue.then(async (): Promise<Result> => {
 			let wrote = false;
 			try {

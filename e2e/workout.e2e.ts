@@ -89,6 +89,7 @@ async function addHistory(page: Page) {
 					finishedAt,
 					exerciseIds: [...new Set(all.map(([exerciseId]) => exerciseId))],
 				},
+				// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 				sets: all.map(([exerciseId, kind, [first = 0, reps = 0]], index) => ({
 					id: newId(),
 					workoutId: id,
@@ -1369,6 +1370,7 @@ test('memory does not grow during a long workout', async ({ page, context }) => 
 	};
 	// Many more taps than 90 minutes need: every set marked, corrected and unmarked, 12 times.
 	const rounds = async (count: number) =>
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 		page.evaluate(async (times) => {
 			const boxes = [...document.querySelectorAll<HTMLElement>('main fieldset [aria-pressed]')];
 			if (boxes.length !== 15) throw new Error(`${boxes.length} sets`);

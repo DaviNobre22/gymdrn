@@ -1,14 +1,157 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
-	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-	"files": { "ignoreUnknown": true, "includes": ["**", "!worker/migrations/meta"] },
-	"formatter": { "indentStyle": "tab", "lineWidth": 100 },
-	"linter": { "rules": { "preset": "recommended" } },
-	"javascript": { "formatter": { "quoteStyle": "single" } },
-	"css": { "parser": { "tailwindDirectives": true } },
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"ignoreUnknown": true,
+		"includes": ["**", "!worker/migrations/meta"]
+	},
+	"formatter": {
+		"indentStyle": "tab",
+		"lineWidth": 100
+	},
+	"linter": {
+		"rules": {
+			"preset": "recommended",
+			"complexity": {
+				"noExcessiveCognitiveComplexity": "error"
+			},
+			"correctness": {
+				"noUnusedFunctionParameters": "error",
+				"noUnusedImports": "error",
+				"noUnusedVariables": "error"
+			},
+			"nursery": {
+				"noFloatingPromises": "error",
+				"noMisusedPromises": "error"
+			},
+			"style": {
+				"noNonNullAssertion": "error",
+				"useImportType": "error"
+			},
+			"suspicious": {
+				"noConsole": "error",
+				"noExplicitAny": "error",
+				"noImportCycles": "error",
+				"noTsIgnore": "error"
+			}
+		}
+	},
+	"javascript": {
+		"formatter": {
+			"quoteStyle": "single"
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
+	},
 	"html": {
 		"experimentalFullSupportEnabled": true,
-		"formatter": { "enabled": true }
+		"formatter": {
+			"enabled": true
+		}
 	},
-	"assist": { "actions": { "source": { "organizeImports": "on" } } }
+	"assist": {
+		"actions": {
+			"source": {
+				"organizeImports": "on"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["e2e/**", "scripts/**"],
+			"linter": {
+				"rules": {
+					"suspicious": {
+						"noConsole": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["worker/**"],
+			"linter": {
+				"rules": {
+					"suspicious": {
+						"noConsole": {
+							"level": "error",
+							"options": {
+								"allow": ["error", "warn"]
+							}
+						}
+					},
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"idb": "The worker has no browser database.",
+									"svelte": "The worker has no screens."
+								},
+								"patterns": [
+									{
+										"group": [
+											"**/src/**",
+											"!**/src/lib/db/types",
+											"!**/src/lib/exercises/data/list.json",
+											"!**/src/lib/exercises/search",
+											"!**/src/lib/exercises/types",
+											"!**/src/lib/history/progress",
+											"!**/src/lib/sync/merge",
+											"!**/src/lib/sync/protocol"
+										],
+										"message": "The worker may import only the app files listed in biome.json, which run without a browser."
+									},
+									{
+										"group": ["#lib/**", "$app/**", "svelte/**"],
+										"message": "This is app code: it does not run in the worker."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["worker/**/*.test.ts", "worker/test/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["**/worker", "**/worker/**"],
+										"message": "The app must not load server code. Share types through src/lib/sync/protocol.ts."
+									},
+									{
+										"group": ["hono", "hono/**", "drizzle-orm", "drizzle-orm/**"],
+										"message": "This library is for the worker: it would only make the app bigger."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		}
+	]
 }

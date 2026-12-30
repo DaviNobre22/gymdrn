@@ -58,23 +58,14 @@ function assertValidNumbers(put: Changes): void {
 
 function assertNoConflict(put: Changes, remove: Removals): void {
 	for (const table of TABLES) {
-		const removed = remove[table];
-		const added = put[table];
-		if (!removed?.length || !added?.length) continue;
-		const putIds = new Set(added.map((record) => record.id));
-		for (const id of removed) {
-			if (putIds.has(id)) {
-				throw new Error(`Cannot both put and remove ${table} record ${id}`);
-			}
-		}
+		const removed = new Set(remove[table]);
+		const both = put[table]?.find((record) => removed.has(record.id));
+		if (both) throw new Error(`Cannot both put and remove ${table} record ${both.id}`);
 	}
-	if (put.sets?.length && remove.workouts?.length) {
-		const removedWorkouts = new Set(remove.workouts);
-		for (const set of put.sets) {
-			if (removedWorkouts.has(set.workoutId)) {
-				throw new Error(`Cannot put set ${set.id} while removing workout ${set.workoutId}`);
-			}
-		}
+	const removedWorkouts = new Set(remove.workouts);
+	const orphan = put.sets?.find((set) => removedWorkouts.has(set.workoutId));
+	if (orphan) {
+		throw new Error(`Cannot put set ${orphan.id} while removing workout ${orphan.workoutId}`);
 	}
 }
 
@@ -122,6 +113,7 @@ export async function openDatabase(
 				});
 			},
 			blocked(currentVersion, blockedVersion) {
+				// biome-ignore lint/suspicious/noConsole: the only trace of an upgrade another tab holds up
 				console.warn(
 					`Database "${name}" upgrade from v${currentVersion} to v${blockedVersion} is blocked by another open tab.`,
 				);
@@ -138,7 +130,7 @@ export async function openDatabase(
 		}).then(
 			async (db) => {
 				openedDb = db;
-				if (migrationDone) await migrationDone;
+				if (migrationDone !== null) await migrationDone;
 				if (migrationFailed) {
 					db.close();
 					throw migrationError;
@@ -146,7 +138,7 @@ export async function openDatabase(
 				return db;
 			},
 			async (error: unknown) => {
-				if (migrationDone) await migrationDone;
+				if (migrationDone !== null) await migrationDone;
 				if (migrationFailed) throw migrationError;
 				throw error;
 			},
@@ -186,6 +178,7 @@ export async function openDatabase(
 		}
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 	async function openTransaction<M extends IDBTransactionMode>(
 		stores: Store[],
 		mode: M,
@@ -212,6 +205,7 @@ export async function openDatabase(
 		}
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 	async function withTransaction<M extends 'readonly' | 'readwrite', T>(
 		stores: Store[],
 		mode: M,
@@ -265,6 +259,7 @@ export async function openDatabase(
 				[...new Set(stores)],
 				'readwrite',
 				{ durability: 'strict' },
+				// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 				async (tx, done) => {
 					let base: Workout | undefined;
 					if (seen) {
@@ -477,6 +472,7 @@ export async function openDatabase(
 		},
 
 		lastSets(exerciseId: string): Promise<WorkoutSet[]> {
+			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 			return withTransaction(['sets', 'workouts'], 'readonly', undefined, async (tx) => {
 				const setsStore = tx.objectStore('sets');
 				const workoutsStore = tx.objectStore('workouts');

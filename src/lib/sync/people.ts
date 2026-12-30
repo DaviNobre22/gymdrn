@@ -34,6 +34,7 @@ export function parseAgent(raw: unknown): ConnectedAgent | null {
 	return typeof requestId === 'string' ? { ...agent, requestId } : agent;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 export function parsePeople(raw: unknown): Person[] | null {
 	if (!Array.isArray(raw)) return null;
 	const people: Person[] = [];

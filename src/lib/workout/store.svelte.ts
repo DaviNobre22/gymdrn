@@ -134,6 +134,7 @@ function pending(): Batch | null {
 			sets: sent.flatMap(({ row }) => row ?? []),
 		},
 		remove: { sets: sent.flatMap(({ entry, row }) => (row ? [] : entry.id)) },
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 		saved() {
 			let latest: { entry: SetState; doneAt: number } | null = null;
 			for (const { entry, rev, row } of sent) {
@@ -263,6 +264,7 @@ async function takeOver(): Promise<void> {
 }
 
 /** The only write. It stops at the first failure, leaving everything for the next one. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 async function save(next: () => Batch | null): Promise<boolean> {
 	try {
 		const db = await database();
@@ -298,7 +300,7 @@ async function close(batch: () => Batch | null, evenUnsaved = false): Promise<bo
 	clearUndo();
 	const shown = workout;
 	let saved = true;
-	while (writing) saved = (await writing) && saved;
+	while (writing !== null) saved = (await writing) && saved;
 	// Not one that had to be read again, which the person has not seen. Nor may finishing
 	// drop a set they just marked done and that could not be saved.
 	if (!shown || workout !== shown || !(saved || evenUnsaved)) return false;
@@ -370,6 +372,7 @@ async function refreshLastSets(shown: Unstamped<Workout>): Promise<void> {
 	}
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 function currentSet(): CurrentSet | null {
 	if (status !== 'open' || !workout) return null;
 	const ids = workout.exerciseIds;
@@ -473,7 +476,7 @@ export const workoutStore = {
 			if (workout) void refreshLastSets(workout);
 			return Promise.resolve();
 		}
-		if (loadPromise) return loadPromise;
+		if (loadPromise !== null) return loadPromise;
 
 		status = 'loading';
 		loadPromise = (async () => {
@@ -495,6 +498,7 @@ export const workoutStore = {
 		void refreshExercises(true).catch(() => {});
 	},
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 	async start(routineId?: string): Promise<boolean> {
 		if (starting || status === 'open') return false;
 		starting = true;

@@ -21,6 +21,23 @@ export function fadeOut(el: HTMLElement, done?: () => void): void {
 	};
 }
 
+/** Bring in a bar where there was none. */
+function rise(bar: HTMLElement, reduced: boolean): void {
+	fadeIn(bar);
+	if (reduced) return;
+	bar.animate({ transform: ['translate(0,12px)', 'none'] }, { duration: 220, easing: EASE });
+}
+
+/** Grow or shrink a bar from the height of the one it replaces. */
+function glide(bar: HTMLElement, from: number, to: number): void {
+	const padding = Number.parseFloat(getComputedStyle(bar).paddingTop);
+	const fromPadding = Math.max(0, padding + (from - to) / 2);
+	bar.animate(
+		[{ minHeight: `${from}px`, paddingBlock: `${fromPadding}px` }, { minHeight: `${to}px` }],
+		{ duration: 160, easing: EASE },
+	);
+}
+
 /** Smooth a bar's arrival, swap, and exit. */
 export function takePlace(bar: HTMLElement): () => void {
 	const { height } = bar.getBoundingClientRect();
@@ -32,27 +49,12 @@ export function takePlace(bar: HTMLElement): () => void {
 	const reduced = reducedMotion();
 	const gliding = previous && previous !== height && !reduced;
 
-	if (lastHeight) {
-		if (!previous) {
-			fadeIn(bar);
-			if (!reduced) {
-				bar.animate({ transform: ['translate(0,12px)', 'none'] }, { duration: 220, easing: EASE });
-			}
-		} else {
-			for (const child of bar.children) fadeIn(child);
-			if (from) fadeIn(bar, from);
-			if (gliding) {
-				const padding = Number.parseFloat(getComputedStyle(bar).paddingTop);
-				const fromPadding = Math.max(0, padding + (previous - height) / 2);
-				bar.animate(
-					[
-						{ minHeight: `${previous}px`, paddingBlock: `${fromPadding}px` },
-						{ minHeight: `${height}px` },
-					],
-					{ duration: 160, easing: EASE },
-				);
-			}
-		}
+	if (previous) {
+		for (const child of bar.children) fadeIn(child);
+		if (from) fadeIn(bar, from);
+		if (gliding) glide(bar, previous, height);
+	} else if (lastHeight) {
+		rise(bar, reduced);
 	}
 	lastHeight = gliding ? previous : height;
 

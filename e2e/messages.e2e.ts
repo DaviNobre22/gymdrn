@@ -177,6 +177,7 @@ async function tapHalfway(
 						button.textContent.trim() === name,
 				);
 			let wasThere = !leaving;
+			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 			const look = () => {
 				const button = buttons('Undo').find((one) => one.closest('.message'));
 				const opacity = Number(

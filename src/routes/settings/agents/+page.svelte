@@ -145,6 +145,25 @@ function loadMessages(): void {
 		});
 }
 
+function showSignedOut(): void {
+	waitingRequest = null;
+	waitingKind = null;
+	clearWaitTimer();
+	viewState = 'signed-out';
+}
+
+function showAgents(found: typeof agents): void {
+	agents = found;
+	viewState = 'ready';
+	if (waitingRequest && didArrive(found, waitingRequest)) {
+		waitingKind = 'arrived';
+		waitingRequest = null;
+		clearWaitTimer();
+	} else if (waitingRequest && waitingKind === 'waiting') {
+		schedulePoll();
+	}
+}
+
 async function loadList(): Promise<void> {
 	const seq = ++loadSeq;
 	viewState = 'loading';
@@ -155,36 +174,17 @@ async function loadList(): Promise<void> {
 		return;
 	}
 	if (!status.account) {
-		waitingRequest = null;
-		waitingKind = null;
-		clearWaitTimer();
-		viewState = 'signed-out';
+		showSignedOut();
 		return;
 	}
 	const result = await listAgents(sync);
 	if (seq !== loadSeq || destroyed) return;
 	if (result.ok) {
-		agents = result.data;
-		viewState = 'ready';
-		if (waitingRequest && didArrive(result.data, waitingRequest)) {
-			waitingKind = 'arrived';
-			waitingRequest = null;
-			clearWaitTimer();
-		} else if (waitingRequest && waitingKind === 'waiting') {
-			schedulePoll();
-		}
+		showAgents(result.data);
 		return;
 	}
-	if (result.error === 'session') {
-		waitingRequest = null;
-		waitingKind = null;
-		clearWaitTimer();
-		viewState = 'signed-out';
-	} else if (result.error === 'offline') {
-		viewState = 'offline';
-	} else {
-		viewState = 'failed';
-	}
+	if (result.error === 'session') showSignedOut();
+	else viewState = result.error === 'offline' ? 'offline' : 'failed';
 }
 
 function retryLoad(): void {

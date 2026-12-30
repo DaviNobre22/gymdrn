@@ -40,6 +40,7 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 			const known = new Set<Element>();
 			const swapped = new Set<Element>();
 			let hadShapes = false;
+			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 			const look = () => {
 				const heading = document.querySelector('h1');
 				if (heading && location.pathname !== from) {
@@ -343,6 +344,7 @@ test.describe('with motion', () => {
 		await page.evaluate(() => {
 			window.watched = new Promise((done) => {
 				const frames: Frame[] = [];
+				// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 				const look = () => {
 					const options = document.querySelector<HTMLElement>(
 						'main [aria-label="Workout options"]',

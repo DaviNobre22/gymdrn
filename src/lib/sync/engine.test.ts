@@ -1024,6 +1024,7 @@ test('an arrival that can’t be saved, such as on a full phone, comes again', a
 });
 
 // The seed keeps a failure repeatable.
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 test('three phones, bad clocks and a bad signal: they end up the same and no set is lost', async () => {
 	let state = 11;
 	const random = (below: number) => {
@@ -1090,6 +1091,7 @@ test('three phones, bad clocks and a bad signal: they end up the same and no set
 
 test.each([16, 22, 26, 31])(
 	'screens left open on three phones: what replaced a value never loses to it (%i)',
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 	async (seed) => {
 		let state = seed;
 		const random = (below: number) => {

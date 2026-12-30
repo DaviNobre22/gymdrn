@@ -3,8 +3,9 @@
 	"install": "bun install --frozen-lockfile",
 	"test": "bun run test",
 	"lint": "bun run lint",
+	"lintFile": "bunx --no-install biome check --error-on-warnings --files-ignore-unknown=true --no-errors-on-unmatched {file}",
 	"typecheck": "bun run typecheck",
-	"format": "bunx --no-install biome format --write --files-ignore-unknown=true {file}",
+	"format": "bunx --no-install biome check --write --linter-enabled=false --files-ignore-unknown=true --no-errors-on-unmatched {file}",
 	"formatGlobs": ["**/*"],
 	"testGlobs": [
 		"**/*.test.*",

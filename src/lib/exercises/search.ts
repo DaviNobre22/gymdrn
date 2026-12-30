@@ -83,6 +83,7 @@ export function createSearch(
 		}))
 		.sort((a, b) => collator.compare(a.exercise[language], b.exercise[language]));
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 	return (filters: Filters): Exercise[] => {
 		const { muscle, equipment } = filters;
 		const query = fold(filters.query);
