@@ -607,6 +607,34 @@ async function limitRenewal(c: AppContext, userId: string, now: number): Promise
 	});
 }
 
+async function replayFromSalt(
+	agent: AgentRow,
+	oldToken: string,
+	clientId: string,
+	now: number,
+	cutoff: number,
+	checkRefreshHash: boolean,
+): Promise<Response | null> {
+	if (
+		agent.clientId !== clientId ||
+		agent.lastSeenAt <= cutoff ||
+		agent.renewSalt === null ||
+		agent.tokenExpiresAt === null
+	) {
+		return null;
+	}
+	const remainingMs = agent.tokenExpiresAt - now;
+	if (remainingMs < MINUTE_MS) return null;
+	const derived = await deriveTokens(agent.renewSalt, oldToken);
+	if (checkRefreshHash) {
+		const derivedHash = await sha256Hex(derived.refreshToken);
+		if (agent.refreshHash === null || !timingSafeEqual(derivedHash, agent.refreshHash)) {
+			return null;
+		}
+	}
+	return tokenAnswer(derived.accessToken, Math.floor(remainingMs / 1000), derived.refreshToken);
+}
+
 async function answerFromPrevious(
 	c: AppContext,
 	agent: AgentRow,
@@ -626,11 +654,8 @@ async function answerFromPrevious(
 		return oauthError('invalid_grant');
 	}
 
-	const remainingMs = agent.tokenExpiresAt - now;
-	if (remainingMs >= MINUTE_MS) {
-		const { accessToken, refreshToken } = await deriveTokens(agent.renewSalt, oldToken);
-		return tokenAnswer(accessToken, Math.floor(remainingMs / 1000), refreshToken);
-	}
+	const replay = await replayFromSalt(agent, oldToken, clientId, now, cutoff, false);
+	if (replay) return replay;
 
 	const refused = await limitRenewal(c, agent.userId, now);
 	if (refused) return refused;
@@ -668,20 +693,11 @@ async function answerFromPrevious(
 		.select(agentColumns)
 		.from(schema.agents)
 		.where(and(eq(schema.agents.id, agent.id), eq(schema.agents.userId, agent.userId)));
-	if (
-		!latest ||
-		latest.previousRefreshHash !== oldHash ||
-		latest.clientId !== clientId ||
-		latest.lastSeenAt <= cutoff ||
-		latest.renewSalt === null ||
-		latest.tokenExpiresAt === null
-	) {
-		return oauthError('invalid_grant');
-	}
-	const latestRemaining = latest.tokenExpiresAt - now;
-	if (latestRemaining < MINUTE_MS) return oauthError('invalid_grant');
-	const derived = await deriveTokens(latest.renewSalt, oldToken);
-	return tokenAnswer(derived.accessToken, Math.floor(latestRemaining / 1000), derived.refreshToken);
+	if (!latest || latest.previousRefreshHash !== oldHash) return oauthError('invalid_grant');
+	return (
+		(await replayFromSalt(latest, oldToken, clientId, now, cutoff, false)) ??
+		oauthError('invalid_grant')
+	);
 }
 
 async function renewToken(c: AppContext, params: URLSearchParams, now: number): Promise<Response> {
@@ -738,6 +754,9 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 			.from(schema.agents)
 			.where(and(eq(schema.agents.id, byCurrent.id), eq(schema.agents.userId, byCurrent.userId)));
 		if (!latest) return oauthError('invalid_grant');
+		// The winner may already have used the new tokens, which clears previous_refresh_hash.
+		const replay = await replayFromSalt(latest, oldToken, clientId, now, cutoff, true);
+		if (replay) return replay;
 		return answerFromPrevious(c, latest, oldToken, oldHash, clientId, now, cutoff);
 	}
 
