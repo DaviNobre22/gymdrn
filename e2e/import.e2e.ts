@@ -1,4 +1,12 @@
-import { devices, expect, type Page, test } from '@playwright/test';
+import {
+	devices,
+	expect,
+	type Page,
+	type PlaywrightTestArgs,
+	type PlaywrightTestOptions,
+	type PlaywrightWorkerArgs,
+	test,
+} from '@playwright/test';
 import type { CustomExercise, Workout, WorkoutSet } from '../src/lib/db/types';
 import { hevyFile, type Row, row } from '../src/lib/import/test/hevy-file';
 import { scan } from './support/accessibility';
@@ -394,13 +402,16 @@ test('with an account, a stuck network never holds the import, and it is backed 
 	expect(documents.filter(({ data }) => data.id.startsWith('hevy-2026'))).toHaveLength(2);
 });
 
-test('what sync brings during the review is left out, and the choices stay', async ({
-	page,
-	context,
-	browser,
-	request,
-	baseURL,
-}) => {
+type Phones = Pick<
+	PlaywrightTestArgs & PlaywrightWorkerArgs & PlaywrightTestOptions,
+	'page' | 'context' | 'browser' | 'request' | 'baseURL'
+>;
+
+/** Signs `page` in to an account another phone used first. What it did arrives after `release`. */
+async function secondPhone(
+	{ page, context, browser, request, baseURL }: Phones,
+	onFirst: (first: Page) => Promise<void>,
+) {
 	const signIn = async (phone: Page, code: string) => {
 		await phone.goto('/settings/account');
 		await phone.getByRole('textbox', { name: 'Invite code' }).fill(code);
@@ -412,7 +423,7 @@ test('what sync brings during the review is left out, and the choices stay', asy
 	const other = await browser.newContext({ ...devices['Pixel 7'], baseURL });
 	const first = await other.newPage();
 	await signIn(first, code);
-	await importAll(first, usual, 2);
+	await onFirst(first);
 	await first.goto('/settings/account');
 	await expect(first.getByTestId('sync-status')).toContainText('Everything is backed up');
 	await other.close();
@@ -426,6 +437,19 @@ test('what sync brings during the review is left out, and the choices stay', asy
 		await route.continue().catch(() => {});
 	});
 	await signIn(page, await owner.newCode(id));
+	return release;
+}
+
+test('what sync brings during the review is left out, and the choices stay', async ({
+	page,
+	context,
+	browser,
+	request,
+	baseURL,
+}) => {
+	const release = await secondPhone({ page, context, browser, request, baseURL }, (first) =>
+		importAll(first, usual, 2),
+	);
 	await review(page, [...usual, sled(day3)]);
 	await button(page, /^Sled \(Machine\)/).tap();
 	const dialog = sheet(page, 'Sled (Machine)');
@@ -442,6 +466,107 @@ test('what sync brings during the review is left out, and the choices stay', asy
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(title(page)).toBeFocused();
 	await expect(rows(page, MATCHED)).toHaveText([/^Leg Press/]);
+});
+
+/** The bench press goes to the person's own exercise, not to the one the app would choose. */
+async function importToOwn(first: Page) {
+	await first.goto(SCREEN);
+	await addDatabase(first);
+	await first.evaluate(async () => {
+		const db = await gymdrnDatabase.openDatabase();
+		await db.save({
+			customExercises: [
+				{
+					...{ id: 'mine-1', name: 'My gym press', kind: 'weight', equipment: null },
+					...{ primaryMuscles: [], secondaryMuscles: [], notes: '' },
+				},
+			],
+		});
+		db.close();
+	});
+	await review(first, [bench()]);
+	await button(first, /^Barbell Bench Press/).tap();
+	const dialog = sheet(first, 'Bench Press (Barbell)');
+	await dialog.getByRole('button', { name: 'Search the library' }).tap();
+	await dialog.getByRole('searchbox').fill('my gym press');
+	await dialog.getByRole('listitem').getByText('My gym press', { exact: true }).tap();
+	await dialog.getByRole('button', { name: 'Done' }).tap();
+	await button(first, 'Import 1 workout').tap();
+	await expect(title(first)).toHaveText('1 workout added');
+}
+
+/** The sync is on the phone, and the app had time to hear about it. */
+async function landed(page: Page) {
+	await expect.poll(async () => (await saved(page))[0].length, { timeout: 20_000 }).toBe(1);
+	await page.waitForTimeout(500);
+}
+
+async function importsToOwn(page: Page) {
+	await expect(rows(page, ALREADY_OWN)).toHaveText([/^My gym press/]);
+	await expect(group(page, MATCHED)).toHaveCount(0);
+	await button(page, 'Import 1 workout').tap();
+	await expect(title(page)).toHaveText('1 workout added');
+	expect(await exerciseIds(page)).toEqual(['mine-1']);
+}
+
+test('what sync brings while the file is read counts in the review', async ({
+	page,
+	context,
+	browser,
+	request,
+	baseURL,
+}) => {
+	const release = await secondPhone({ page, context, browser, request, baseURL }, importToOwn);
+	await page.goto(SCREEN);
+	await page.evaluate(() => {
+		const { text } = File.prototype;
+		File.prototype.text = async function () {
+			await new Promise((resolve) => window.addEventListener('read', resolve, { once: true }));
+			return text.call(this);
+		};
+	});
+	await pick(page, hevyFile([bench(), bench(day3)]));
+	await expect(button(page, 'Choose file')).toHaveCount(0);
+	await expect.soft(title(page), 'also while it reads').toBeFocused();
+	release();
+	await landed(page);
+	await page.evaluate(() => window.dispatchEvent(new Event('read')));
+	await expect(title(page)).toHaveText('Check your import');
+	await importsToOwn(page);
+});
+
+test('what sync brings during a save that fails counts in the next try', async ({
+	page,
+	context,
+	browser,
+	request,
+	baseURL,
+}) => {
+	await controlWrites(page);
+	const release = await secondPhone({ page, context, browser, request, baseURL }, importToOwn);
+	await review(page, [bench(), bench(day3)]);
+	await expect(rows(page, MATCHED)).toHaveCount(1);
+	// The save waits before it writes, so the sync can land first.
+	await page.evaluate(() => {
+		const digest = crypto.subtle.digest.bind(crypto.subtle);
+		const go = new Promise((resolve) => window.addEventListener('go', resolve, { once: true }));
+		crypto.subtle.digest = async (...args) => {
+			await go;
+			return digest(...args);
+		};
+	});
+	await button(page, 'Import 2 workouts').tap();
+	release();
+	await landed(page);
+	await page.evaluate(() => {
+		window.writes = 'abort';
+		window.dispatchEvent(new Event('go'));
+	});
+	await expect(page.getByRole('alert')).toContainText('Nothing was added.');
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await importsToOwn(page);
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
