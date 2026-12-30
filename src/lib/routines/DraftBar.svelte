@@ -57,7 +57,7 @@ async function handleDiscard(): Promise<void> {
 
 <div bind:this={barEl} class="draft-bar glass fixed z-10 mx-auto flex max-w-md gap-1 p-1">
 	<Button
-		variant="plain"
+		variant="quiet"
 		bind:element={discardBtnEl}
 		disabled={saving}
 		onclick={openDiscard}
@@ -84,7 +84,7 @@ async function handleDiscard(): Promise<void> {
 			</p>
 		{/if}
 		<div class="flex flex-col gap-2">
-			<Button variant="danger" disabled={discarding} onclick={handleDiscard} class="w-full bg-fill">
+			<Button variant="danger" disabled={discarding} onclick={handleDiscard} class="w-full">
 				{w.discardConfirm}
 			</Button>
 			<Button

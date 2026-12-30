@@ -88,7 +88,7 @@ async function handleShare(): Promise<void> {
 					{copied ? a.codeSheet.copied : a.codeSheet.copy}
 				</Button>
 			{/if}
-			<Button variant="plain" onclick={() => sheet?.dismiss()} class="w-full">
+			<Button variant="quiet" onclick={() => sheet?.dismiss()} class="w-full">
 				{a.codeSheet.close}
 			</Button>
 		</div>

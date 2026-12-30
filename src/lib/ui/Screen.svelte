@@ -28,11 +28,11 @@ onMount(() => enter(mainEl, () => back?.href));
 	bind:this={mainEl}
 	class={['screen mx-auto flex w-full max-w-2xl flex-col gap-6', back && 'has-back']}
 >
-	<header class="flex flex-col gap-1">
+	<header class="flex flex-col gap-3">
 		{#if back}
 			<a
 				href={back.href}
-				class="pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-3 text-base font-medium text-primary select-none"
+				class="raised pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-4 pl-2 text-base font-[560] text-ink select-none"
 			>
 				<Icon name="back" class="size-5 shrink-0" />
 				<span class="truncate">{back.label}</span>

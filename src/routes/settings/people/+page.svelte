@@ -312,7 +312,6 @@ async function handleInvited(
 											{#if !phone.current}
 												<Button
 													variant="danger"
-													class="-me-4"
 													aria-label={account.endSessionLabel(phone.phone)}
 													onclick={(event) =>
 														askEndSession(person, phone, event.currentTarget as HTMLElement)}
@@ -346,7 +345,7 @@ async function handleInvited(
 											</div>
 											<Button
 												variant="danger"
-												class="-me-4 shrink-0"
+												class="shrink-0"
 												aria-label={account.agents.endLabel(agent.name)}
 												onclick={(event) =>
 													askEndAgent(person, agent, event.currentTarget as HTMLElement)}
@@ -424,7 +423,7 @@ async function handleInvited(
 							variant="danger"
 							disabled={endBusy}
 							onclick={() => void confirmEndSession()}
-							class="w-full border border-danger"
+							class="w-full"
 						>
 							{account.endSheet.confirm}
 						</Button>
@@ -459,7 +458,7 @@ async function handleInvited(
 							variant="danger"
 							disabled={endAgentBusy}
 							onclick={() => void confirmEndAgent()}
-							class="w-full border border-danger"
+							class="w-full"
 						>
 							{account.agents.end}
 						</Button>
