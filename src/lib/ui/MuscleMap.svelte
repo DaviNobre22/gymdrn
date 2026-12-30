@@ -173,7 +173,9 @@ function muscleClass(muscle: Muscle): string {
 {/snippet}
 
 {#if view}
-	<svg viewBox={view} aria-hidden="true" class="muscle-map h-16 w-auto max-w-full">{@render bodies()}</svg>
+	<svg viewBox={view} aria-hidden="true" class="muscle-map h-16 w-auto max-w-full">
+		{@render bodies()}
+	</svg>
 {:else}
 	<figure class="muscle-map flex flex-col items-center gap-3">
 		<svg
