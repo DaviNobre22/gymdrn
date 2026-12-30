@@ -52,6 +52,8 @@ function at(time: number): void {
 	vi.useFakeTimers({ toFake: ['Date'], now: time });
 }
 const later = (ms: number) => at(Date.now() + ms);
+/** So that no new 15 minutes begin in the middle of a test. */
+const atWindowStart = () => at(Math.ceil(Date.now() / (15 * MINUTE)) * 15 * MINUTE);
 
 const get = (path: string) => server.app.request(`${ORIGIN}${path}`, {}, server.env);
 const tokens = async (response: Response) => {
@@ -351,6 +353,7 @@ test('a page loaded again after the approval still brings the code', async () =>
 });
 
 test('everybody together can open 30 pages in 15 minutes', async () => {
+	atWindowStart();
 	const waiting = await openPage(server);
 	for (let i = 1; i < 30; i++) expect((await openPage(server)).response.status).toBe(200);
 	const { response } = await openPage(server);
@@ -367,6 +370,7 @@ test('everybody together can open 30 pages in 15 minutes', async () => {
 }, 20_000);
 
 test('one address can open 10 pages in 15 minutes, and another is not held back', async () => {
+	atWindowStart();
 	const address = '203.0.113.7';
 	for (let i = 0; i < 10; i++) {
 		expect((await openPage(server, CLAUDE, {}, address)).response.status).toBe(200);
@@ -388,6 +392,7 @@ test('one address can open 10 pages in 15 minutes, and another is not held back'
 }, 20_000);
 
 test('addresses of the same IPv6 network count together', async () => {
+	atWindowStart();
 	const from = async (address: string) =>
 		(await openPage(server, CLAUDE, {}, address)).response.status;
 	for (let i = 0; i < 10; i++) expect(await from(`2001:db8:1:2::${i + 1}`)).toBe(200);
@@ -396,6 +401,7 @@ test('addresses of the same IPv6 network count together', async () => {
 }, 20_000);
 
 test('pages opened at the same time can not pass the limit either', async () => {
+	atWindowStart();
 	for (let i = 0; i < 29; i++) await openPage(server);
 	const saved = await tries();
 	const pages = await Promise.all(Array.from({ length: 12 }, () => openPage(server)));
@@ -407,6 +413,7 @@ test('pages opened at the same time can not pass the limit either', async () => 
 }, 20_000);
 
 test('one address opening many pages at once does not use up the ones of everybody', async () => {
+	atWindowStart();
 	const address = '203.0.113.9';
 	const pages = await Promise.all(
 		Array.from({ length: 30 }, () => openPage(server, CLAUDE, {}, address)),
@@ -414,6 +421,27 @@ test('one address opening many pages at once does not use up the ones of everybo
 	expect(pages.filter(({ response }) => response.status === 200)).toHaveLength(10);
 	expect(await tries(), 'and the refused write nothing').toEqual({ rows: 2, sum: 20 });
 	expect((await openPage(server)).response.status).toBe(200);
+}, 20_000);
+
+test('one address never gets more than its 10 of everybody’s 30, whenever it comes', async () => {
+	const address = '203.0.113.10';
+	const open = async (times: number) => {
+		for (let i = 0; i < times; i++) await openPage(server, CLAUDE, {}, address);
+	};
+	atWindowStart();
+	later(5 * MINUTE);
+	await openPage(server);
+	later(MINUTE);
+	await open(1);
+	later(14.5 * MINUTE);
+	await openPage(server);
+	await open(9);
+	later(MINUTE);
+	await open(10);
+	const all = await server.DB.prepare("SELECT count FROM attempts WHERE key = 'oauth:all'").first<{
+		count: number;
+	}>();
+	expect(all?.count).toBeLessThanOrEqual(11);
 }, 20_000);
 
 /** Every row in `attempts`, and all they count together. */

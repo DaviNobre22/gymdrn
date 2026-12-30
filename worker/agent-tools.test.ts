@@ -612,3 +612,28 @@ test('a call that starts just before 00:00 UTC is settled in the day that counte
 	await use('list_routines');
 	for (const who of [ana.userId, 'all']) expect(await used(who), who).toBe(1000);
 });
+
+test('a call that reads more than was reserved pays all of it', async () => {
+	const { DB } = server.env;
+	server.env.DB = {
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (!/FROM records/.test(sql)) return statement;
+			return {
+				bind: (...values: unknown[]) => ({
+					async all() {
+						const result = await statement.bind(...values).all();
+						return { ...result, meta: { ...result.meta, rows_read: 70_000 } };
+					},
+				}),
+			};
+		},
+	} as unknown as D1Database;
+	try {
+		await use('list_routines');
+	} finally {
+		server.env.DB = DB;
+	}
+	expect(await used(ana.userId)).toBe(70_000);
+	expect(await used('all')).toBe(70_000);
+});
