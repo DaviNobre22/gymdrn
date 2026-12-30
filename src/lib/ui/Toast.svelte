@@ -1,9 +1,9 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
 import Icon from './Icon.svelte';
-import { LEAVE_MS, observeSpace } from './message.ts';
+import { LEAVE_MS, observeSpace, rescueFocus } from './message.ts';
 
-export type ToastKind = 'check' | 'trash' | 'warning' | 'timer';
+export type ToastKind = 'check' | 'trash' | 'warning';
 
 let {
 	open,
@@ -29,14 +29,20 @@ let shown = $state.raw<{
 	swap: boolean;
 } | null>(null);
 let wasOpen = false;
+let prevAction: Snippet | undefined;
 
 // While leaving, keep showing the last text, kind and action until hidden.
 $effect.pre(() => {
 	void newsOf;
+	const lost =
+		boxEl?.contains(document.activeElement) &&
+		((wasOpen && !open) || (open && action !== prevAction));
 	if (open && text) {
 		shown = { text, kind, action, swap: wasOpen };
 	}
 	wasOpen = open;
+	prevAction = action;
+	if (lost) rescueFocus(boxEl);
 });
 
 const isProblem = $derived(kind === 'warning');

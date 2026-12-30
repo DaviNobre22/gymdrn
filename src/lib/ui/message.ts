@@ -22,10 +22,16 @@ export function messageTimer(onHide: () => void, onGone?: () => void) {
 /** Keeps focus and page end clear of a visible message of any height. */
 export function observeSpace(el: HTMLElement, main: Element | null, name: string): () => void {
 	const root = document.documentElement;
+	const room = `--${name}-room`;
 	const update = () => {
-		const space = `${el.offsetHeight + 8}px`;
-		root.style.setProperty(`--${name}-space`, space);
-		if (main instanceof HTMLElement) main.style.setProperty(`--${name}-room`, space);
+		const height = el.offsetHeight + 8;
+		root.style.setProperty(`--${name}-space`, `${height}px`);
+		if (
+			main instanceof HTMLElement &&
+			height > (parseFloat(main.style.getPropertyValue(room)) || 0)
+		) {
+			main.style.setProperty(room, `${height}px`);
+		}
 	};
 	update();
 	const observer = new ResizeObserver(update);
@@ -49,6 +55,7 @@ export function leaveBehind(): void {
 		clone.setAttribute('aria-hidden', 'true');
 		clone.inert = true;
 		cloneBox.querySelector('[role=alert]')?.removeAttribute('role');
+		cloneBox.querySelector('.msg-swap')?.classList.remove('msg-swap');
 		clone.style.translate = getComputedStyle(original).translate;
 		cloneBox.style.transition = 'none';
 		cloneBox.style.opacity = opacity;
@@ -60,4 +67,23 @@ export function leaveBehind(): void {
 		clone.classList.remove('open');
 		setTimeout(() => clone.remove(), LEAVE_MS);
 	}
+}
+
+/** Moves focus off a closing or replaced message button unless something else took it. */
+export function rescueFocus(box: HTMLElement): void {
+	setTimeout(() => {
+		const active = document.activeElement;
+		if (
+			!box.isConnected ||
+			(active &&
+				active !== document.body &&
+				(box.parentElement?.classList.contains('open') || !box.contains(active)))
+		) {
+			return;
+		}
+		(
+			document.querySelector<HTMLElement>('.message.problem.open :is(button,a)') ??
+			document.querySelector<HTMLElement>('main h1')
+		)?.focus({ preventScroll: true });
+	}, 0);
 }

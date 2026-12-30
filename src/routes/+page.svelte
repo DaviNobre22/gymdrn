@@ -53,8 +53,7 @@ function exerciseName(id: string): string {
 }
 
 const savedNotice = $derived(workoutStore.savedNotice);
-const savedReady = $derived(Boolean(savedNotice && savedState?.forId === savedNotice.id));
-const canSaveAsRoutine = $derived(Boolean(savedReady && savedState?.canSave));
+const savedReady = $derived(!!savedNotice && savedState?.forId === savedNotice.id);
 
 const news = $derived.by(() => {
 	const item = workoutStore.undoItem;
@@ -66,12 +65,12 @@ const news = $derived.by(() => {
 			action: undoAction,
 		};
 	}
-	if (savedNotice && savedReady) {
+	if (savedReady) {
 		return {
 			kind: 'check' as const,
 			text: w.saved,
-			of: savedNotice.id,
-			action: canSaveAsRoutine ? saveRoutineAction : undefined,
+			of: savedNotice?.id,
+			action: savedState?.canSave ? saveRoutineAction : undefined,
 		};
 	}
 	if (routineNotice) {
@@ -113,9 +112,9 @@ beforeNavigate(({ to }) => {
 
 $effect(() => {
 	if (!news || news.action) return;
-	const clear =
-		savedNotice && savedReady ? workoutStore.dismissSavedNotice : () => (routineNotice = null);
-	const timer = messageTimer(clear);
+	const timer = messageTimer(
+		savedReady ? workoutStore.dismissSavedNotice : () => (routineNotice = null),
+	);
 	timer.start();
 	return timer.stop;
 });

@@ -185,7 +185,7 @@ html[data-theme="dark"] {
 	inset-inline: 0;
 	bottom: 0;
 	z-index: 10;
-	padding-inline: 0.75rem;
+	padding-inline: 12px;
 	visibility: hidden;
 	pointer-events: none;
 	translate: 0 calc(-1 * (var(--tab-bar-space) + var(--under, 0rem) + 0.5rem));
@@ -201,12 +201,13 @@ html[data-theme="dark"] {
 
 .message > * {
 	display: flex;
+	flex-wrap: wrap;
 	min-height: 3.5rem;
 	max-width: 28rem;
 	margin-inline: auto;
 	align-items: center;
-	gap: 0.75rem;
-	padding: 0.25rem 0.25rem 0.25rem 1rem;
+	gap: 4px 12px;
+	padding: 4px 4px 4px 16px;
 	border-radius: var(--radius-float);
 	background-color: var(--color-ink);
 	color: var(--color-ground);
@@ -226,8 +227,8 @@ html[data-theme="dark"] {
 
 .message > * > p {
 	min-width: 0;
-	flex: 1;
-	padding-block: 0.5rem;
+	flex: 1 1 8em;
+	padding-block: 8px;
 	font-size: 0.9375rem;
 	line-height: 1.375;
 	font-weight: 500;
@@ -236,16 +237,24 @@ html[data-theme="dark"] {
 }
 
 .message > * > p:last-child {
-	padding-right: 0.75rem;
+	padding-right: 12px;
 }
 
 .message > * > :is(button, a) {
-	flex-shrink: 0;
+	max-width: 100%;
+	margin-inline-start: auto;
+	padding: 6px 16px;
+	text-align: center;
+	overflow-wrap: anywhere;
 	border-radius: 20px;
 	/* Controls and focus rings sit on the inverted message surface (matches --color-ground). */
 	--color-fill: light-dark(rgb(244 244 245 / 16%), rgb(11 11 12 / 16%));
 	--color-fill-press: light-dark(rgb(244 244 245 / 28%), rgb(11 11 12 / 28%));
 	--color-ink: var(--color-ground);
+
+	@media (forced-colors: active) {
+		border: 1px solid ButtonText;
+	}
 }
 
 .message.problem {

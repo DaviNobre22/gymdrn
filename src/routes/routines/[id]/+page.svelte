@@ -38,11 +38,12 @@ const isDraft = $derived(routineId === DRAFT_ID);
 
 type RoutineSet = RoutineExercise['sets'][number];
 
-type ProblemKind = 'changed' | 'failed' | 'undoFailed' | 'startFailed';
+type ProblemKind = 'changed' | 'failed' | 'startFailed';
 
 let editor = $state.raw<RoutineEditor | null>(null);
 let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
 let pageError = $state.raw<{ kind: ProblemKind } | null>(null);
+let undoFailed = $state.raw<{ kind: 'undoFailed' } | null>(null);
 let starting = $state(false);
 let finishing = $state(false);
 let discarding = false;
@@ -120,6 +121,7 @@ $effect(() => {
 	undoVisible = false;
 	undoInfo = null;
 	pageError = null;
+	undoFailed = null;
 	starting = false;
 	finishing = false;
 	discarding = false;
@@ -231,26 +233,30 @@ const undoText = $derived.by(() => {
 	return w.removedExercise(exerciseName(undoInfo.exerciseId));
 });
 
+const shownProblem = $derived(pageError ?? (editor?.canUndo ? undoFailed : null));
+
 const problemText = $derived(
-	pageError
+	shownProblem
 		? {
 				changed: r.changed,
 				failed: h.failed,
 				undoFailed: w.undoFailed,
 				startFailed: w.startFailed,
-			}[pageError.kind]
+			}[shownProblem.kind]
 		: '',
 );
 
 function clearProblem(): void {
-	const retryUndo = pageError?.kind === 'undoFailed';
+	const retryUndo = !!undoFailed;
 	pageError = null;
+	undoFailed = null;
 	if (retryUndo && undoInfo && editor?.canUndo && !undoBusy) showUndo({ ...undoInfo });
 }
 
 function changedProblem(): void {
 	hideUndo();
 	undoInfo = null;
+	undoFailed = null;
 	pageError = { kind: 'changed' };
 }
 
@@ -300,6 +306,7 @@ async function handleRemoveSetFromSheet(): Promise<Result> {
 	if (run !== generation) return result;
 	if (result === 'saved') {
 		pageError = null;
+		undoFailed = null;
 		showUndo({ kind: 'set', exerciseId: target.exerciseId, index: target.index });
 	} else if (result === 'changed') changedProblem();
 	return result;
@@ -363,6 +370,7 @@ async function handleRemoveExercise(): Promise<void> {
 	if (run !== generation) return;
 	if (result === 'saved') {
 		pageError = null;
+		undoFailed = null;
 		showUndo({ kind: 'exercise', exerciseId: target.exerciseId });
 		await tick();
 		undoBtnEl?.focus();
@@ -382,6 +390,7 @@ async function handleUndo(): Promise<void> {
 	if (run !== generation) return;
 	if (result === 'saved') {
 		pageError = null;
+		undoFailed = null;
 		hideUndo();
 		undoInfo = null;
 		await tick();
@@ -394,7 +403,7 @@ async function handleUndo(): Promise<void> {
 	else {
 		// One message: close Undo and offer Try again with no time limit.
 		hideUndo();
-		pageError = { kind: 'undoFailed' };
+		undoFailed = { kind: 'undoFailed' };
 	}
 }
 
@@ -663,11 +672,11 @@ async function handleStart(): Promise<void> {
 		{/snippet}
 	</Toast>
 	<Toast
-		open={!!pageError}
+		open={!!shownProblem}
 		text={problemText}
 		kind="warning"
-		of={pageError}
-		action={pageError?.kind === 'undoFailed' ? retryAction : dismissAction}
+		of={shownProblem}
+		action={shownProblem?.kind === 'undoFailed' ? retryAction : dismissAction}
 	/>
 
 	<SetEditSheet

@@ -39,7 +39,10 @@ onMount(() => enter(mainEl, () => back?.href));
 			</a>
 		{/if}
 		<div class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-			<h1 class="title min-w-0 max-w-full text-3xl leading-tight font-bold tracking-tight text-ink">
+			<h1
+				tabindex="-1"
+				class="title min-w-0 max-w-full text-3xl leading-tight font-bold tracking-tight text-ink focus:outline-none"
+			>
 				{title}
 			</h1>
 			{#if action}

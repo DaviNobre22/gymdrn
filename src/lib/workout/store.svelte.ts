@@ -450,7 +450,15 @@ export const workoutStore = {
 	},
 
 	retry(): Promise<boolean> {
+		if (problem?.kind !== 'actionFailed') return Promise.resolve(false);
 		reported = true;
+		for (const id of workout?.exerciseIds ?? []) {
+			for (const [index, entry] of (setsByExercise[id] ?? []).entries()) {
+				if (entry.markFailed && entry.confirmedDoneAt === null) {
+					workoutStore.toggleDone(entry, index);
+				}
+			}
+		}
 		return write();
 	},
 

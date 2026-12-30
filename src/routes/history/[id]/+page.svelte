@@ -25,7 +25,7 @@ const workoutId = $derived(page.params.id ?? '');
 let past = $state.raw<PastWorkout | null>(null);
 // Until the names are there the workout waits: "Unknown exercise" must not flash by.
 let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
-let pageError = $state.raw<{ kind: 'changed' | 'failed' | 'undoFailed' } | null>(null);
+let pageError = $state.raw<{ kind: 'changed' | 'undoFailed' } | null>(null);
 let undoVisible = $state(false);
 let undoSet = $state.raw<{ id: string } | null>(null);
 let undoBusy = false;
@@ -353,11 +353,7 @@ async function handleDelete(): Promise<Result> {
 	</Toast>
 	<Toast
 		open={!!pageError}
-		text={pageError?.kind === 'changed'
-			? h.changed
-			: pageError?.kind === 'undoFailed'
-				? w.undoFailed
-				: h.failed}
+		text={pageError?.kind === 'changed' ? h.changed : w.undoFailed}
 		kind="warning"
 		of={pageError}
 		action={pageError?.kind === 'undoFailed' ? retryAction : dismissAction}
