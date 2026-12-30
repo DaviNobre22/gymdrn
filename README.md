@@ -51,7 +51,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
   - first visit is usable in under 2.5 seconds on 4G
   - opening, exercise search and marking a set done take at most half of Hevy's time on the same phone
 - **Size and memory:**
-  - app code on first load: 89.6 KB compressed
+  - app code on first load: 89.7 KB compressed
   - total first download: 1 MB
   - storage on the phone: 5 MB when installed, 25 MB after 5 years of workouts
   - memory used by our code and data: 20 MB with 5 years of workouts, with no growth during a 90-minute workout
