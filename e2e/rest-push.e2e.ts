@@ -288,3 +288,35 @@ test('it works again after signing out and back in', async ({ page, context }) =
 	await rest(page, false);
 	await expect.poll(() => times.at(-1)?.inMs ?? null).not.toBeNull();
 });
+
+test('a rest skipped while the phone registers again stays skipped', async ({ page, context }) => {
+	const times = await turnedOn(page, context);
+	let registered = false;
+	await page.route('**/api/rest-alert', async (route) => {
+		if (registered) return route.fallback();
+		await route.fulfill({ status: 404, json: { error: 'missing' } });
+	});
+	let register = () => {};
+	const held = new Promise<void>((resolve) => {
+		register = resolve;
+	});
+	await page.route('**/api/rest-alert/phone', async (route) => {
+		await held;
+		registered = true;
+		await route.fulfill({ status: 204 });
+	});
+	const registering = page.waitForRequest('**/api/rest-alert/phone');
+	await rest(page);
+	await registering;
+	await page.waitForTimeout(450);
+	const cancelled = page.waitForRequest(
+		(request) => request.url().endsWith('/api/rest-alert') && request.postDataJSON().inMs === null,
+	);
+	await dock(page).getByRole('button', { name: 'Skip' }).tap();
+	await cancelled;
+	const answered = page.waitForResponse('**/api/rest-alert/phone');
+	register();
+	await answered;
+	await page.waitForTimeout(1000);
+	expect(rests(times)).toEqual([]);
+});

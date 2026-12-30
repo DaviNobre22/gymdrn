@@ -61,7 +61,8 @@ async function update(): Promise<void> {
 	// The push service forgot this phone.
 	if (!result.ok && result.error === 'missing') {
 		if (at === 0) return;
-		if (await subscribe()) result = await send(at);
+		// Registering takes a while: the rest may have been skipped since.
+		if ((await subscribe()) && sentAt === at) result = await send(at);
 	}
 	if (result.ok || sentAt !== at) return;
 	sentAt = null;
