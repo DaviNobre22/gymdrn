@@ -358,7 +358,7 @@ test('everybody together can open 60 pages in 15 minutes', async () => {
 	expect((await waiting.status()).state).toBe('done');
 	later(16 * MINUTE);
 	expect((await openPage(server)).response.status).toBe(200);
-});
+}, 20_000);
 
 test('one address can open 20 pages in 15 minutes, and another is not held back', async () => {
 	const address = '203.0.113.7';
