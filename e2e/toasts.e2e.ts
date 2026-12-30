@@ -624,7 +624,8 @@ test('the focus goes to the title once a message is put away', async ({ page }) 
 	await page.keyboard.press('Enter');
 	await expect(messages(page)).toHaveCount(0);
 	await expect(title).toBeFocused();
-	// Focus that was somewhere else stays there.
+	// Focus that was somewhere else stays there. The first message has to be gone, not only leaving.
+	await expect(button(page, 'Dismiss')).toHaveCount(0);
 	await button(page, 'Add set').first().tap();
 	await expect(button(page, 'Dismiss')).toBeVisible();
 	await button(page, 'Add set').first().focus();

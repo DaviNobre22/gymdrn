@@ -216,6 +216,15 @@ test('the search in a sheet starts close, scrolls by finger and can be left', as
 	await dragUp(page, before + 20, 200);
 	await expect.poll(top).toBeLessThan(before - 100);
 	await expect(dialog).toBeVisible();
+	// A tap on a list that still glides only stops it.
+	let last = 0;
+	await expect
+		.poll(async () => {
+			const moved = (await top()) - last;
+			last += moved;
+			return moved;
+		})
+		.toBe(0);
 
 	await dialog.getByRole('button', { name: 'Back', exact: true }).tap();
 	await expect(openSearch).toBeFocused();

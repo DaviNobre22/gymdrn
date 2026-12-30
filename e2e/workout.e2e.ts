@@ -1144,7 +1144,8 @@ test('a change that could not be saved says so wherever the page is scrolled', a
 	await page.getByRole('button', { name: 'Remove set' }).tap();
 	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 	await expect(alert).toBeInViewport({ ratio: 1 });
-	expect(await inTheClear()).toBe(true);
+	// The sheet slides out over it, while it makes room for the Undo.
+	await expect.poll(inTheClear).toBe(true);
 	await page.evaluate(() => {
 		window.writes = undefined;
 	});
