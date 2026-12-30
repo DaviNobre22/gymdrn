@@ -65,7 +65,8 @@ let matchSheetRef = $state<ReturnType<typeof MatchSheet> | undefined>(undefined)
 let fileSeq = 0;
 let recheckSeq = 0;
 let destroyed = false;
-let lastReceived = sync.received;
+let dataReceived = sync.received;
+let failedReceived: number | null = null;
 let prevView: View = 'start';
 
 onDestroy(() => {
@@ -115,18 +116,30 @@ $effect(() => {
 // Sync arriving during review refreshes what is already saved without losing the person's picks.
 $effect(() => {
 	const nextReceived = sync.received;
-	if (nextReceived === lastReceived) return;
-	lastReceived = nextReceived;
-	if (view !== 'review' || !parsedFile || saving) return;
-
+	const currentView = view;
 	const currentFile = parsedFile;
+	const isSaving = saving;
+	if (currentView !== 'review' || !currentFile || isSaving) return;
+	if (nextReceived === dataReceived || nextReceived === failedReceived) return;
+
 	const currentFileSeq = fileSeq;
 	const seq = ++recheckSeq;
-	Promise.all([database(), loadExercises()])
-		.then(async ([db, loadedExercises]) => {
-			const checked = await checkImport(db, currentFile);
-			if (destroyed || seq !== recheckSeq || currentFileSeq !== fileSeq || view !== 'review')
+	database()
+		.then((db) => {
+			if (destroyed || seq !== recheckSeq || currentFileSeq !== fileSeq) return null;
+			return Promise.all([loadExercises(), checkImport(db, currentFile)]);
+		})
+		.then((result) => {
+			if (
+				!result ||
+				destroyed ||
+				seq !== recheckSeq ||
+				currentFileSeq !== fileSeq ||
+				view !== 'review' ||
+				saving
+			)
 				return;
+			const [loadedExercises, checked] = result;
 			exercises = loadedExercises;
 			checkedWorkouts = checked.workouts;
 			checkedSets = checked.sets;
@@ -134,6 +147,8 @@ $effect(() => {
 			checkedTo = checked.to;
 			foundExercises = checked.exercises;
 			remembered = checked.matches;
+			dataReceived = nextReceived;
+			failedReceived = null;
 			if (checked.workouts === 0) {
 				matchSheetRef?.close();
 				view = 'nothing-new';
@@ -145,7 +160,8 @@ $effect(() => {
 			}
 		})
 		.catch(() => {
-			// Keep the current review if a background refresh fails.
+			if (destroyed || seq !== recheckSeq || currentFileSeq !== fileSeq || saving) return;
+			failedReceived = nextReceived;
 		});
 });
 
@@ -160,10 +176,7 @@ function focusHeading(): void {
 $effect(() => {
 	const current = view;
 	if (current === prevView) return;
-	const previous = prevView;
 	prevView = current;
-	if (current === 'reading') return;
-	void previous;
 
 	void (async () => {
 		await tick();
@@ -229,15 +242,18 @@ async function handleFileChange(event: Event): Promise<void> {
 	view = 'reading';
 
 	try {
-		const [text, db, loadedExercises] = await Promise.all([
-			file.text(),
-			database(),
-			loadExercises(),
-		]);
+		const text = await file.text();
 		if (destroyed || seq !== fileSeq) return;
 
 		const parsed = parseHevy(text);
-		const checked = await checkImport(db, parsed);
+		const readAt = sync.received;
+		const db = await database();
+		if (destroyed || seq !== fileSeq) return;
+
+		const [loadedExercises, checked] = await Promise.all([
+			loadExercises(),
+			checkImport(db, parsed),
+		]);
 		if (destroyed || seq !== fileSeq) return;
 
 		parsedFile = parsed;
@@ -248,6 +264,8 @@ async function handleFileChange(event: Event): Promise<void> {
 		foundExercises = checked.exercises;
 		remembered = checked.matches;
 		exercises = loadedExercises;
+		dataReceived = readAt;
+		failedReceived = null;
 		picks = new Map();
 		expanded = { own: false, matched: false, alreadyOwn: false };
 
@@ -271,9 +289,7 @@ function handleOpenRow(row: ReviewRow, opener: HTMLButtonElement): void {
 }
 
 function handlePick(hevyName: string, exerciseId: string | null): void {
-	const before = rows.find((row) => row.name === hevyName);
-	if (!before) return;
-	const beforeGroup = groupOf(before);
+	if (!rows.some((row) => row.name === hevyName)) return;
 
 	const next = new Map(picks);
 	next.set(hevyName, exerciseId);
@@ -283,7 +299,7 @@ function handlePick(hevyName: string, exerciseId: string | null): void {
 		(row) => row.name === hevyName,
 	);
 	const afterGroup = after ? groupOf(after) : null;
-	if (afterGroup && afterGroup !== beforeGroup) {
+	if (afterGroup && !expanded[afterGroup]) {
 		expanded = { ...expanded, [afterGroup]: true };
 	}
 }
