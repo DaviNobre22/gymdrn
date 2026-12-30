@@ -13,6 +13,8 @@ const KEY = 'restPush';
 const SETTLE_MS = 400;
 /** With the app open, the push is cancelled this long before the end: the app itself alerts. */
 const HANDOVER_MS = 3000;
+/** A phone that can't reach its push service may never answer. */
+const SUBSCRIBE_MS = 15_000;
 
 export type TurnOnResult = 'on' | 'signed-out' | 'unsupported' | 'blocked' | 'failed';
 
@@ -112,10 +114,10 @@ async function subscribe(): Promise<boolean> {
 		if (!registration) return false;
 		// One made with another key can't be used, and stops a new one from being made.
 		await (await registration.pushManager.getSubscription())?.unsubscribe();
-		const { endpoint } = await registration.pushManager.subscribe({
-			userVisibleOnly: true,
-			applicationServerKey: key,
-		});
+		const { endpoint } = await Promise.race([
+			registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }),
+			new Promise<never>((_, reject) => setTimeout(reject, SUBSCRIBE_MS)),
+		]);
 		return (await sync.call('PUT', '/api/rest-alert/phone', { endpoint })).ok;
 	} catch {
 		return false;

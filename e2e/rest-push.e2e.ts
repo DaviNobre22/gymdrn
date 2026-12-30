@@ -197,6 +197,20 @@ test('it says why it could not be turned on, and goes back to off', async ({ pag
 	await page.route('**/api/rest-alert/key', (route) => route.abort());
 	await says('Couldn’t turn it on. Check the signal and try again.');
 
+	await page.unroute('**/api/rest-alert/key');
+	await page.evaluate(() => {
+		PushManager.prototype.subscribe = () => new Promise(() => {});
+	});
+	await page.clock.install();
+	await choose(page, 'On');
+	await expect(page.getByText('Turning on…')).toBeVisible();
+	await page.clock.runFor(1000);
+	await expect(async () => {
+		await page.clock.runFor(15_000);
+		await expect(page.getByRole('alert')).toHaveText(/^Couldn’t turn it on/, { timeout: 500 });
+	}).toPass();
+	await expect(choice(page, 'Off')).toBeChecked();
+
 	await page.evaluate(() => Reflect.deleteProperty(window, 'PushManager'));
 	await says('Add gymdrn to the Home Screen and turn this on there.');
 });
