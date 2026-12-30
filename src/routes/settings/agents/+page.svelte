@@ -40,6 +40,8 @@ let waitingKind = $state<'waiting' | 'arrived' | 'unfinished' | null>(handed ? '
 const waitStartedAt = handed ? Date.now() : 0;
 let waitTimer: ReturnType<typeof setTimeout> | undefined;
 let checking = false;
+/** Goes up when an agent is disconnected: a list asked for before that is old. */
+let ended = 0;
 let destroyed = false;
 
 let connectEl = $state<HTMLElement | undefined>(undefined);
@@ -87,20 +89,22 @@ function schedulePoll(): void {
 async function checkWaiting(): Promise<void> {
 	if (destroyed || !waitingRequest || checking) return;
 	const target = waitingRequest;
+	const endedBefore = ended;
 	checking = true;
 	clearWaitTimer();
 	const result = await listAgents(sync);
 	checking = false;
 	if (destroyed) return;
-	if (result.ok) {
+	if (result.ok && endedBefore === ended) {
 		agents = result.data;
+		viewState = 'ready';
 		if (waitingRequest === target && didArrive(result.data, target)) {
 			waitingKind = 'arrived';
 			waitingRequest = null;
 			clearWaitTimer();
 			return;
 		}
-	} else if (result.error === 'session') {
+	} else if (!result.ok && result.error === 'session') {
 		waitingRequest = null;
 		waitingKind = null;
 		clearWaitTimer();
@@ -204,6 +208,7 @@ async function confirmDisconnect(): Promise<void> {
 	endBusy = false;
 
 	if (result.ok) {
+		ended++;
 		agents = agents.filter((item) => item.id !== target.id);
 		if (waitingKind === 'arrived') waitingKind = null;
 		endSheet?.close();

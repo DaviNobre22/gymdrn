@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest';
 import { answerRequest, arrived, dayText, endAgent, listAgents, lookUpNumber } from './agents';
-import { AGENT_REQUEST_MS } from './protocol';
 
 const agent = (id: string, createdAt: number, name = 'Claude') => ({
 	id,
@@ -11,8 +10,9 @@ const agent = (id: string, createdAt: number, name = 'Claude') => ({
 const answering = (data: unknown) => ({ call: vi.fn().mockResolvedValue({ ok: true, data }) });
 
 test('lists the agents, the newest first, and refuses an answer that makes no sense', async () => {
-	const caller = answering([agent('old', 10), agent('new', 30)]);
+	const caller = answering([agent('old', 10), { ...agent('new', 30), requestId: 'r' }]);
 	const result = await listAgents(caller);
+	expect(result.ok && result.data[0]?.requestId).toBe('r');
 	expect(result.ok && result.data.map(({ id }) => id)).toEqual(['new', 'old']);
 	expect(caller.call).toHaveBeenCalledWith('GET', '/api/agents');
 	for (const data of [null, {}, [null], [{ ...agent('a', 1), name: 5 }], [agent('', 1)]]) {
@@ -46,12 +46,12 @@ test('looks up a number, answers it and ends an agent', async () => {
 	expect(await lookUpNumber({ call: vi.fn().mockResolvedValue(error) }, '1')).toEqual(error);
 });
 
-test('an approved agent arrived only if it is this app and newer than the page with the number', () => {
-	const opened = 1_000_000;
-	const request = { id: 'r', app: 'Claude', expiresAt: opened + AGENT_REQUEST_MS };
-	expect(arrived([agent('a', opened - 1)], request), 'connected before').toBe(false);
-	expect(arrived([agent('a', opened + 1, 'ChatGPT')], request), 'another app').toBe(false);
-	expect(arrived([agent('b', opened - 1), agent('a', opened + 1)], request)).toBe(true);
+test('an approved agent arrived only if it came from this very request', () => {
+	const request = { id: 'r', app: 'Claude', expiresAt: 5 };
+	expect(arrived([agent('a', 9)], request), 'the same app, from nobody knows where').toBe(false);
+	const other = { ...agent('a', 9), requestId: 'q' };
+	expect(arrived([other], request), 'the same app on another computer').toBe(false);
+	expect(arrived([other, { ...agent('b', 9), requestId: 'r' }], request)).toBe(true);
 });
 
 test('says the day the way people do', () => {

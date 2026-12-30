@@ -26,11 +26,12 @@ function parsePhone(raw: unknown): Phone | null {
 
 export function parseAgent(raw: unknown): ConnectedAgent | null {
 	if (!isRecord(raw)) return null;
-	const { id, name, createdAt, lastSeenAt } = raw;
+	const { id, name, createdAt, lastSeenAt, requestId } = raw;
 	if (typeof id !== 'string' || id.length === 0) return null;
 	if (typeof name !== 'string') return null;
 	if (!isTimestamp(createdAt) || !isTimestamp(lastSeenAt)) return null;
-	return { id, name, createdAt, lastSeenAt };
+	const agent = { id, name, createdAt, lastSeenAt };
+	return typeof requestId === 'string' ? { ...agent, requestId } : agent;
 }
 
 export function parsePeople(raw: unknown): Person[] | null {

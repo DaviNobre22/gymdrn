@@ -155,7 +155,9 @@ test('disconnecting an agent that just arrived takes its message away', async ({
 	await known(page);
 	const at = Date.now() + 60_000;
 	await page.route(AGENTS, (route) =>
-		route.fulfill({ json: [{ id: 'a1', name: 'Claude Code', createdAt: at, lastSeenAt: at }] }),
+		route.fulfill({
+			json: [{ id: 'a1', name: 'Claude Code', createdAt: at, lastSeenAt: at, requestId: 'r1' }],
+		}),
 	);
 	await page.route('**/api/agents/a1', (route) => route.fulfill({ status: 204 }));
 	await page.route('**/api/agents/requests/r1/approve', (route) => route.fulfill({ status: 204 }));
@@ -190,6 +192,30 @@ test('approving can be tried again after a lost signal, and a number can run out
 	await expect(field(page)).toBeFocused();
 });
 
+test('saying no after an approval whose answer was lost keeps the agent out', async ({
+	page,
+	browser,
+	request,
+	baseURL,
+}) => {
+	await signIn(page, await newOwnerCode());
+	const agent = await startAgent(browser, request, baseURL);
+	await page.goto(CONNECT);
+	await typeNumber(page, agent.number);
+	await page.route('**/api/agents/requests/*/approve', async (route) => {
+		await route.fetch();
+		await route.abort();
+	});
+	await button(page, 'Approve').tap();
+	await expect(approval(page).getByRole('alert')).toHaveText(/^No signal/);
+	await agent.answer();
+	await button(page, 'Don’t connect').tap();
+	await expect(title(page)).toHaveText('AI agents');
+	await agent.finish();
+	expect(await agent.ask()).toBe(401);
+	await agent.close();
+});
+
 test('an agent that never finishes is not shown as connected', async ({ page }) => {
 	await signIn(page, await newOwnerCode());
 	await page.clock.install();
@@ -198,10 +224,10 @@ test('an agent that never finishes is not shown as connected', async ({ page }) 
 	let asked = 0;
 	await page.route(AGENTS, (route) => {
 		asked++;
-		// Another one of the same app, from before.
-		const at = Date.now() - 3 * DAY;
+		// The same app on another computer, connected just now.
+		const at = Date.now();
 		return route.fulfill({
-			json: [{ id: 'a1', name: 'Claude Code', createdAt: at, lastSeenAt: at }],
+			json: [{ id: 'a1', name: 'Claude Code', createdAt: at, lastSeenAt: at, requestId: 'r0' }],
 		});
 	});
 	await page.route('**/api/agents/requests/r1/approve', (route) => route.fulfill({ status: 204 }));
@@ -219,7 +245,15 @@ test('an agent that never finishes is not shown as connected', async ({ page }) 
 	await page.unroute(AGENTS);
 	await page.route(AGENTS, (route) =>
 		route.fulfill({
-			json: [{ id: 'a2', name: 'Claude Code', createdAt: Date.now(), lastSeenAt: Date.now() }],
+			json: [
+				{
+					id: 'a2',
+					name: 'Claude Code',
+					createdAt: Date.now(),
+					lastSeenAt: Date.now(),
+					requestId: 'r1',
+				},
+			],
 		}),
 	);
 	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -308,6 +342,8 @@ test('the owner sees the agents of everybody, and ends them alone or with a lost
 	const person = page.getByTestId('person').filter({ has: page.getByRole('heading', { name }) });
 	const ends = person.getByRole('button', { name: 'Disconnect Claude Code' });
 	await expect(ends).toHaveCount(2);
+	// From the lost phone, after the owner opened this screen.
+	const third = await connect();
 	await expect(person).toContainText('AI agent, not used yet');
 	await ends.last().tap();
 	await page
@@ -333,8 +369,9 @@ test('the owner sees the agents of everybody, and ends them alone or with a lost
 	await expect(person).toContainText('No phones');
 	await expect(ends).toHaveCount(0);
 	expect(await working()).toEqual([401, 401]);
+	expect(await third.ask(), 'the one this screen had never shown').toBe(401);
 
-	await Promise.all([first.close(), second.close(), context.close()]);
+	await Promise.all([first.close(), second.close(), third.close(), context.close()]);
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

@@ -1,7 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { Hono } from 'hono';
-import { AGENT_REQUEST_MS } from '../src/lib/sync/protocol';
 import {
 	type AppContext,
 	addressKey,
@@ -18,6 +17,7 @@ import * as schema from './schema';
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const REQUEST_TTL_MS = 5 * MINUTE_MS;
 const APPROVAL_TTL_MS = 10 * MINUTE_MS;
 const CODE_TTL_MS = 2 * MINUTE_MS;
 const ACCESS_TTL_MS = 60 * MINUTE_MS;
@@ -326,7 +326,7 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 	const browserSecret = makeSecret();
 	const browserHash = await sha256Hex(browserSecret);
 	const id = crypto.randomUUID();
-	const expiresAt = now + AGENT_REQUEST_MS;
+	const expiresAt = now + REQUEST_TTL_MS;
 
 	for (let attempt = 0; attempt < MAX_NUMBER_RETRIES; attempt++) {
 		const number = makeRequestNumber();

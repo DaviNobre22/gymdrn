@@ -154,8 +154,40 @@ test('an agent goes from its first 401 to a tool call', async () => {
 			name: 'Claude',
 			createdAt: expect.any(Number),
 			lastSeenAt: expect.any(Number),
+			requestId: request.id,
 		},
 	]);
+});
+
+test('saying no wins over an approval whose answer was lost', async () => {
+	const app = appApi(server, phone);
+	const approved = async () => {
+		const browser = await openPage(server);
+		const { id } = (await (await app.look(browser.number)).json()) as { id: string };
+		expect((await app.answer(id, 'approve')).status).toBe(204);
+		return { id, browser };
+	};
+
+	const early = await approved();
+	const code = (await early.browser.location()).searchParams.get('code') ?? '';
+	later(6 * MINUTE);
+	expect((await app.answer(early.id, 'approve')).status, 'still approved').toBe(204);
+	expect((await app.answer(early.id, 'refuse')).status).toBe(204);
+	await refused(await exchange(server, early.browser, code), 'invalid_grant');
+	expect((await app.answer(early.id, 'approve')).status, 'an approval that comes late').toBe(404);
+
+	const kept = await connect(server, phone);
+	const late = await approved();
+	const collected = (await late.browser.location()).searchParams.get('code') ?? '';
+	const got = await tokens(await exchange(server, late.browser, collected));
+	const caio = appApi(server, await person('Caio'));
+	expect((await caio.answer(late.id, 'refuse')).status).toBe(404);
+	expect((await mcp(server, got.access_token)).status).toBe(200);
+	expect((await app.answer(late.id, 'refuse')).status).toBe(204);
+	expect((await app.answer(late.id, 'refuse')).status, 'a lost answer').toBe(204);
+	expect((await mcp(server, got.access_token)).status).toBe(401);
+	expect(await app.list(), 'the other agent stays').toHaveLength(1);
+	expect((await mcp(server, kept.access_token)).status).toBe(200);
 });
 
 test('the metadata is only where it belongs', async () => {

@@ -7,7 +7,7 @@ import CodeSheet from '#lib/sync/CodeSheet.svelte';
 import { actionErrorText, formatExpiry, formatLastSeen } from '#lib/sync/format.ts';
 import InviteSheet from '#lib/sync/InviteSheet.svelte';
 import { createCode, endPhone, listPeople } from '#lib/sync/people.ts';
-import type { ConnectedAgent, Person, Phone } from '#lib/sync/protocol.ts';
+import type { ApiError, ConnectedAgent, Person, Phone } from '#lib/sync/protocol.ts';
 import { sync } from '#lib/sync/sync.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Screen from '#lib/ui/Screen.svelte';
@@ -144,24 +144,23 @@ function askEndAgent(person: Person, agent: ConnectedAgent, opener: HTMLElement 
 	endAgentSheet?.open(opener);
 }
 
+function endSessionFailed(error: ApiError | 'offline' | 'failed'): void {
+	endBusy = false;
+	if (error === 'session' || error === 'forbidden') {
+		endSheet?.close();
+		viewState = 'forbidden';
+	} else if (account) {
+		endError = actionErrorText(account, error);
+	}
+}
+
 async function confirmEndSession(): Promise<void> {
 	if (!endTarget || !account || endBusy) return;
 	endBusy = true;
 	endError = null;
 	const { person: owner, phone } = endTarget;
 	const result = await endPhone(sync, phone.id);
-
-	if (!result.ok) {
-		endBusy = false;
-		if (result.error === 'session' || result.error === 'forbidden') {
-			endSheet?.close();
-			endTarget = null;
-			viewState = 'forbidden';
-			return;
-		}
-		endError = actionErrorText(account, result.error);
-		return;
-	}
+	if (!result.ok) return endSessionFailed(result.error);
 
 	people = people.map((person) =>
 		person.id === owner.id
@@ -170,19 +169,13 @@ async function confirmEndSession(): Promise<void> {
 	);
 
 	if (endWithAgents) {
-		for (const agent of owner.agents) {
-			const agentResult = await endAgent(sync, agent.id);
-			if (!agentResult.ok) {
-				endBusy = false;
-				if (agentResult.error === 'session' || agentResult.error === 'forbidden') {
-					endSheet?.close();
-					endTarget = null;
-					viewState = 'forbidden';
-					return;
-				}
-				endError = actionErrorText(account, agentResult.error);
-				return;
-			}
+		// Asked again: the lost phone may have connected one since this screen opened.
+		const latest = await listPeople(sync);
+		if (!latest.ok) return endSessionFailed(latest.error);
+		people = latest.data;
+		for (const agent of people.find((person) => person.id === owner.id)?.agents ?? []) {
+			const ended = await endAgent(sync, agent.id);
+			if (!ended.ok) return endSessionFailed(ended.error);
 			people = people.map((person) =>
 				person.id === owner.id
 					? { ...person, agents: person.agents.filter((item) => item.id !== agent.id) }
@@ -193,7 +186,6 @@ async function confirmEndSession(): Promise<void> {
 
 	endBusy = false;
 	endSheet?.close();
-	endTarget = null;
 	await tick();
 	sectionHeadings[owner.id]?.focus({ preventScroll: true });
 }

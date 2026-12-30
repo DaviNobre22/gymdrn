@@ -7,7 +7,7 @@ import {
 	parseAgent,
 	unwrap,
 } from './people';
-import { AGENT_REQUEST_MS, type AgentRequest, type ConnectedAgent } from './protocol';
+import type { AgentRequest, ConnectedAgent } from './protocol';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -85,8 +85,7 @@ export async function endAgent(caller: Caller, id: string): Promise<PeopleResult
 }
 
 export function arrived(agents: readonly ConnectedAgent[], request: AgentRequest): boolean {
-	const opened = request.expiresAt - AGENT_REQUEST_MS;
-	return agents.some((agent) => agent.name === request.app && agent.createdAt >= opened);
+	return agents.some((agent) => agent.requestId === request.id);
 }
 
 export function dayText(at: number, language: Language, now = Date.now()): string {
