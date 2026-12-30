@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
+import { still } from './support/motion';
 
 declare global {
 	interface Window {
@@ -14,6 +15,14 @@ const search = (page: Page) => page.getByRole('searchbox', { name: 'Search exerc
 const rows = (page: Page) => page.getByRole('main').getByRole('listitem');
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name }).first();
 const count = (page: Page) => page.getByRole('status');
+
+/** Opens a filter, which is a button called `label` until something is chosen, and picks `option`. */
+async function choose(page: Page, label: 'Muscle' | 'Equipment', option: string) {
+	await page.getByRole('button', { name: new RegExp(`^${label}`) }).tap();
+	const sheet = page.getByRole('dialog', { name: label });
+	await sheet.getByRole('button', { name: new RegExp(`^${option}, `) }).tap();
+	await expect(sheet).toBeHidden();
+}
 
 async function openLibrary(page: Page) {
 	await page.goto('/exercises');
@@ -87,21 +96,43 @@ test('search and filters combine, and an empty result offers to create the exerc
 	await search(page).fill('BÍCEPS curl');
 	await expect(count(page)).not.toHaveText('897 exercises');
 	const searched = Number.parseInt((await count(page).textContent()) ?? '', 10);
-	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Dumbbell' });
+	await choose(page, 'Equipment', 'Dumbbell');
 	await expect(count(page)).not.toHaveText(`${searched} exercises`);
 	const filtered = Number.parseInt((await count(page).textContent()) ?? '', 10);
 	expect(filtered).toBeGreaterThan(0);
 	expect(filtered).toBeLessThan(searched);
 	await expect(rows(page).first()).toContainText('Dumbbell');
-	await page.getByRole('combobox', { name: 'Muscle' }).selectOption({ label: 'Calves' });
+	// What would leave nothing can't be chosen, so the search is what empties the list.
+	await page.getByRole('button', { name: 'Muscle' }).tap();
+	const calves = page
+		.getByRole('dialog', { name: 'Muscle' })
+		.getByRole('button', { name: /^Calves/ });
+	await expect(calves).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await choose(page, 'Muscle', 'Biceps');
+	await search(page).fill('squat');
 	await expect(count(page)).toHaveText('0 exercises');
 	await expect(page.getByText('No exercises found.')).toBeVisible();
 
-	await page.getByRole('combobox', { name: 'Muscle' }).selectOption({ label: 'Any' });
-	await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Any' });
+	await page.getByRole('button', { name: 'Clear Muscle' }).tap();
+	await page.getByRole('button', { name: 'Clear Equipment' }).tap();
 	await search(page).fill('Zercher sled');
 	await page.getByRole('link', { name: 'Create “Zercher sled”' }).click();
 	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Zercher sled');
+});
+
+test('all of a part of the body can be chosen at once, and cleared in one tap', async ({
+	page,
+}) => {
+	await openLibrary(page);
+	await page.getByRole('button', { name: 'Muscle' }).tap();
+	await page.getByRole('button', { name: /^All: Legs, / }).tap();
+	const chosen = page.getByRole('button', { name: 'Muscle: Legs' });
+	await expect(chosen).toBeFocused();
+	await expect(count(page)).not.toHaveText('897 exercises');
+	await page.getByRole('button', { name: 'Clear Muscle' }).tap();
+	await expect(count(page)).toHaveText('897 exercises');
+	await expect(page.getByRole('button', { name: 'Muscle' })).toBeFocused();
 });
 
 test('only the rows near the screen are in the page', async ({ page }) => {
@@ -124,8 +155,11 @@ test('only the rows near the screen are in the page', async ({ page }) => {
 			.toBe(true);
 		expect(await rows(page).count()).toBeLessThanOrEqual(40);
 	}
-	await expect(rows(page).last()).toHaveAttribute('aria-posinset', '897');
-	await expect(rows(page).last()).toHaveAttribute('aria-setsize', '897');
+	// Popular ones first, then the others, each a list of its own.
+	const { COMMON } = await import('../src/lib/exercises/common');
+	const others = `${897 - COMMON.length}`;
+	await expect(rows(page).last()).toHaveAttribute('aria-posinset', others);
+	await expect(rows(page).last()).toHaveAttribute('aria-setsize', others);
 	// The last row can be read above the tab bar.
 	const last = await rows(page).last().boundingBox();
 	const nav = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
@@ -187,7 +221,7 @@ test('a new search or filter shows its best results, however far down the list w
 	] as const) {
 		await page.evaluate(() => scrollTo(0, 2000));
 		await expect.poll(() => topRow(page)).toBeGreaterThan(10);
-		await page.getByRole('combobox', { name: label }).selectOption({ label: option });
+		await choose(page, label, option);
 		await expect.poll(() => topRow(page)).toBe(1);
 	}
 });
@@ -197,7 +231,7 @@ for (const way of ['the phone’s back button', 'the link to all exercises'] as 
 		page,
 	}) => {
 		await openLibrary(page);
-		await page.getByRole('combobox', { name: 'Equipment' }).selectOption({ label: 'Barbell' });
+		await choose(page, 'Equipment', 'Barbell');
 		await search(page).fill('press');
 		await expect(rows(page).first()).toContainText(/press/i);
 		await page.evaluate(() => scrollTo(0, 900));
@@ -217,7 +251,7 @@ for (const way of ['the phone’s back button', 'the link to all exercises'] as 
 		if (way === 'the phone’s back button') await page.goBack();
 		else await page.getByRole('link', { name: 'All exercises' }).tap();
 		await expect(search(page)).toHaveValue('press');
-		await expect(page.getByRole('combobox', { name: 'Equipment' })).toHaveValue('barbell');
+		await expect(page.getByRole('button', { name: 'Equipment: Barbell' })).toBeVisible();
 		await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll);
 		await expect(page.locator(`main li a[href="${name}"]`)).toBeInViewport();
 	});
@@ -248,7 +282,7 @@ test('the link to all exercises keeps the search after an edit, and works from a
 
 test('what has the keyboard focus is never behind the controls or the tabs', async ({ page }) => {
 	await openLibrary(page);
-	await page.getByRole('combobox', { name: 'Equipment' }).focus();
+	await page.getByRole('button', { name: 'Equipment' }).focus();
 	const covered = () =>
 		page.evaluate(() => {
 			const element = document.activeElement;
@@ -381,7 +415,7 @@ test('the list loads apart from the instructions, and both work offline', async 
 	const loaded: string[] = [];
 	page.on('response', async (response) => {
 		const body = await response.text().catch(() => '');
-		if (body.includes('Barbell_Bench_Press_-_Medium_Grip')) {
+		if (body.includes('Barbell_Guillotine_Bench_Press')) {
 			loaded.push(body.includes('Lie back on a flat bench') ? 'instructions' : 'list');
 		}
 	});
@@ -536,6 +570,24 @@ test('what has the keyboard focus in the form is never behind the tabs', async (
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
+	test(`the filters are accessible in the ${colorScheme} theme`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme });
+		await openLibrary(page);
+		for (const label of ['Muscle', 'Equipment'] as const) {
+			await page.getByRole('button', { name: label }).tap();
+			const sheet = page.getByRole('dialog', { name: label });
+			await expect(sheet).toBeVisible();
+			await still(page);
+			const { violations } = await scan(page);
+			expect(violations.map(({ id, nodes }) => `${label} ${id}: ${nodes[0]?.html}`)).toEqual([]);
+			for (const target of await sheet.getByRole('button').all()) {
+				expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+			}
+			await page.keyboard.press('Escape');
+			await expect(sheet).toBeHidden();
+		}
+	});
+
 	test(`the exercise screens are accessible in the ${colorScheme} theme`, async ({ page }) => {
 		await page.emulateMedia({ colorScheme });
 		for (const path of ['/exercises', '/exercises/Barbell_Squat', '/exercises/new']) {
@@ -590,7 +642,7 @@ test.describe('while something is still loading', () => {
 		});
 		await page.route('**/*.js', async (route) => {
 			const response = await route.fetch();
-			if ((await response.text()).includes('Barbell_Squat')) await arrived;
+			if ((await response.text()).includes('Barbell_Guillotine_Bench_Press')) await arrived;
 			await route.fulfill({ response });
 		});
 		await page.goto('/exercises');

@@ -1,3 +1,11 @@
+<script module lang="ts">
+// As soon as this code is here, which is before the tap where it was preloaded: the first list
+// then opens with everything read and prepared. If it fails, the screen reads it and says so.
+loadPicker()
+	.then(({ exercises }) => createSearch(exercises, i18n.language))
+	.catch(() => {});
+</script>
+
 <script lang="ts">
 import { tick, untrack } from 'svelte';
 import { COMMON } from '#lib/exercises/common.ts';
@@ -284,11 +292,11 @@ $effect(() => {
 			aria-label={choice ? `${label}: ${choice}` : label}
 			data-chosen={choice ? '' : undefined}
 			onclick={(event) => sheet?.open(event.currentTarget)}
-			class={['chip pressable w-full bg-surface', choice ? 'pr-12' : 'pr-10']}
+			class={['chip pressable w-full bg-surface', choice ? 'pr-11' : 'pr-10']}
 		>
 			<span class="truncate">{choice || label}</span>
 			{#if !choice}
-				<Icon path={CHEVRON} class="absolute right-3.5 size-5 text-ink-2" />
+				<Icon path={CHEVRON} class="absolute right-3 size-5 text-ink-2" />
 			{/if}
 		</button>
 		{#if choice}
@@ -300,7 +308,7 @@ $effect(() => {
 					clear();
 					opener?.focus({ preventScroll: true });
 				}}
-				class="chip-clear absolute inset-y-0 right-0 flex w-12 items-center justify-center text-on-primary"
+				class="chip-clear absolute flex items-center justify-center"
 			>
 				<Icon path={CROSS} class="size-5" />
 			</button>
@@ -452,6 +460,12 @@ $effect(() => {
 <style>
 .safe-top-shield {
 	height: env(safe-area-inset-top);
+}
+
+.chip-clear {
+	inset: 0 0 0 auto;
+	width: 3rem;
+	color: var(--color-on-primary);
 }
 
 .sticky-controls {

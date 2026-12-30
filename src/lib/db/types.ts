@@ -113,11 +113,6 @@ export interface Database {
 	lastSets(exerciseId: string): Promise<WorkoutSet[]>;
 	/** Live finished workouts, the last finished first. Without their sets. */
 	finishedWorkouts(): Promise<Workout[]>;
-	/**
-	 * The exercises of each live workout finished after `since`, the last finished first.
-	 * If there are fewer than `atLeast`, of the last `atLeast` ones instead.
-	 */
-	recentExercises(since: number, atLeast: number): Promise<string[][]>;
 	/** Every live done set of `exerciseId`, oldest first, the workout under way included. */
 	doneSets(exerciseId: string): Promise<WorkoutSet[]>;
 	/** Called after each successful `save()`. */

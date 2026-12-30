@@ -3,7 +3,6 @@ import { onMount, tick, untrack } from 'svelte';
 import type { RoutineExercise, WorkoutSet } from '#lib/db/types.ts';
 import { loadExercises } from '#lib/exercises/library.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
-import { warmPicker } from '#lib/exercises/warm.ts';
 import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
@@ -26,7 +25,7 @@ import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
-import { goto } from '$app/navigation';
+import { goto, preloadCode } from '$app/navigation';
 import { page } from '$app/state';
 
 const STARTING_DELAY_MS = 150;
@@ -156,7 +155,10 @@ $effect(() => {
 	};
 });
 
-$effect(() => warmPicker('/routines/[id]/add', i18n.language));
+onMount(() => {
+	// Its code reads the list too, so the next tap finds it ready.
+	void preloadCode('/routines/[id]/add').catch(() => {});
+});
 
 $effect(() => {
 	const target = pendingReveal;

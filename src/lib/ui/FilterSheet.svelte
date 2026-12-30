@@ -60,8 +60,8 @@ function choose(next: T): void {
 		class={[
 			'option pressable relative bg-fill text-ink',
 			isAll
-				? 'flex min-h-11 items-center gap-1.5 rounded-control px-3 text-sm font-semibold'
-				: 'flex min-h-24 flex-col items-center justify-start gap-1 rounded-card px-1 pt-2.5 pb-2 text-center',
+				? 'all flex items-center rounded-control text-sm font-semibold'
+				: 'tile flex flex-col items-center gap-1 rounded-card text-center',
 		]}
 	>
 		{#if isAll}
@@ -70,10 +70,10 @@ function choose(next: T): void {
 		{:else}
 			{@render picture(option.value)}
 			<span class="text-sm leading-tight font-semibold">{option.label}</span>
-			<span class="text-xs leading-tight text-ink-2">{option.count}</span>
+			<span class="text-xs text-ink-2">{option.count}</span>
 		{/if}
 		{#if value === option.value}
-			<Icon name="check" class={isAll ? 'size-4' : 'absolute top-2 right-2 size-4'} />
+			<Icon name="check" class={isAll ? 'mark' : 'mark absolute'} />
 		{/if}
 	</button>
 {/snippet}
@@ -88,7 +88,7 @@ function choose(next: T): void {
 						{@render choice(all, true)}
 					</div>
 				{/if}
-				<div class="grid grid-cols-3 gap-2">
+				<div class="tiles">
 					{#each options as option (option.value)}
 						{@render choice(option, false)}
 					{/each}
@@ -101,6 +101,34 @@ function choose(next: T): void {
 <style>
 .option {
 	border: 2px solid transparent;
+	line-height: 1.25;
+}
+
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.5rem;
+}
+
+.tile {
+	min-height: 6rem;
+	padding: 0.625rem 0.25rem 0.5rem;
+}
+
+.all {
+	min-height: 2.75rem;
+	gap: 0.375rem;
+	padding-inline: 0.75rem;
+}
+
+.option :global(.mark) {
+	width: 1rem;
+	height: 1rem;
+}
+
+.tile :global(.mark) {
+	top: 0.5rem;
+	right: 0.5rem;
 }
 
 .option[aria-pressed="true"] {

@@ -1,13 +1,12 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
-import { warmPicker } from '#lib/exercises/warm.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { takeRoutineNotice, takeRoutineStarted } from '#lib/routines/list-state.ts';
 import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
-import FinishDialog from '#lib/ui/FinishDialog.svelte';
+import type FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import { messageTimer } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
@@ -15,7 +14,9 @@ import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
-import { afterNavigate, beforeNavigate } from '$app/navigation';
+import { afterNavigate, beforeNavigate, preloadCode } from '$app/navigation';
+
+let { hidden }: { hidden: boolean } = $props();
 
 const w = $derived(i18n.messages.workout);
 const r = $derived(i18n.messages.routines);
@@ -90,7 +91,10 @@ onMount(() => {
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
-afterNavigate(async () => {
+afterNavigate(async ({ from, to }) => {
+	if (to?.url.pathname !== '/') return;
+	// Still here from before, so it wasn't read when it was built.
+	if (from?.url.pathname === '/workout/add') void workoutStore.load();
 	routineNotice = takeRoutineNotice() ?? routineNotice;
 	const added = workoutStore.takeAdded();
 	// On the screen of its routine.
@@ -112,7 +116,7 @@ beforeNavigate(({ to }) => {
 });
 
 $effect(() => {
-	if (!news || news.action) return;
+	if (hidden || !news || news.action) return;
 	const timer = messageTimer(
 		savedReady ? workoutStore.dismissSavedNotice : () => (routineNotice = null),
 	);
@@ -130,8 +134,27 @@ $effect(() => {
 });
 
 $effect(() => {
-	if (workoutStore.status === 'open') return warmPicker('/workout/add', i18n.language);
+	// Its code reads the list too, so the next tap finds it ready.
+	if (workoutStore.status === 'open') void preloadCode('/(workout)/workout/add').catch(() => {});
 });
+
+// Only a workout under way needs it, so it isn't in what opens the app.
+let Finish = $state.raw<typeof FinishDialog | null>(null);
+
+async function loadFinish(): Promise<void> {
+	Finish ??= (await import('#lib/ui/FinishDialog.svelte')).default;
+}
+
+$effect(() => {
+	// A tap tries again.
+	if (workoutStore.status === 'open') loadFinish().catch(() => {});
+});
+
+async function openFinish(opener?: HTMLElement | null): Promise<void> {
+	await loadFinish();
+	await tick();
+	finishDialogRef?.open(opener);
+}
 
 function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
 	const at = exerciseIds.indexOf(exerciseId);
@@ -245,15 +268,11 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	>
 {/snippet}
 
-<Screen title={i18n.messages.shell.tabs.workout}>
+<Screen title={i18n.messages.shell.tabs.workout} {hidden}>
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
 			<div class="flex items-center gap-2">
-				<Button
-					variant="quiet"
-					bind:element={finishBtnEl}
-					onclick={() => finishDialogRef?.open(finishBtnEl)}
-				>
+				<Button variant="quiet" bind:element={finishBtnEl} onclick={() => openFinish(finishBtnEl)}>
 					{w.finish}
 				</Button>
 				<Button
@@ -357,31 +376,32 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	{/if}
 
 	<!-- Outside the swapped screens, so they can leave after one closes. -->
-	<Toast
-		open={!!news}
-		text={news?.text ?? ''}
-		kind={news?.kind ?? 'check'}
-		of={news?.of}
-		action={news?.action}
-	/>
-	<Toast
-		open={!!workoutStore.problem}
-		text={problem}
-		kind="warning"
-		of={workoutStore.problem}
-		action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
-	/>
-	<FinishDialog
-		bind:this={finishDialogRef}
-		onFinished={handleLeftWorkout}
-		onDiscarded={handleLeftWorkout}
-	/>
+	{#if !hidden}
+		<Toast
+			open={!!news}
+			text={news?.text ?? ''}
+			kind={news?.kind ?? 'check'}
+			of={news?.of}
+			action={news?.action}
+		/>
+		<Toast
+			open={!!workoutStore.problem}
+			text={problem}
+			kind="warning"
+			of={workoutStore.problem}
+			action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
+		/>
+	{/if}
+	{#if Finish}
+		<!-- Stays after the workout is gone, while it slides out. -->
+		<Finish
+			bind:this={finishDialogRef}
+			onFinished={handleLeftWorkout}
+			onDiscarded={handleLeftWorkout}
+		/>
+	{/if}
 </Screen>
 
-{#if workoutStore.status === 'open' && workoutStore.workout}
-	<Dock
-		onFinish={(opener) => finishDialogRef?.open(opener)}
-		onRevealCurrent={revealCurrent}
-		onFocusField={focusSetField}
-	/>
+{#if !hidden && workoutStore.status === 'open' && workoutStore.workout}
+	<Dock onFinish={openFinish} onRevealCurrent={revealCurrent} onFocusField={focusSetField} />
 {/if}

@@ -50,7 +50,7 @@ const sides = $derived([layers(FRONT), layers(BACK)]);
 {/snippet}
 
 {#if view}
-	<svg viewBox={view} aria-hidden="true" class="muscle-map h-14 w-auto max-w-full">
+	<svg viewBox={view} aria-hidden="true" class="muscle-map part">
 		{@render bodies()}
 	</svg>
 {:else}
@@ -83,6 +83,12 @@ const sides = $derived([layers(FRONT), layers(BACK)]);
 {/if}
 
 <style>
+.part {
+	width: auto;
+	max-width: 100%;
+	height: 3.5rem;
+}
+
 .muscle-map {
 	--muscle-secondary: light-dark(
 		color-mix(in srgb, var(--color-accent) 70%, var(--color-ground)),
