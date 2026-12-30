@@ -67,8 +67,7 @@ const COPY: Record<PageLang, Copy> = {
 	},
 };
 
-// Decimal bounds avoid matching the 3+3 digit pattern used to scrape the code.
-const STYLES = `@font-face{font-family:"Geist";src:url("/fonts/geist-latin-1.woff2") format("woff2");font-weight:100.0 900.0;font-display:swap}
+const STYLES = `@font-face{font-family:"Geist";src:url("/fonts/geist-latin-1.woff2") format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:light dark;--ground:light-dark(#f4f4f5,#0b0b0c);--surface:light-dark(#ffffff,#18181a);--fill:light-dark(#ececee,#29292c);--fill-press:light-dark(#dcdce0,#37373b);--ink:light-dark(#111113,#f5f5f6);--ink-2:light-dark(#55555c,#adadb6);--primary:light-dark(#111113,#f5f5f6);--on-primary:light-dark(#ffffff,#111113);--radius-control:12px;--radius-card:16px;--font-sans:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 *,*::before,*::after{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
@@ -267,7 +266,7 @@ function htmlResponse(
 		headers: {
 			'Content-Type': 'text/html; charset=utf-8',
 			'Cache-Control': 'no-store',
-			'Referrer-Policy': 'no-referrer',
+			'Referrer-Policy': 'same-origin',
 			'X-Content-Type-Options': 'nosniff',
 			'Content-Security-Policy': csp,
 			...options.extraHeaders,
@@ -292,9 +291,9 @@ export function authorizePage(
 		`<section class="card" id="steps-card"><h2>${escapeHtml(t.onPhone)}</h2><ol>${steps}</ol></section>`,
 		`<div class="card" id="expired-card" role="status" hidden><p>${escapeHtml(t.expired)}</p></div>`,
 		`<p class="muted small" id="status-msg" role="status">${escapeHtml(t.waiting)}</p>`,
-		`<p class="muted small" id="done-msg" role="status" hidden>${escapeHtml(t.done(appName))}</p>`,
+		`<p id="done-msg" role="status" hidden>${escapeHtml(t.done(appName))}</p>`,
 		`<noscript><div class="card"><p>${escapeHtml(t.noJs)}</p></div></noscript>`,
-		`<div class="actions"><a class="btn btn-primary" id="back-link" href="/" hidden>${escapeHtml(t.back(appName))}</a><button class="btn" id="reload-btn" type="button" hidden>${escapeHtml(t.newNumber)}</button><button class="btn" id="cancel-btn" type="button">${escapeHtml(t.cancel)}</button></div>`,
+		`<div class="actions"><a class="btn btn-primary" id="back-link" href="/" hidden>${escapeHtml(t.back(appName))}</a><button class="btn btn-primary" id="reload-btn" type="button" hidden>${escapeHtml(t.newNumber)}</button><button class="btn" id="cancel-btn" type="button">${escapeHtml(t.cancel)}</button></div>`,
 	].join('');
 	return htmlResponse(lang, title, body, 200, {
 		script: true,

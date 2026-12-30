@@ -23,6 +23,7 @@ const ACCESS_TTL_SECONDS = ACCESS_TTL_MS / 1000;
 export const IDLE_TTL_MS = 90 * DAY_MS;
 
 const AUTHORIZE_MAX_ATTEMPTS = 20;
+const AUTHORIZE_TOTAL_MAX_ATTEMPTS = 60;
 const MAX_STATE_LENGTH = 1000;
 const MAX_NUMBER_RETRIES = 5;
 const UINT32_NUMBER_LIMIT = 4_294_000_000;
@@ -290,16 +291,17 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 				number: schema.agentRequests.number,
 				status: schema.agentRequests.status,
 				expiresAt: schema.agentRequests.expiresAt,
+				approvedAt: schema.agentRequests.approvedAt,
 				queryHash: schema.agentRequests.queryHash,
 			})
 			.from(schema.agentRequests)
 			.where(eq(schema.agentRequests.browserHash, browserHash));
-		if (
-			existing &&
-			existing.queryHash === queryHash &&
-			existing.status === 'waiting' &&
-			existing.expiresAt > now
-		) {
+		const stillWaiting = existing?.status === 'waiting' && existing.expiresAt > now;
+		const stillApproved =
+			existing?.status === 'approved' &&
+			existing.approvedAt !== null &&
+			existing.approvedAt + APPROVAL_TTL_MS > now;
+		if (existing && existing.queryHash === queryHash && (stillWaiting || stillApproved)) {
 			return authorizePage(lang, appName, existing.number, null);
 		}
 	}
@@ -311,6 +313,9 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 		AUTHORIZE_MAX_ATTEMPTS,
 	);
 	if (!limit.allowed) return tooManyPage(lang, limit.retryAfter);
+
+	const totalLimit = await countAttempt(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
+	if (!totalLimit.allowed) return tooManyPage(lang, totalLimit.retryAfter);
 
 	await c.env.DB.prepare('DELETE FROM agent_requests WHERE expires_at <= ?')
 		.bind(now - DAY_MS)
