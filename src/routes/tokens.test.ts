@@ -147,9 +147,9 @@ test('nothing you press looks like plain text', () => {
 	const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(
 		(file) => file.endsWith('.svelte') && !file.endsWith('Button.svelte'),
 	);
-	// A row of a list, an option, a tab, a set's check, or a name with an arrow after it.
+	// A row of a list, an option, a tab, a filter with an edge, a set's check, or a name with an arrow after it.
 	const shape =
-		/\b(raised|exercise-row|result-row|record-row|set-row|option|done-btn|tab-link)\b|name="back"/;
+		/\b(raised|exercise-row|result-row|record-row|set-row|option|chip|done-btn|tab-link)\b|name="back"/;
 	const menu = /<div class="[^"]*\bdivide-y\b[^"]*\bbg-fill">[\s\S]*?<\/div>/g;
 	let seen = 0;
 	const bare = files.flatMap((file) => {

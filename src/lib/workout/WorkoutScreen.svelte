@@ -14,7 +14,9 @@ import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
-import { afterNavigate, beforeNavigate } from '$app/navigation';
+import { afterNavigate, beforeNavigate, preloadCode } from '$app/navigation';
+
+let { hidden }: { hidden: boolean } = $props();
 
 const w = $derived(i18n.messages.workout);
 const r = $derived(i18n.messages.routines);
@@ -89,7 +91,10 @@ onMount(() => {
 });
 
 // After the navigation, which would otherwise undo the scroll and the focus.
-afterNavigate(async () => {
+afterNavigate(async ({ from, to }) => {
+	if (to?.url.pathname !== '/') return;
+	// Still here from before, so it wasn't read when it was built.
+	if (from?.url.pathname === '/workout/add') void workoutStore.load();
 	routineNotice = takeRoutineNotice() ?? routineNotice;
 	const added = workoutStore.takeAdded();
 	// On the screen of its routine.
@@ -111,7 +116,7 @@ beforeNavigate(({ to }) => {
 });
 
 $effect(() => {
-	if (!news || news.action) return;
+	if (hidden || !news || news.action) return;
 	const timer = messageTimer(
 		savedReady ? workoutStore.dismissSavedNotice : () => (routineNotice = null),
 	);
@@ -121,11 +126,44 @@ $effect(() => {
 
 // The rows were read again from the phone: what is still being typed was for the old ones.
 $effect(() => {
-	if (workoutStore.actionError !== 'changedElsewhere') return;
+	if (hidden || workoutStore.actionError !== 'changedElsewhere') return;
 	// First, because closing can give the focus back to a field.
 	optionsSheet?.close();
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
+});
+
+/** How long nothing else happens before the list of exercises is fetched and prepared. */
+const PREPARE_MS = 300;
+/** On a first visit that code still comes from the network, and starting a workout must not wait. */
+const FIRST_PREPARE_MS = 3000;
+
+$effect(() => {
+	const isReady = workoutStore.status === 'open' && !!navigator.serviceWorker?.controller;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	// Nothing runs while the app is in the background.
+	const schedule = () => {
+		clearTimeout(timer);
+		if (document.visibilityState === 'hidden') return;
+		timer = setTimeout(
+			() => void preloadCode('/(workout)/workout/add').catch(() => {}),
+			isReady ? PREPARE_MS : FIRST_PREPARE_MS,
+		);
+	};
+	schedule();
+	document.addEventListener('visibilitychange', schedule);
+	return () => {
+		clearTimeout(timer);
+		document.removeEventListener('visibilitychange', schedule);
+	};
+});
+
+// A sheet still open would hold the whole page while nobody can see it.
+$effect(() => {
+	if (!hidden) return;
+	optionsSheet?.close();
+	navSheet?.close();
+	finishDialogRef?.close();
 });
 
 function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
@@ -240,7 +278,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	>
 {/snippet}
 
-<Screen title={i18n.messages.shell.tabs.workout}>
+<Screen title={i18n.messages.shell.tabs.workout} {hidden}>
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
 			<div class="flex items-center gap-2">
@@ -352,20 +390,22 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	{/if}
 
 	<!-- Outside the swapped screens, so they can leave after one closes. -->
-	<Toast
-		open={!!news}
-		text={news?.text ?? ''}
-		kind={news?.kind ?? 'check'}
-		of={news?.of}
-		action={news?.action}
-	/>
-	<Toast
-		open={!!workoutStore.problem}
-		text={problem}
-		kind="warning"
-		of={workoutStore.problem}
-		action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
-	/>
+	{#if !hidden}
+		<Toast
+			open={!!news}
+			text={news?.text ?? ''}
+			kind={news?.kind ?? 'check'}
+			of={news?.of}
+			action={news?.action}
+		/>
+		<Toast
+			open={!!workoutStore.problem}
+			text={problem}
+			kind="warning"
+			of={workoutStore.problem}
+			action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
+		/>
+	{/if}
 	<FinishDialog
 		bind:this={finishDialogRef}
 		onFinished={handleLeftWorkout}
@@ -373,7 +413,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	/>
 </Screen>
 
-{#if workoutStore.status === 'open' && workoutStore.workout}
+{#if !hidden && workoutStore.status === 'open' && workoutStore.workout}
 	<Dock
 		onFinish={(opener) => finishDialogRef?.open(opener)}
 		onRevealCurrent={revealCurrent}

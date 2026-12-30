@@ -56,6 +56,10 @@ export function open(trigger?: HTMLElement | null): void {
 	sheet?.open(trigger);
 }
 
+export function close(): void {
+	sheet?.close();
+}
+
 function askDiscard(): void {
 	discardError = false;
 	doneWhenAsked = doneCount;

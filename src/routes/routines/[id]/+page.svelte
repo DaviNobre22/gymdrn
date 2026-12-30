@@ -25,7 +25,7 @@ import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
-import { goto } from '$app/navigation';
+import { goto, preloadCode } from '$app/navigation';
 import { page } from '$app/state';
 
 const STARTING_DELAY_MS = 150;
@@ -153,6 +153,11 @@ $effect(() => {
 		undoTimer.stop();
 		clearStartingTimer();
 	};
+});
+
+onMount(() => {
+	// Its code reads the list too, so the next tap finds it ready.
+	void preloadCode('/routines/[id]/add').catch(() => {});
 });
 
 $effect(() => {

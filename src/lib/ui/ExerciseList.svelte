@@ -1,31 +1,81 @@
+<script module lang="ts">
+// As soon as this code is here, which is before the tap where it was preloaded: the first list
+// then opens with everything read and prepared. If it fails, the screen reads it and says so.
+loadPicker()
+	.then(({ exercises }) => createSearch(exercises, i18n.language))
+	.catch(() => {});
+</script>
+
 <script lang="ts">
 import { tick, untrack } from 'svelte';
-import { loadExercises } from '#lib/exercises/library.ts';
+import { COMMON } from '#lib/exercises/common.ts';
+import { GROUP_SECTIONS, GROUPS, type Group } from '#lib/exercises/groups.ts';
 import type { ListState } from '#lib/exercises/list-state.ts';
+import { loadPicker, type PickerData, peekPicker } from '#lib/exercises/picker.ts';
+import { rankUsed } from '#lib/exercises/rank.ts';
 import { createSearch } from '#lib/exercises/search.ts';
-import {
-	EQUIPMENT,
-	type Equipment,
-	type Exercise,
-	MUSCLES,
-	type Muscle,
-} from '#lib/exercises/types.ts';
+import type { Equipment, Exercise } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import EquipmentIcon from '#lib/ui/EquipmentIcon.svelte';
+import FilterSheet from '#lib/ui/FilterSheet.svelte';
 import Icon from '#lib/ui/Icon.svelte';
+import MuscleMap from '#lib/ui/MuscleMap.svelte';
 import Screen from '#lib/ui/Screen.svelte';
-import Select from '#lib/ui/Select.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 
 const ROW_HEIGHT = 64;
+/** About where the first row starts on a phone. */
+const LIST_TOP = 290;
+// Phosphor.
+const CHEVRON =
+	'M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z';
+const CROSS =
+	'M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z';
+/** The most common in a gym first. */
+const EQUIPMENT_ORDER: readonly Equipment[] = [
+	'barbell',
+	'dumbbell',
+	'machine',
+	'cable',
+	'body-only',
+	'kettlebells',
+	'ez-bar',
+	'bands',
+	'medicine-ball',
+	'exercise-ball',
+	'foam-roll',
+	'other',
+];
+/** The part of the muscle map that shows each group best. */
+const GROUP_VIEWS: Record<Group, string> = {
+	chest: '40 66 120 80',
+	back: '235 72 130 104',
+	shoulders: '32 62 136 90',
+	abdominals: '45 116 110 104',
+	'lower-back': '245 130 110 80',
+	traps: '240 46 120 100',
+	arms: '10 78 180 130',
+	biceps: '26 88 84 70',
+	triceps: '226 88 84 70',
+	forearms: '10 138 74 72',
+	legs: '45 190 110 220',
+	quadriceps: '48 200 104 108',
+	hamstrings: '248 222 104 88',
+	glutes: '248 178 104 70',
+	calves: '250 300 100 112',
+	adductors: '48 200 104 90',
+	abductors: '248 162 104 76',
+};
 
 let {
 	title,
 	back,
 	initial = null,
 	createQuery = '',
+	current = [],
 	onSelect,
 	selectError = '',
 }: {
@@ -33,15 +83,21 @@ let {
 	back?: { href: string; label: string };
 	initial?: ListState | null;
 	createQuery?: string;
+	/** What the workout or routine already has. */
+	current?: readonly string[];
 	onSelect?: (exercise: Exercise) => void;
 	selectError?: string;
 } = $props();
 
 let query = $state(untrack(() => initial?.query ?? ''));
-let muscle = $state<Muscle | ''>(untrack(() => initial?.muscle ?? ''));
+let group = $state<Group | ''>(untrack(() => initial?.group ?? ''));
 let equipment = $state<Equipment | ''>(untrack(() => initial?.equipment ?? ''));
-let exercises = $state.raw<Exercise[]>([]);
-let loaded = $state(false);
+// What was read last is on screen from the first frame; `loadList` then checks it.
+let data = $state.raw<PickerData | null>(peekPicker());
+const loaded = $derived(data !== null);
+// As it was when the list opened, so nothing moves under a finger.
+const currentAtStart = untrack(() => [...current]);
+const used = $derived(rankUsed(data?.recent ?? [], currentAtStart));
 let failed = $state(false);
 let pendingScrollY: number | null = untrack(() => initial?.scrollY ?? null);
 let loadRequest = 0;
@@ -53,7 +109,7 @@ let controlsEl = $state<HTMLDivElement | undefined>(undefined);
 export function captureState(): ListState {
 	return {
 		query,
-		muscle,
+		group,
 		equipment,
 		scrollY: window.scrollY,
 	};
@@ -61,7 +117,7 @@ export function captureState(): ListState {
 
 export function applyState(state: ListState): void {
 	query = state.query;
-	muscle = state.muscle;
+	group = state.group;
 	equipment = state.equipment;
 	pendingScrollY = state.scrollY;
 }
@@ -69,28 +125,74 @@ export function applyState(state: ListState): void {
 const ex = $derived(i18n.messages.exercises);
 const muscleNames = $derived(ex.muscleNames);
 const equipmentNames = $derived(ex.equipmentNames);
-const collator = $derived(new Intl.Collator(i18n.language, { sensitivity: 'base' }));
-
-const muscleOptions = $derived(
-	[...MUSCLES]
-		.sort((a, b) => collator.compare(muscleNames[a], muscleNames[b]))
-		.map((value) => ({ value, label: muscleNames[value] })),
-);
-const equipmentOptions = $derived(
-	[...EQUIPMENT]
-		.sort((a, b) => collator.compare(equipmentNames[a], equipmentNames[b]))
-		.map((value) => ({ value, label: equipmentNames[value] })),
-);
-
-const search = $derived(createSearch(exercises, i18n.language));
+const search = $derived(createSearch(data?.exercises ?? [], i18n.language, [...used, ...COMMON]));
 const filtered = $derived(
 	search({
 		query,
-		muscle: muscle || null,
+		muscles: group ? GROUPS[group] : null,
 		equipment: equipment || null,
 	}),
 );
 const trimmedQuery = $derived(query.trim());
+const chosen = $derived(new Set(current));
+const sections = $derived.by(() => {
+	if (trimmedQuery || group || equipment) return [{ title: '', items: filtered, start: 0 }];
+	// `filtered` has the used ones first, then the common ones, then the others.
+	const mine = new Set(used);
+	const common = new Set(COMMON);
+	const firstNotMine = filtered.findIndex(({ id }) => !mine.has(id));
+	const afterMine = firstNotMine < 0 ? filtered.length : firstNotMine;
+	const firstOther = filtered.findIndex(({ id }) => !mine.has(id) && !common.has(id));
+	const afterCommon = firstOther < 0 ? filtered.length : firstOther;
+	return [
+		{ title: ex.mostUsed, items: filtered.slice(0, afterMine), start: 0 },
+		{ title: ex.common, items: filtered.slice(afterMine, afterCommon), start: afterMine },
+		{ title: ex.more, items: filtered.slice(afterCommon), start: afterCommon },
+	].filter(({ items }) => items.length > 0);
+});
+
+let groupSheet = $state<{ open: (opener?: HTMLElement | null) => void } | undefined>(undefined);
+let equipmentSheet = $state<typeof groupSheet>(undefined);
+
+function groupName(value: Group): string {
+	return value in ex.groupNames
+		? ex.groupNames[value as keyof typeof ex.groupNames]
+		: muscleNames[value as keyof typeof muscleNames];
+}
+
+/** What each option would leave with the search and the other filter as they are. */
+function groupSections() {
+	const found = search({ query, muscles: null, equipment: equipment || null });
+	const option = (value: Group) => {
+		const muscles: readonly string[] = GROUPS[value];
+		const count = found.filter(({ primary }) => primary.some((m) => muscles.includes(m))).length;
+		return { value, label: groupName(value), count };
+	};
+	return GROUP_SECTIONS.map(({ all, groups }) => ({
+		all: all && option(all),
+		options: groups.map(option),
+	}));
+}
+
+function equipmentSections() {
+	const found = search({ query, muscles: group ? GROUPS[group] : null, equipment: null });
+	const options = EQUIPMENT_ORDER.map((value) => ({
+		value,
+		label: equipmentNames[value],
+		count: found.filter((item) => item.equipment === value).length,
+	}));
+	return [{ options }];
+}
+
+function chooseGroup(next: Group | ''): void {
+	group = next;
+	scrollToFirstRow();
+}
+
+function chooseEquipment(next: Equipment | ''): void {
+	equipment = next;
+	scrollToFirstRow();
+}
 
 const searchId = $props.id();
 
@@ -108,6 +210,7 @@ function rowMeta(item: Exercise): string {
 	}
 	if (item.equipment) parts.push(equipmentNames[item.equipment]);
 	if (item.custom) parts.push(ex.custom);
+	if (chosen.has(item.id)) parts.push(ex.added);
 	return parts.join(' · ');
 }
 
@@ -123,11 +226,10 @@ function scrollToFirstRow() {
 function loadList() {
 	const request = ++loadRequest;
 	failed = false;
-	loadExercises()
-		.then(async (list) => {
+	loadPicker()
+		.then(async (latest) => {
 			if (request !== loadRequest) return;
-			exercises = list;
-			loaded = true;
+			data = latest;
 			if (pendingScrollY !== null) {
 				const target = pendingScrollY;
 				pendingScrollY = null;
@@ -139,7 +241,7 @@ function loadList() {
 		})
 		.catch(() => {
 			if (request !== loadRequest) return;
-			failed = true;
+			failed = !loaded;
 		});
 }
 
@@ -182,6 +284,38 @@ $effect(() => {
 	<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
 {/snippet}
 
+{#snippet filter(label: string, choice: string, sheet: typeof groupSheet, clear: () => void)}
+	<div class="relative min-w-0">
+		<button
+			type="button"
+			aria-haspopup="dialog"
+			aria-label={choice ? `${label}: ${choice}` : label}
+			data-chosen={choice ? '' : undefined}
+			onclick={(event) => sheet?.open(event.currentTarget)}
+			class={['chip pressable w-full bg-surface', choice ? 'pr-11' : 'pr-10']}
+		>
+			<span class="truncate">{choice || label}</span>
+			{#if !choice}
+				<Icon path={CHEVRON} class="absolute right-3 size-5 text-ink-2" />
+			{/if}
+		</button>
+		{#if choice}
+			<button
+				type="button"
+				aria-label={ex.clear(label)}
+				onclick={(event) => {
+					const opener = event.currentTarget.parentElement?.querySelector('button');
+					clear();
+					opener?.focus({ preventScroll: true });
+				}}
+				class="chip-clear absolute flex items-center justify-center"
+			>
+				<Icon path={CROSS} class="size-5" />
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
 <Screen {title} {back}>
 	{#snippet action()}
 		<Button variant="quiet" icon href={createUrl()} aria-label={ex.create}>
@@ -189,7 +323,7 @@ $effect(() => {
 		</Button>
 	{/snippet}
 
-	<div bind:this={wrapperEl} class="-mt-6 flex flex-col">
+	<div bind:this={wrapperEl} class="-mt-5 flex flex-col">
 		<div
 			bind:this={controlsEl}
 			class="sticky-controls sticky z-10 flex flex-col gap-2 bg-ground py-2"
@@ -212,22 +346,10 @@ $effect(() => {
 			</div>
 
 			<div class="grid grid-cols-2 gap-2">
-				<Select
-					label={ex.muscle}
-					bind:value={muscle}
-					onchange={scrollToFirstRow}
-					options={muscleOptions}
-					emptyLabel={ex.any}
-					labelInside
-				/>
-				<Select
-					label={ex.equipment}
-					bind:value={equipment}
-					onchange={scrollToFirstRow}
-					options={equipmentOptions}
-					emptyLabel={ex.any}
-					labelInside
-				/>
+				{@render filter(ex.muscle, group && groupName(group), groupSheet, () => chooseGroup(''))}
+				{@render filter(ex.equipment, equipment && equipmentNames[equipment], equipmentSheet, () =>
+					chooseEquipment(''),
+				)}
 			</div>
 
 			{#if selectError}
@@ -255,47 +377,95 @@ $effect(() => {
 				{/if}
 			</div>
 		{:else if loaded}
-			<VirtualList
-				items={filtered}
-				itemHeight={ROW_HEIGHT}
-				label={title}
-				class="rounded-card bg-surface"
-			>
-				{#snippet row(item, index)}
-					{#if onSelect}
-						<button
-							type="button"
-							onclick={() => onSelect(item)}
-							class={['exercise-row pressable', index > 0 && 'divided']}
+			<div class="flex flex-col gap-5">
+				{#each sections as { title: heading, items, start } (heading)}
+					<section class="flex flex-col gap-2" aria-label={heading || title}>
+						{#if heading}
+							<h2 class="px-1 text-sm leading-5 font-semibold text-ink-2">{heading}</h2>
+						{/if}
+						<VirtualList
+							{items}
+							itemHeight={ROW_HEIGHT}
+							top={LIST_TOP + start * ROW_HEIGHT}
+							label={heading || title}
+							class="rounded-card bg-surface"
 						>
-							{@render content(item)}
-						</button>
-					{:else}
-						<a
-							href={`/exercises/${encodeURIComponent(item.id)}`}
-							class={['exercise-row pressable opens', index > 0 && 'divided']}
-						>
-							{@render content(item)}
-						</a>
-					{/if}
-				{/snippet}
-			</VirtualList>
-		{:else}
-			<Skeleton class="overflow-hidden rounded-card bg-surface">
-				{#each Array.from({ length: 8 }).keys() as index (index)}
-					<div class="flex h-16 flex-col justify-center gap-2 px-4">
-						<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
-						<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
-					</div>
+							{#snippet row(item, index)}
+								{#if onSelect}
+									<button
+										type="button"
+										onclick={() => onSelect(item)}
+										class={[
+											'exercise-row pressable',
+											index > 0 && 'divided',
+											chosen.has(item.id) && 'added',
+										]}
+									>
+										{@render content(item)}
+									</button>
+								{:else}
+									<a
+										href={`/exercises/${encodeURIComponent(item.id)}`}
+										class={['exercise-row pressable opens', index > 0 && 'divided']}
+									>
+										{@render content(item)}
+									</a>
+								{/if}
+							{/snippet}
+						</VirtualList>
+					</section>
 				{/each}
+			</div>
+		{:else}
+			<Skeleton>
+				<div class="mb-2 flex h-5 items-center px-1">
+					<div class="h-3 w-28 rounded-chip bg-fill"></div>
+				</div>
+				<div class="overflow-hidden rounded-card bg-surface">
+					{#each Array.from({ length: 8 }).keys() as index (index)}
+						<div class="flex h-16 flex-col justify-center gap-2 px-4">
+							<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
+							<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
+						</div>
+					{/each}
+				</div>
 			</Skeleton>
 		{/if}
 	</div>
+
+	<FilterSheet
+		bind:this={groupSheet}
+		title={ex.muscle}
+		sections={groupSections}
+		value={group}
+		onchoose={chooseGroup}
+	>
+		{#snippet picture(value)}
+			<MuscleMap primary={GROUPS[value]} view={GROUP_VIEWS[value]} />
+		{/snippet}
+	</FilterSheet>
+	<FilterSheet
+		bind:this={equipmentSheet}
+		title={ex.equipment}
+		sections={equipmentSections}
+		value={equipment}
+		onchoose={chooseEquipment}
+	>
+		{#snippet picture(value)}
+			<EquipmentIcon of={value} />
+		{/snippet}
+	</FilterSheet>
 </Screen>
 
 <style>
 .safe-top-shield {
 	height: env(safe-area-inset-top);
+}
+
+.chip-clear {
+	inset: 0 0 0 auto;
+	width: 3rem;
+	color: var(--color-on-primary);
 }
 
 .sticky-controls {

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount, type Snippet } from 'svelte';
+import { type Snippet, untrack } from 'svelte';
 import { enter } from './enter.ts';
 import Icon from './Icon.svelte';
 
@@ -7,25 +7,38 @@ let {
 	title,
 	back,
 	action,
+	hidden = false,
 	children,
 }: {
 	title: string;
 	back?: { href: string; label: string };
 	action?: Snippet;
+	/** Kept while another screen is in its place. It arrives again when it comes back. */
+	hidden?: boolean;
 	children?: Snippet;
 } = $props();
 
 let mainEl: HTMLElement;
 
-onMount(() => enter(mainEl, () => back?.href));
+$effect(() => {
+	if (hidden) {
+		// The room kept for a message lasts until the screen is left.
+		mainEl.removeAttribute('style');
+		return;
+	}
+	return untrack(() => enter(mainEl, () => back?.href));
+});
 </script>
 
 <svelte:head>
-	<title>{title} · gymdrn</title>
+	{#if !hidden}
+		<title>{title} · gymdrn</title>
+	{/if}
 </svelte:head>
 
 <main
 	bind:this={mainEl}
+	{hidden}
 	class={['screen mx-auto flex w-full max-w-2xl flex-col gap-6', back && 'has-back']}
 >
 	<header class="flex flex-col gap-3">
@@ -65,6 +78,10 @@ onMount(() => enter(mainEl, () => back?.href));
 		1.5rem
 	);
 	padding-left: calc(env(safe-area-inset-left) + 1rem);
+}
+
+.screen[hidden] {
+	display: none;
 }
 
 .screen.has-back {

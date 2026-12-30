@@ -105,6 +105,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 			label: editor.routine?.name || r.title,
 		}}
 		createQuery={`routine=${encodeURIComponent(routineId)}`}
+		current={editor.routine?.exercises.map(({ exerciseId }) => exerciseId) ?? []}
 		onSelect={handleSelect}
 		{selectError}
 	/>

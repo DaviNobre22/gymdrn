@@ -384,7 +384,9 @@ test('the tab bar keeps its size where the browser shows a scrollbar', async ({ 
 			await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px }' });
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			if (path === '/exercises') {
-				await expect(page.getByRole('listitem').getByText('Ab Roller')).toBeVisible();
+				await expect(
+					page.getByRole('listitem').getByText('Barbell Squat', { exact: true }),
+				).toBeVisible();
 				const taken = await page.evaluate(() => innerWidth - document.body.clientWidth);
 				expect(taken).toBeGreaterThan(0);
 			}

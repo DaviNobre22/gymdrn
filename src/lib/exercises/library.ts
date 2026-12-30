@@ -47,11 +47,26 @@ export function fromCustom(custom: CustomExercise): Exercise {
 	};
 }
 
-/** The library and the custom exercises, in no particular order. */
+let lastLoaded: { custom: string; exercises: Exercise[] } | null = null;
+
+/**
+ * The library and the custom exercises, in no particular order. The same array as before while
+ * nothing changed, so what was prepared from it (see `createSearch`) can be used again.
+ */
 export async function loadExercises(): Promise<Exercise[]> {
 	const [base, db] = await Promise.all([loadLibraryList(), database()]);
 	const custom = await db.list('customExercises');
-	return [...base.map((exercise) => ({ ...exercise, custom: false })), ...custom.map(fromCustom)];
+	const key = custom.map(({ id, updatedAt }) => `${id} ${updatedAt}`).join();
+	if (lastLoaded?.custom !== key) {
+		lastLoaded = {
+			custom: key,
+			exercises: [
+				...base.map((exercise) => ({ ...exercise, custom: false })),
+				...custom.map(fromCustom),
+			],
+		};
+	}
+	return lastLoaded.exercises;
 }
 
 /** Finds a single library or custom exercise by id, including notes for custom ones. */

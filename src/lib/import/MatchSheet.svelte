@@ -94,7 +94,7 @@ const sameKind = $derived(
 const search = $derived(createSearch(sameKind, language));
 const allResults = $derived.by(() => {
 	if (!searching) return [];
-	const found = search({ query, muscle: null, equipment: null });
+	const found = search({ query, muscles: null, equipment: null });
 	if (!displayRow || query.trim() !== '') return found;
 	return closestFirst(displayRow.name, found);
 });
