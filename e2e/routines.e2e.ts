@@ -793,12 +793,12 @@ test('the focus stays on what it was on when routines come and go on another pho
 		await expect(none).toBeFocused();
 	}
 	// Anywhere else it is left alone.
-	const tab = page.getByRole('navigation').getByRole('link', { name: 'History' });
-	await tab.focus();
+	const history = main(page).getByRole('link', { name: 'History', exact: true });
+	await history.focus();
 	await add();
 	await arrive();
 	await expect(startEmpty).toBeVisible();
-	await expect(tab).toBeFocused();
+	await expect(history).toBeFocused();
 });
 
 test('a change that could not be saved says so, and works again', async ({ page }) => {

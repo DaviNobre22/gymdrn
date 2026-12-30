@@ -108,7 +108,10 @@ function rowMeta(workout: Workout): string {
 }
 </script>
 
-<Screen title={i18n.messages.shell.tabs.history}>
+<Screen
+	title={i18n.messages.shell.tabs.history}
+	back={{ href: '/', label: i18n.messages.shell.tabs.workout }}
+>
 	{#if status === 'failed'}
 		<div class="flex flex-col items-start gap-4">
 			<p role="alert" class="text-base text-ink-2">{h.listFailed}</p>

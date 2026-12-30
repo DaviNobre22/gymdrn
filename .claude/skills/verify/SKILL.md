@@ -88,7 +88,7 @@ Use role and accessible name in `preview_act`, and never coordinates: `role=butt
 
 ### Correct a past workout
 
-1. Tab "History", open the workout, press "Edit set 1: ...", change the number, "Save".
+1. Workout: link "History" (the clock at the top right), open the workout, press "Edit set 1: ...", change the number, "Save".
 2. **Works when** the new number shows there.
 
 ### Sign in and back up

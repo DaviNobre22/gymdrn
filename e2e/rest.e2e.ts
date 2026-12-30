@@ -598,7 +598,8 @@ test('the tab bar stays put when there is no workout', async ({ page }) => {
 		}).observe(document.body, { childList: true, subtree: true });
 	});
 	for (const name of ['Settings', 'Workout', 'History', 'Workout']) {
-		await tabs(page).getByRole('link', { name, exact: true }).tap();
+		const from = name === 'History' ? page.getByRole('main') : tabs(page);
+		await from.getByRole('link', { name, exact: true }).tap();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
 	}
 	expect(await page.evaluate(() => document.documentElement.dataset.gone)).toBeUndefined();
