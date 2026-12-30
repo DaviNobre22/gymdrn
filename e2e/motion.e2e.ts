@@ -50,7 +50,7 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 					}
 					const bar = document.querySelector('.tab-bar')?.getBoundingClientRect();
 					const root = document.documentElement;
-					const parts = [...document.querySelectorAll('main > :not(.fixed, dialog)')];
+					const parts = [...document.querySelectorAll('main > :not(.fixed, .message, dialog)')];
 					const shapes = document.querySelector('main > [data-skeleton]');
 					for (const part of parts) {
 						if (part === shapes || (hadShapes && !shapes && !known.has(part))) swapped.add(part);
@@ -74,7 +74,7 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 						skeleton: !!document.querySelector('[data-skeleton]'),
 						bar: `${bar?.left} ${bar?.top}`,
 						toast:
-							[...document.querySelectorAll('.toast > .glass')]
+							[...document.querySelectorAll('.message > *')]
 								.find((message) => message.checkVisibility({ visibilityProperty: true }))
 								?.getBoundingClientRect().left ?? null,
 						tooWide: root.scrollWidth > root.clientWidth,

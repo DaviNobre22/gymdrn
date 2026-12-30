@@ -19,7 +19,7 @@ import RoutineOptionsSheet from '#lib/routines/RoutineOptionsSheet.svelte';
 import { setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
-import { LEAVE_MS } from '#lib/ui/message.ts';
+import { messageTimer } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -28,7 +28,6 @@ import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
-const UNDO_MS = 8000;
 const STARTING_DELAY_MS = 150;
 
 const w = $derived(i18n.messages.workout);
@@ -39,10 +38,12 @@ const isDraft = $derived(routineId === DRAFT_ID);
 
 type RoutineSet = RoutineExercise['sets'][number];
 
+type ProblemKind = 'changed' | 'failed' | 'startFailed';
+
 let editor = $state.raw<RoutineEditor | null>(null);
 let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
-let pageError = $state<'changed' | 'failed' | null>(null);
-let startError = $state(false);
+let pageError = $state.raw<{ kind: ProblemKind } | null>(null);
+let undoFailed = $state.raw<{ kind: 'undoFailed' } | null>(null);
 let starting = $state(false);
 let finishing = $state(false);
 let discarding = false;
@@ -50,7 +51,6 @@ let showStarting = $state(false);
 let startingTimer: ReturnType<typeof setTimeout> | null = null;
 
 let undoVisible = $state(false);
-let undoTimer: ReturnType<typeof setTimeout> | null = null;
 let undoInfo = $state.raw<
 	| { kind: 'set'; exerciseId: string; index: number }
 	| { kind: 'exercise'; exerciseId: string }
@@ -78,12 +78,14 @@ const headingEls: Record<string, HTMLHeadingElement | undefined> = {};
 const exOptionsBtnEls: Record<string, HTMLElement | undefined> = {};
 const rowEls: Record<string, HTMLElement | undefined> = {};
 
-function clearUndoTimer(): void {
-	if (undoTimer !== null) {
-		clearTimeout(undoTimer);
-		undoTimer = null;
-	}
-}
+const undoTimer = messageTimer(
+	() => {
+		undoVisible = false;
+	},
+	() => {
+		editor?.dismissUndo();
+	},
+);
 
 function clearStartingTimer(): void {
 	if (startingTimer !== null) {
@@ -93,7 +95,7 @@ function clearStartingTimer(): void {
 }
 
 function hideUndo(): void {
-	clearUndoTimer();
+	undoTimer.stop();
 	undoVisible = false;
 }
 
@@ -102,16 +104,9 @@ function showUndo(
 		| { kind: 'set'; exerciseId: string; index: number }
 		| { kind: 'exercise'; exerciseId: string },
 ): void {
-	clearUndoTimer();
 	undoInfo = info;
 	undoVisible = true;
-	undoTimer = setTimeout(() => {
-		undoVisible = false;
-		undoTimer = setTimeout(() => {
-			undoTimer = null;
-			editor?.dismissUndo();
-		}, LEAVE_MS);
-	}, UNDO_MS);
+	undoTimer.start();
 }
 
 onMount(() => {
@@ -121,12 +116,12 @@ onMount(() => {
 $effect(() => {
 	const id = routineId;
 	const run = ++generation;
-	clearUndoTimer();
+	undoTimer.stop();
 	clearStartingTimer();
 	undoVisible = false;
 	undoInfo = null;
 	pageError = null;
-	startError = false;
+	undoFailed = null;
 	starting = false;
 	finishing = false;
 	discarding = false;
@@ -155,7 +150,7 @@ $effect(() => {
 
 	return () => {
 		generation++;
-		clearUndoTimer();
+		undoTimer.stop();
 		clearStartingTimer();
 	};
 });
@@ -238,18 +233,31 @@ const undoText = $derived.by(() => {
 	return w.removedExercise(exerciseName(undoInfo.exerciseId));
 });
 
+const shownProblem = $derived(pageError ?? (editor?.canUndo ? undoFailed : null));
+
+const problemText = $derived(
+	shownProblem
+		? {
+				changed: r.changed,
+				failed: h.failed,
+				undoFailed: w.undoFailed,
+				startFailed: w.startFailed,
+			}[shownProblem.kind]
+		: '',
+);
+
 function clearProblem(): void {
+	const retryUndo = !!undoFailed;
 	pageError = null;
-	if (undoVisible && undoInfo && !undoTimer && !undoBusy) showUndo(undoInfo);
+	undoFailed = null;
+	if (retryUndo && undoInfo && editor?.canUndo && !undoBusy) showUndo({ ...undoInfo });
 }
 
-function dismissProblem(): void {
-	if (undoBusy) return;
-	if (pageError === 'failed') {
-		hideUndo();
-		editor?.dismissUndo();
-	}
-	pageError = null;
+function changedProblem(): void {
+	hideUndo();
+	undoInfo = null;
+	undoFailed = null;
+	pageError = { kind: 'changed' };
 }
 
 function openSetSheet(
@@ -285,10 +293,7 @@ async function handleSaveSet(
 	const result = await current.setNumbers(target.exerciseId, target.index, numbers);
 	if (run !== generation) return result;
 	if (result === 'saved') clearProblem();
-	else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	}
+	else if (result === 'changed') changedProblem();
 	return result;
 }
 
@@ -301,11 +306,9 @@ async function handleRemoveSetFromSheet(): Promise<Result> {
 	if (run !== generation) return result;
 	if (result === 'saved') {
 		pageError = null;
+		undoFailed = null;
 		showUndo({ kind: 'set', exerciseId: target.exerciseId, index: target.index });
-	} else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	}
+	} else if (result === 'changed') changedProblem();
 	return result;
 }
 
@@ -326,12 +329,8 @@ async function handleAddSet(exerciseId: string): Promise<void> {
 	if (result === 'saved') {
 		hideUndo();
 		clearProblem();
-	} else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	} else {
-		pageError = 'failed';
-	}
+	} else if (result === 'changed') changedProblem();
+	else pageError = { kind: 'failed' };
 }
 
 function openExerciseOptions(
@@ -357,12 +356,8 @@ async function handleMoveExercise(by: -1 | 1): Promise<void> {
 		const btn = exOptionsBtnEls[target.exerciseId];
 		btn?.focus({ preventScroll: true });
 		btn?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-	} else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	} else {
-		pageError = 'failed';
-	}
+	} else if (result === 'changed') changedProblem();
+	else pageError = { kind: 'failed' };
 }
 
 async function handleRemoveExercise(): Promise<void> {
@@ -375,15 +370,12 @@ async function handleRemoveExercise(): Promise<void> {
 	if (run !== generation) return;
 	if (result === 'saved') {
 		pageError = null;
+		undoFailed = null;
 		showUndo({ kind: 'exercise', exerciseId: target.exerciseId });
 		await tick();
 		undoBtnEl?.focus();
-	} else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	} else {
-		pageError = 'failed';
-	}
+	} else if (result === 'changed') changedProblem();
+	else pageError = { kind: 'failed' };
 }
 
 async function handleUndo(): Promise<void> {
@@ -392,13 +384,13 @@ async function handleUndo(): Promise<void> {
 	const run = generation;
 	if (!current || !info || !current.canUndo || undoBusy) return;
 	undoBusy = true;
-	clearUndoTimer();
-	undoVisible = true;
+	undoTimer.stop();
 	const result = await current.undo();
 	undoBusy = false;
 	if (run !== generation) return;
 	if (result === 'saved') {
 		pageError = null;
+		undoFailed = null;
 		hideUndo();
 		undoInfo = null;
 		await tick();
@@ -407,11 +399,12 @@ async function handleUndo(): Promise<void> {
 		} else {
 			rowEls[`${info.exerciseId}:${info.index}`]?.focus();
 		}
-	} else if (result === 'changed') {
+	} else if (result === 'changed') changedProblem();
+	else {
+		// One message: close Undo and offer Try again with no time limit.
 		hideUndo();
-		pageError = 'changed';
-	} else {
-		pageError = 'failed';
+		pageError = null;
+		undoFailed = { kind: 'undoFailed' };
 	}
 }
 
@@ -424,10 +417,7 @@ async function handleRename(name: string): Promise<Result> {
 	if (result === 'saved') {
 		hideUndo();
 		clearProblem();
-	} else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	}
+	} else if (result === 'changed') changedProblem();
 	return result;
 }
 
@@ -445,13 +435,10 @@ async function handleDelete(): Promise<Result> {
 	const result = await current.remove();
 	if (run !== generation) return result;
 	if (result === 'saved') {
-		clearUndoTimer();
+		undoTimer.stop();
 		markRoutineNotice('deleted');
 		await goto('/', { replaceState: true });
-	} else if (result === 'changed') {
-		hideUndo();
-		pageError = 'changed';
-	}
+	} else if (result === 'changed') changedProblem();
 	return result;
 }
 
@@ -464,16 +451,16 @@ async function handleSaveDraft(): Promise<void> {
 	const result = await current.finish();
 	if (run !== generation) return;
 	if (result === 'saved') {
-		clearUndoTimer();
+		undoTimer.stop();
 		markRoutineNotice('saved');
 		await goto('/', { replaceState: true });
 	} else if (result === 'changed') {
 		finishing = false;
 		hideUndo();
-		if (current.status !== 'missing') pageError = 'changed';
+		if (current.status !== 'missing') changedProblem();
 	} else {
 		finishing = false;
-		pageError = 'failed';
+		pageError = { kind: 'failed' };
 	}
 }
 
@@ -486,11 +473,11 @@ async function handleDiscardDraft(): Promise<Result> {
 	discarding = false;
 	if (run !== generation) return result;
 	if (result === 'saved') {
-		clearUndoTimer();
+		undoTimer.stop();
 		await goto('/', { replaceState: true });
 	} else if (result === 'changed') {
 		hideUndo();
-		if (current.status !== 'missing') pageError = 'changed';
+		if (current.status !== 'missing') changedProblem();
 	}
 	return result;
 }
@@ -499,7 +486,7 @@ async function handleStart(): Promise<void> {
 	const current = editor?.routine;
 	if (!current || starting) return;
 	starting = true;
-	startError = false;
+	if (pageError?.kind === 'startFailed') pageError = null;
 	showStarting = false;
 	clearStartingTimer();
 	startingTimer = setTimeout(() => {
@@ -514,23 +501,18 @@ async function handleStart(): Promise<void> {
 		await goto('/');
 	} else {
 		starting = false;
-		startError = workoutStore.actionError === 'startFailed';
-		workoutStore.dismissStartError();
+		if (workoutStore.actionError === 'startFailed') pageError = { kind: 'startFailed' };
+		workoutStore.dismissProblem();
 	}
 }
 </script>
 
-{#snippet problemAlert()}
-	{#if pageError}
-		<div
-			class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-		>
-			<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
-				{pageError === 'changed' ? r.changed : h.failed}
-			</p>
-			<Button variant="plain" onclick={dismissProblem} class="shrink-0">{w.dismiss}</Button>
-		</div>
-	{/if}
+{#snippet retryAction()}
+	<Button variant="quiet" onclick={handleUndo}>{w.dock.retry}</Button>
+{/snippet}
+
+{#snippet dismissAction()}
+	<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen {title} back={isDraft ? undefined : { href: '/', label: w.back }}>
@@ -552,7 +534,6 @@ async function handleStart(): Promise<void> {
 		editor.status === 'loading' ||
 		(editor.status === 'ready' && !exercisesById) ||
 		(isDraft && editor.status === 'missing')}
-		{@render problemAlert()}
 		<Skeleton>
 			<div class="-mt-4 mb-6 h-4 w-1/2 rounded-chip bg-fill"></div>
 			<div class="mb-6 h-14 w-full rounded-control bg-fill"></div>
@@ -585,14 +566,6 @@ async function handleStart(): Promise<void> {
 		<div class="flex flex-col gap-6">
 			<p class="-mt-5 text-base text-ink-2">{facts}</p>
 
-			{#if startError}
-				<div
-					class="flex items-center gap-2 rounded-control border border-danger bg-surface px-4 py-3"
-				>
-					<p role="alert" class="text-base text-danger">{w.startFailed}</p>
-				</div>
-			{/if}
-
 			{#if !isDraft && exerciseGroups.length > 0 && workoutStore.status === 'none'}
 				<Button
 					aria-disabled={starting || undefined}
@@ -604,8 +577,6 @@ async function handleStart(): Promise<void> {
 			{:else if !isDraft && (workoutStore.status === 'open' || workoutStore.status === 'failed')}
 				<Button variant="quiet" href="/" class="w-full">{r.workoutOpen}</Button>
 			{/if}
-
-			{@render problemAlert()}
 
 			{#if exerciseGroups.length === 0}
 				<p class="text-base text-ink-2">{w.empty}</p>
@@ -696,18 +667,18 @@ async function handleStart(): Promise<void> {
 		</div>
 	{/if}
 
-	<Toast open={Boolean(undoVisible && editor?.canUndo)} text={undoText}>
+	<Toast open={Boolean(undoVisible && editor?.canUndo)} text={undoText} kind="trash" of={undoInfo}>
 		{#snippet action()}
-			<Button
-				variant="plain"
-				bind:element={undoBtnEl}
-				onclick={handleUndo}
-				class="shrink-0 rounded-[20px]!"
-			>
-				{w.undo}
-			</Button>
+			<Button variant="quiet" bind:element={undoBtnEl} onclick={handleUndo}>{w.undo}</Button>
 		{/snippet}
 	</Toast>
+	<Toast
+		open={!!shownProblem}
+		text={problemText}
+		kind="warning"
+		of={shownProblem}
+		action={shownProblem?.kind === 'undoFailed' ? retryAction : dismissAction}
+	/>
 
 	<SetEditSheet
 		bind:this={setSheet}

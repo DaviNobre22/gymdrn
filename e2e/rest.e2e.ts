@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
 import { openPhone, seedFiveYears } from './support/database';
+import { messages } from './support/messages';
 import { still } from './support/motion';
 
 declare global {
@@ -302,7 +303,7 @@ test('the end of the rest never covers another message', async ({ page }) => {
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Delete workout' }).tap();
 	await dialog.getByRole('button', { name: 'Yes, delete it' }).tap();
-	const deleted = page.getByRole('status').filter({ hasText: 'Workout deleted.' });
+	const deleted = messages(page).filter({ hasText: 'Workout deleted.' });
 	await expect(deleted).toBeVisible();
 	// The rest now ends while that message is still there, however slow the steps above were.
 	await page.evaluate(() => {

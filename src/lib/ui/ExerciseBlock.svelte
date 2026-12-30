@@ -31,11 +31,10 @@ let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
 let triggerEl = $state<HTMLElement | undefined>(undefined);
 const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
 
-/** Scrolls as little as shows `element`, clear of the notch and of the message at the top. */
+/** Scrolls as little as shows `element`, clear of the notch. */
 function bringIn(element: HTMLElement | undefined): void {
 	if (!element) return;
-	const covered = document.querySelector<HTMLElement>('[data-message]')?.offsetHeight;
-	element.style.scrollMarginTop = `calc(env(safe-area-inset-top) + ${covered ? covered + 16 : 8}px)`;
+	element.style.scrollMarginTop = 'calc(env(safe-area-inset-top) + 8px)';
 	element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 

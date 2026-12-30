@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount, type Snippet, tick } from 'svelte';
+import { onMount, tick } from 'svelte';
 import { database } from '#lib/db/index.ts';
 import type { Routine, Workout } from '#lib/db/types.ts';
 import { formatDate } from '#lib/history/format.ts';
@@ -15,16 +15,13 @@ const STARTING_DELAY_MS = 150;
 const TAP_GUARD_MS = 400;
 
 let {
-	routineNotice = null,
-	problem,
 	onStart,
 	onReady,
+	onSaved,
 }: {
-	routineNotice?: 'deleted' | 'saved' | null;
-	/** What went wrong with the last workout or start. */
-	problem: Snippet;
 	onStart: (routineId?: string) => Promise<boolean>;
 	onReady?: () => void;
+	onSaved?: (state: { forId: string; canSave: boolean }) => void;
 } = $props();
 
 const w = $derived(i18n.messages.workout);
@@ -65,6 +62,11 @@ const canSaveAsRoutine = $derived(
 			!routines.some((item) => item.name === savedNotice.name),
 	),
 );
+
+$effect(() => {
+	if (!savedNotice || loadState === 'loading') return;
+	onSaved?.({ forId: savedNotice.id, canSave: canSaveAsRoutine });
+});
 
 function clearStartingTimer(): void {
 	if (startingTimer !== null) {
@@ -202,21 +204,6 @@ onMount(() => {
 	</Skeleton>
 {:else}
 	<div bind:this={rootEl} class="flex w-full flex-col gap-6">
-		{#if routineNotice}
-			<p role="status" class="text-base font-medium text-ink">
-				{routineNotice === 'saved' ? r.saved : r.deleted}
-			</p>
-		{/if}
-		{#if savedNotice}
-			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<p role="status" class="text-base font-medium text-ink">{w.saved}</p>
-				{#if canSaveAsRoutine}
-					<Button variant="plain" href={`/routines/new?from=${encodeURIComponent(savedNotice.id)}`}>
-						{r.saveAs}
-					</Button>
-				{/if}
-			</div>
-		{/if}
 		{#if loadState === 'failed'}
 			<div
 				class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
@@ -227,7 +214,6 @@ onMount(() => {
 				</Button>
 			</div>
 		{/if}
-		{@render problem()}
 
 		{#if first}
 			<section

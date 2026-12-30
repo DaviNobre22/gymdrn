@@ -8,6 +8,7 @@ import Dock from '#lib/ui/Dock.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
 import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Icon from '#lib/ui/Icon.svelte';
+import { messageTimer } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -16,6 +17,7 @@ import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
 
 const w = $derived(i18n.messages.workout);
+const r = $derived(i18n.messages.routines);
 const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
 const currentSet = $derived(workoutStore.current);
 const noSets = $derived(workoutStore.doneCount === 0 && workoutStore.notDoneCount === 0);
@@ -39,6 +41,7 @@ const TAP_GUARD_MS = 400;
 
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 let routineNotice = $state<'deleted' | 'saved' | null>(null);
+let savedState = $state.raw<{ forId: string; canSave: boolean } | null>(null);
 let wantFocusStart = false;
 let startGuardAt = -Infinity;
 let workoutGuardAt = -Infinity;
@@ -49,11 +52,35 @@ function exerciseName(id: string): string {
 	return item ? item[i18n.language] : w.unknownExercise;
 }
 
-const undoText = $derived.by(() => {
+const savedNotice = $derived(workoutStore.savedNotice);
+const savedReady = $derived(!!savedNotice && savedState?.forId === savedNotice.id);
+
+const news = $derived.by(() => {
 	const item = workoutStore.undoItem;
-	if (!item) return '';
-	if (item.kind === 'set') return w.removedSet;
-	return w.removedExercise(exerciseName(item.exerciseId));
+	if (item) {
+		return {
+			kind: 'trash' as const,
+			text: item.kind === 'set' ? w.removedSet : w.removedExercise(exerciseName(item.exerciseId)),
+			of: item,
+			action: undoAction,
+		};
+	}
+	if (savedReady) {
+		return {
+			kind: 'check' as const,
+			text: w.saved,
+			of: savedNotice?.id,
+			action: savedState?.canSave ? saveRoutineAction : undefined,
+		};
+	}
+	if (routineNotice) {
+		return {
+			kind: routineNotice === 'saved' ? ('check' as const) : ('trash' as const),
+			text: routineNotice === 'saved' ? r.saved : r.deleted,
+			of: routineNotice,
+		};
+	}
+	return null;
 });
 
 onMount(() => {
@@ -78,14 +105,18 @@ afterNavigate(async () => {
 beforeNavigate(({ to }) => {
 	if (to?.url.pathname !== '/') {
 		workoutStore.dismissSavedNotice();
-		workoutStore.dismissChangeNotice();
+		workoutStore.dismissProblem();
 		routineNotice = null;
 	}
 });
 
-// Drop a routine notice arriving while a workout is open so it cannot surface after.
 $effect(() => {
-	if (workoutStore.status === 'open' && routineNotice) routineNotice = null;
+	if (!news || news.action) return;
+	const timer = messageTimer(
+		savedReady ? workoutStore.dismissSavedNotice : () => (routineNotice = null),
+	);
+	timer.start();
+	return timer.stop;
 });
 
 // The rows were read again from the phone: what is still being typed was for the old ones.
@@ -144,6 +175,7 @@ async function handleUndo(): Promise<void> {
 
 function handleLeftWorkout(): void {
 	startGuardAt = performance.now();
+	routineNotice = null;
 	wantFocusStart = true;
 }
 
@@ -184,20 +216,26 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 }
 </script>
 
-{#snippet alert(place = '')}
-	{#if problem}
-		<div
-			data-message
-			class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4 {place}"
-		>
-			<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{problem}</p>
-			{#if workoutStore.actionError === 'changedElsewhere'}
-				<Button variant="plain" onclick={() => workoutStore.dismissChangeNotice()} class="shrink-0">
-					{w.dismiss}
-				</Button>
-			{/if}
-		</div>
-	{/if}
+{#snippet undoAction()}
+	<Button variant="quiet" bind:element={undoBtnEl} onclick={handleUndo}>{w.undo}</Button>
+{/snippet}
+
+{#snippet saveRoutineAction()}
+	<Button
+		variant="quiet"
+		href={`/routines/new?from=${encodeURIComponent(savedState?.forId ?? '')}`}
+		onclick={(event) => guard(startGuardAt, event)}
+	>
+		{r.saveAs}
+	</Button>
+{/snippet}
+
+{#snippet retryAction()}
+	<Button variant="quiet" onclick={() => void workoutStore.retry()}>{w.dock.retry}</Button>
+{/snippet}
+
+{#snippet dismissAction()}
+	<Button variant="plain" onclick={() => workoutStore.dismissProblem()}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen title={i18n.messages.shell.tabs.workout}>
@@ -240,17 +278,14 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			class="flex flex-col items-start gap-4"
 		>
 			<StartRoutines
-				{routineNotice}
-				problem={alert}
 				onStart={handleStart}
 				onReady={handleStartReady}
+				onSaved={(state) => (savedState = state)}
 			/>
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div onclickcapture={(event) => guard(workoutGuardAt, event)} class="flex flex-col gap-8">
-			{@render alert('sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10')}
-
 			{#if exerciseIds.length === 0}
 				<p class="text-base text-ink-2">{w.empty}</p>
 			{/if}
@@ -329,19 +364,21 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 		<Skeleton><div class="h-14 rounded-control bg-fill"></div></Skeleton>
 	{/if}
 
-	<!-- Outside the open workout, so they can leave after it closes. -->
-	<Toast open={!!workoutStore.undoItem} text={undoText}>
-		{#snippet action()}
-			<Button
-				variant="plain"
-				bind:element={undoBtnEl}
-				onclick={handleUndo}
-				class="shrink-0 rounded-[20px]!"
-			>
-				{w.undo}
-			</Button>
-		{/snippet}
-	</Toast>
+	<!-- Outside the swapped screens, so they can leave after one closes. -->
+	<Toast
+		open={!!news}
+		text={news?.text ?? ''}
+		kind={news?.kind ?? 'check'}
+		of={news?.of}
+		action={news?.action}
+	/>
+	<Toast
+		open={!!workoutStore.problem}
+		text={problem}
+		kind="warning"
+		of={workoutStore.problem}
+		action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
+	/>
 	<FinishDialog
 		bind:this={finishDialogRef}
 		onFinished={handleLeftWorkout}

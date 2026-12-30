@@ -230,7 +230,8 @@ export class RoutineEditor {
 			const exercises = current.exercises.map((exercise, i) =>
 				i === exIndex ? { ...exercise, sets } : exercise,
 			);
-			return { exercises, nextUndo: null };
+			// Keep a pending undo so saving an edit restores the Undo option.
+			return { exercises, nextUndo: this.#removed };
 		});
 	}
 

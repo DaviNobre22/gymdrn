@@ -9,6 +9,7 @@ import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
+import Toast from '#lib/ui/Toast.svelte';
 
 const w = $derived(i18n.messages.workout);
 const h = $derived(i18n.messages.history);
@@ -16,13 +17,13 @@ const r = $derived(i18n.messages.routines);
 
 let loadState = $state<'loading' | 'failed' | 'ready'>('loading');
 let routines = $state.raw<Routine[]>([]);
-let pageError = $state(false);
+let pageError = $state.raw<{ kind: 'failed' } | null>(null);
 let loadRequest = 0;
 
 async function loadList(): Promise<void> {
 	const request = ++loadRequest;
 	loadState = 'loading';
-	pageError = false;
+	pageError = null;
 	try {
 		const db = await database();
 		const list = await db.list('routines');
@@ -55,9 +56,9 @@ async function handleMove(event: MouseEvent, id: string, by: -1 | 1): Promise<vo
 		routines = await moveRoutine(id, by);
 		// A list read before the move is old now.
 		loadRequest++;
-		pageError = false;
+		pageError = null;
 	} catch {
-		pageError = true;
+		pageError = { kind: 'failed' };
 		return;
 	}
 	await tick();
@@ -103,17 +104,6 @@ onMount(() => {
 		</div>
 	{:else}
 		<div class="flex flex-col gap-4">
-			{#if pageError}
-				<div
-					class="flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-				>
-					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">{h.failed}</p>
-					<Button variant="plain" onclick={() => (pageError = false)} class="shrink-0">
-						{w.dismiss}
-					</Button>
-				</div>
-			{/if}
-
 			<ul class="overflow-hidden rounded-card bg-surface">
 				{#each routines as item, index (item.id)}
 					<li
@@ -154,6 +144,12 @@ onMount(() => {
 			</ul>
 		</div>
 	{/if}
+
+	<Toast open={!!pageError} text={h.failed} kind="warning" of={pageError}>
+		{#snippet action()}
+			<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+		{/snippet}
+	</Toast>
 </Screen>
 
 <style>

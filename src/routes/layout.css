@@ -34,6 +34,7 @@
 	--color-record: light-dark(#ffcf33, #ffcf33);
 	--color-on-record: light-dark(#2a1f00, #2a1f00);
 	--color-danger: light-dark(#c42b1c, #ff8375);
+	--color-danger-on-ink: light-dark(#ff8375, #c42b1c);
 
 	/* Glass is only for what stays while the page scrolls. On bars, only ink. */
 	--color-glass: light-dark(rgb(255 255 255 / 56%), rgb(38 38 42 / 74%));
@@ -65,6 +66,7 @@ html {
 	scroll-padding-bottom: calc(
 		var(--tab-bar-space) +
 		var(--toast-space, 0rem) +
+		var(--problem-space, 0rem) +
 		var(--rest-space, 0rem) +
 		0.5rem
 	);
@@ -183,7 +185,7 @@ html[data-theme="dark"] {
 	inset-inline: 0;
 	bottom: 0;
 	z-index: 10;
-	padding-inline: 0.75rem;
+	padding-inline: 12px;
 	visibility: hidden;
 	pointer-events: none;
 	translate: 0 calc(-1 * (var(--tab-bar-space) + var(--under, 0rem) + 0.5rem));
@@ -197,14 +199,88 @@ html[data-theme="dark"] {
 	transition-delay: 0s;
 }
 
-.message > .glass {
+.message > * {
+	display: flex;
+	flex-wrap: wrap;
+	min-height: 3.5rem;
+	max-width: 28rem;
+	margin-inline: auto;
+	align-items: center;
+	gap: 4px 12px;
+	padding: 4px 4px 4px 16px;
+	border-radius: var(--radius-float);
+	background-color: var(--color-ink);
+	color: var(--color-ground);
+	box-shadow: 0 10px 28px light-dark(rgb(17 17 19 / 18%), rgb(0 0 0 / 0%));
 	opacity: 0;
+	pointer-events: auto;
 	transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+	@media (prefers-contrast: more) {
+		box-shadow: 0 0 0 1px var(--color-line-control);
+	}
+
+	@media (forced-colors: active) {
+		border: 1px solid CanvasText;
+	}
 }
 
-.message.open > .glass {
+.message > * > p {
+	min-width: 0;
+	flex: 1 1 6em;
+	padding-block: 8px;
+	font-size: 0.9375rem;
+	line-height: 1.375;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+.message > * > p:last-child {
+	padding-right: 12px;
+}
+
+.message > * > :is(button, a) {
+	max-width: 100%;
+	margin-inline-start: auto;
+	padding: 6px 16px;
+	text-align: center;
+	overflow-wrap: anywhere;
+	border-radius: 20px;
+	/* Controls and focus rings sit on the inverted message surface (matches --color-ground). */
+	--color-fill: light-dark(rgb(244 244 245 / 16%), rgb(11 11 12 / 16%));
+	--color-fill-press: light-dark(rgb(244 244 245 / 28%), rgb(11 11 12 / 28%));
+	--color-ink: var(--color-ground);
+
+	@media (forced-colors: active) {
+		border: 1px solid ButtonText;
+	}
+}
+
+.message.problem {
+	--under: var(--toast-space, 0rem);
+}
+
+.message.problem > * > svg {
+	color: var(--color-danger-on-ink);
+}
+
+.message.alert-wrap {
+	--under: calc(var(--toast-space, 0rem) + var(--problem-space, 0rem));
+}
+
+@keyframes msg-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.message .msg-swap {
+	animation: msg-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.message.open > * {
 	opacity: 1;
-	pointer-events: auto;
 	transition-duration: 160ms;
 }
 
@@ -215,19 +291,19 @@ html[data-theme="dark"] {
 			translate 220ms cubic-bezier(0.23, 1, 0.32, 1);
 	}
 
-	.message > .glass {
+	.message > * {
 		transform: translateY(12px);
 		transition-property: opacity, transform;
 	}
 
-	.message.open > .glass {
+	.message.open > * {
 		transform: none;
 		transition-duration: 160ms, 220ms;
 	}
 }
 
 @starting-style {
-	.message.open > .glass {
+	.message.open > * {
 		opacity: 0;
 		transform: translateY(12px);
 	}

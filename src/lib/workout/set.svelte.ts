@@ -138,8 +138,8 @@ export class SetState {
 		const unmarked = this.confirmedDoneAt !== null && doneAt === null;
 		this.confirmedDoneAt = doneAt;
 		this.savedRev = rev;
-		if (rev === this.rev && this.error === 'saveFailed') this.error = null;
-		if (this.error === null) this.markFailed = false;
+		if (doneAt !== null) this.markFailed = false;
+		if (rev === this.rev && this.error === 'saveFailed' && !this.markFailed) this.error = null;
 		// Typed while the mark was coming off: on a set not done it counts as typed.
 		return unmarked && !this.keepsNumbers && this.take(this.typed());
 	}

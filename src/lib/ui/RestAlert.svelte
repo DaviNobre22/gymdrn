@@ -2,6 +2,8 @@
 import { onMount } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import Icon from '#lib/ui/Icon.svelte';
+import { observeSpace } from '#lib/ui/message.ts';
 import { rest } from '#lib/workout/rest.svelte.ts';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
 import { beforeNavigate } from '$app/navigation';
@@ -97,31 +99,21 @@ beforeNavigate(() => {
 	rest.dismiss();
 });
 
+let boxEl: HTMLElement;
+
 // Keep focused elements clear of the toast message; page room stays until the screen is left.
 $effect(() => {
 	if (!showToast) return;
-	const root = document.documentElement;
-	root.style.setProperty('--rest-space', '4rem');
-	document.querySelector('main')?.style.setProperty('--rest-room', '4rem');
-	return () => root.style.removeProperty('--rest-space');
+	return observeSpace(boxEl, document.querySelector('main'), 'rest');
 });
 </script>
 
 <div aria-live="polite" class="sr-only">{rest.over ? w.dock.over : ''}</div>
 
 <aside aria-label={w.dock.over} class={['message alert-wrap', showToast && 'open']}>
-	<div class="glass mx-auto flex max-w-md items-center justify-between gap-3 py-1 pr-1 pl-4">
-		<p class="min-w-0 truncate text-sm font-medium text-ink">{w.dock.over}</p>
-		<Button variant="plain" href="/" class="shrink-0 rounded-[20px]!">
-			{i18n.messages.shell.notFound.home}
-		</Button>
+	<div bind:this={boxEl}>
+		<Icon name="timer" class="size-5 shrink-0" />
+		<p aria-hidden="true">{w.dock.over}</p>
+		<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
 	</div>
 </aside>
-
-<style>
-.alert-wrap {
-	--color-fill: var(--color-glass-fill);
-	/* Above another message, if there is one. */
-	--under: var(--toast-space, 0rem);
-}
-</style>

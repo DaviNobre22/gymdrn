@@ -1,12 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
+import { endRestIn, STAY_MS, shortMessages } from './support/messages';
 import { still } from './support/motion';
 import { seed } from './support/places';
 
 const MOST_MOVE_PX = 16;
 const MOST_MS = 300;
-/** Messages stay 8 seconds. Here they stay this long, so the tests don't wait. */
-const STAY_MS = 1200;
-const UNDO_MS = 8000;
 
 type Message = { text: string; opacity: number; top: number };
 type Frame = {
@@ -31,7 +29,9 @@ async function record(page: Page, act: () => Promise<unknown>, ms: number): Prom
 	await page.evaluate(() => {
 		const frames: Frame[] = [];
 		window.seen = frames;
-		const start = performance.now();
+		// The clock of the animations: when a frame was drawn, not when this runs.
+		const now = () => Number(document.timeline.currentTime);
+		const start = now();
 		const opacityOf = (element: Element) => {
 			let opacity = 1;
 			for (let el: Element | null = element; el; el = el.parentElement) {
@@ -41,23 +41,21 @@ async function record(page: Page, act: () => Promise<unknown>, ms: number): Prom
 		};
 		const look = () => {
 			if (window.seen !== frames) return;
-			const glass = [...document.querySelectorAll<HTMLElement>('.glass')].filter((element) =>
-				element.checkVisibility({ visibilityProperty: true }),
-			);
-			const isBar = (element: Element) => element.matches('nav, section, .draft-bar');
+			const visible = (selector: string) =>
+				[...document.querySelectorAll<HTMLElement>(selector)].filter((element) =>
+					element.checkVisibility({ visibilityProperty: true }),
+				);
 			frames.push({
-				at: performance.now() - start,
+				at: now() - start,
 				path: location.pathname,
 				screens: document.querySelectorAll('main').length,
 				page: document.querySelector('main')?.getBoundingClientRect().top ?? 0,
-				messages: glass
-					.filter((element) => !isBar(element))
-					.map((element) => ({
-						text: element.textContent,
-						opacity: opacityOf(element),
-						top: element.getBoundingClientRect().top,
-					})),
-				bars: glass.filter(isBar).map((bar) => {
+				messages: visible('.message > *').map((element) => ({
+					text: element.textContent,
+					opacity: opacityOf(element),
+					top: element.getBoundingClientRect().top,
+				})),
+				bars: visible(':is(nav, section, .draft-bar).glass').map((bar) => {
 					const { top, bottom } = bar.getBoundingClientRect();
 					const first = bar.firstElementChild ?? bar;
 					return { name: bar.localName, top, bottom, contents: opacityOf(first) };
@@ -113,17 +111,6 @@ function expectLeaves(frames: Frame[], text: string, moves = true) {
 		expect(Math.abs(moved)).toBeLessThanOrEqual(moves ? MOST_MOVE_PX : 0.1);
 	}
 	expect(only(frames.slice(-1), text), 'it is gone').toEqual([]);
-}
-
-async function shortMessages(page: Page) {
-	await page.addInitScript(
-		([usual, stay]) => {
-			const { setTimeout } = window;
-			window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) =>
-				setTimeout(run, ms === usual ? stay : ms, ...rest)) as typeof window.setTimeout;
-		},
-		[UNDO_MS, STAY_MS],
-	);
 }
 
 const main = (page: Page) => page.getByRole('main');
@@ -191,9 +178,9 @@ async function tapHalfway(
 				);
 			let wasThere = !leaving;
 			const look = () => {
-				const button = buttons('Undo').find((one) => one.closest('.glass'));
+				const button = buttons('Undo').find((one) => one.closest('.message'));
 				const opacity = Number(
-					button && getComputedStyle(button.closest('.glass') as Element).opacity,
+					button && getComputedStyle(button.closest('.message > *') as Element).opacity,
 				);
 				if (button && opacity === 1) wasThere = true;
 				if (button && wasThere && opacity > 0.05 && opacity < 0.95) {
@@ -216,15 +203,8 @@ async function tapHalfway(
 }
 
 const tapped = (page: Page) => page.evaluate(() => window.pressed);
-
-/** A rest of no workout in particular, that ends in `ms`. */
-async function endRestIn(page: Page, ms: number) {
-	await page.evaluate((ms) => {
-		const rest = { workoutId: 'other', setId: 'other', endsAt: Date.now() + ms, total: 120_000 };
-		localStorage.setItem('rest', JSON.stringify(rest));
-		document.dispatchEvent(new Event('visibilitychange'));
-	}, ms);
-}
+/** The usual pauses grow to a second, and by then a short message has left. */
+const SOON = { intervals: [50] };
 
 async function deletePast(page: Page) {
 	await page.getByRole('button', { name: 'Workout options' }).tap();
@@ -253,7 +233,7 @@ test.describe('with motion', () => {
 					await openSheet(page, place);
 					await tapHalfway(page, { leaving });
 					await page.getByRole('button', { name: 'Remove set' }).tap();
-					await expect.poll(() => tapped(page)).toBe('Undo');
+					await expect.poll(() => tapped(page), SOON).toBe('Undo');
 					await expect(place.sets(page)).toHaveCount(3);
 					await expect(undo(page)).toHaveCount(0);
 					await expect(main(page).getByRole('alert')).toHaveCount(0);
@@ -284,7 +264,7 @@ test.describe('with motion', () => {
 				await tapHalfway(page, { leaving: true, other: 'Remove set' });
 				const frames = await record(
 					page,
-					() => expect.poll(() => tapped(page)).toBe('Remove set'),
+					() => expect.poll(() => tapped(page), SOON).toBe('Remove set'),
 					700,
 				);
 				await expect(place.sets(page)).toHaveCount(1);
@@ -368,7 +348,7 @@ test.describe('with motion', () => {
 		await page.goto('/history/past');
 		await page.evaluate(() => {
 			const look = () => {
-				const message = document.querySelector('.toast > .glass');
+				const message = document.querySelector('main .message.open > *');
 				const opacity = Number(message && getComputedStyle(message).opacity);
 				const there = location.pathname === '/history' && opacity > 0.05 && opacity < 0.7;
 				if (there) document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
@@ -550,10 +530,16 @@ test.describe('with motion', () => {
 			requestAnimationFrame(look);
 		});
 		const frames = await record(page, () => tab(page, 'Workout').tap(), 1500);
-		const heights = frames.flatMap(({ bars }) => bars.map(({ top, bottom }) => bottom - top));
+		const seen = frames.flatMap(({ at, bars }) =>
+			bars.map(({ top, bottom }) => ({ at, height: bottom - top })),
+		);
 		expect(new Set(frames.flatMap(({ bars }) => bars.map(({ name }) => name))).size).toBe(2);
-		expect(heights.at(-1)).toBeCloseTo(64, 0);
-		const steps = heights.slice(1).map((height, index) => Math.abs(height - (heights[index] ?? 0)));
+		expect(seen.at(-1)?.height).toBeCloseTo(64, 0);
+		// A frame that took long may move it further, at the same speed.
+		const steps = seen.slice(1).map(({ at, height }, index) => {
+			const before = seen[index] ?? { at, height };
+			return Math.abs(height - before.height) / Math.max(1, (at - before.at) / 40);
+		});
 		expect(Math.max(...steps)).toBeLessThan(2.5);
 	});
 

@@ -11,14 +11,12 @@ import WorkoutOptionsSheet from '#lib/history/WorkoutOptionsSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
-import { LEAVE_MS } from '#lib/ui/message.ts';
+import { messageTimer } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-
-const UNDO_MS = 8000;
 
 const h = $derived(i18n.messages.history);
 const w = $derived(i18n.messages.workout);
@@ -27,10 +25,9 @@ const workoutId = $derived(page.params.id ?? '');
 let past = $state.raw<PastWorkout | null>(null);
 // Until the names are there the workout waits: "Unknown exercise" must not flash by.
 let exercisesById = $state.raw<Record<string, Exercise> | null>(null);
-let pageError = $state<'changed' | 'failed' | null>(null);
+let pageError = $state.raw<{ kind: 'changed' | 'undoFailed' } | null>(null);
 let undoVisible = $state(false);
-let undoTimer: ReturnType<typeof setTimeout> | null = null;
-let undoSetId: string | null = null;
+let undoSet = $state.raw<{ id: string } | null>(null);
 let undoBusy = false;
 let generation = 0;
 
@@ -40,37 +37,32 @@ let setSheet = $state<ReturnType<typeof SetEditSheet> | undefined>(undefined);
 let optionsSheet = $state<ReturnType<typeof WorkoutOptionsSheet> | undefined>(undefined);
 const rowEls: Record<string, HTMLElement | undefined> = {};
 
-function clearUndoTimer(): void {
-	if (undoTimer !== null) {
-		clearTimeout(undoTimer);
-		undoTimer = null;
-	}
-}
+const undoTimer = messageTimer(
+	() => {
+		undoVisible = false;
+	},
+	() => {
+		past?.dismissUndo();
+	},
+);
 
 function hideUndo(): void {
-	clearUndoTimer();
+	undoTimer.stop();
 	undoVisible = false;
 }
 
 function showUndo(setId: string): void {
-	clearUndoTimer();
-	undoSetId = setId;
+	undoSet = { id: setId };
 	undoVisible = true;
-	undoTimer = setTimeout(() => {
-		undoVisible = false;
-		undoTimer = setTimeout(() => {
-			undoTimer = null;
-			past?.dismissUndo();
-		}, LEAVE_MS);
-	}, UNDO_MS);
+	undoTimer.start();
 }
 
 $effect(() => {
 	const id = workoutId;
 	const run = ++generation;
-	clearUndoTimer();
+	undoTimer.stop();
 	undoVisible = false;
-	undoSetId = null;
+	undoSet = null;
 	pageError = null;
 	untrack(() => {
 		setSheet?.close();
@@ -95,7 +87,7 @@ $effect(() => {
 
 	return () => {
 		generation++;
-		clearUndoTimer();
+		undoTimer.stop();
 	};
 });
 
@@ -143,7 +135,8 @@ async function handleSaveSet(
 	if (result === 'saved') clearProblem();
 	else if (result === 'changed') {
 		hideUndo();
-		pageError = 'changed';
+		undoSet = null;
+		pageError = { kind: 'changed' };
 	}
 	return result;
 }
@@ -159,7 +152,8 @@ async function handleRemoveSet(setId: string): Promise<Result> {
 		showUndo(setId);
 	} else if (result === 'changed') {
 		hideUndo();
-		pageError = 'changed';
+		undoSet = null;
+		pageError = { kind: 'changed' };
 	}
 	return result;
 }
@@ -177,46 +171,37 @@ async function handleSetSheetDone(
 
 async function handleUndo(): Promise<void> {
 	const current = past;
+	const target = undoSet;
 	const run = generation;
 	if (!current?.canUndo || undoBusy) return;
 	undoBusy = true;
 	// It must not go away while it is being used.
-	clearUndoTimer();
-	undoVisible = true;
+	undoTimer.stop();
 	const result = await current.undo();
 	undoBusy = false;
 	if (run !== generation) return;
 	if (result === 'saved') {
 		pageError = null;
-		const focusId = undoSetId;
 		hideUndo();
-		undoSetId = null;
+		undoSet = null;
 		await tick();
-		if (focusId) rowEls[focusId]?.focus();
+		if (target) rowEls[target.id]?.focus();
 	} else if (result === 'changed') {
 		hideUndo();
-		pageError = 'changed';
+		undoSet = null;
+		pageError = { kind: 'changed' };
 	} else {
-		// No timer from here: "nothing was lost" must stay true for as long as it is on screen.
-		pageError = 'failed';
+		// One message: close Undo and offer Try again with no time limit.
+		hideUndo();
+		pageError = { kind: 'undoFailed' };
 	}
 }
 
 /** Another change was saved. An Undo that had failed goes back to its usual time. */
 function clearProblem(): void {
+	const retryUndo = pageError?.kind === 'undoFailed';
 	pageError = null;
-	if (undoVisible && undoSetId && !undoTimer && !undoBusy) showUndo(undoSetId);
-}
-
-/** Putting away a failed Undo is giving up on it. */
-function dismissProblem(): void {
-	// It is being tried again: if that fails too, there must be something left to try.
-	if (undoBusy) return;
-	if (pageError === 'failed') {
-		hideUndo();
-		past?.dismissUndo();
-	}
-	pageError = null;
+	if (retryUndo && undoSet && past?.canUndo && !undoBusy) showUndo(undoSet.id);
 }
 
 async function handleRename(name: string): Promise<Result> {
@@ -228,7 +213,8 @@ async function handleRename(name: string): Promise<Result> {
 	if (result === 'saved') clearProblem();
 	else if (result === 'changed') {
 		hideUndo();
-		pageError = 'changed';
+		undoSet = null;
+		pageError = { kind: 'changed' };
 	}
 	return result;
 }
@@ -247,16 +233,25 @@ async function handleDelete(): Promise<Result> {
 	const result = await current.remove();
 	if (run !== generation) return result;
 	if (result === 'saved') {
-		clearUndoTimer();
+		undoTimer.stop();
 		markWorkoutDeleted();
 		await goto('/history', { replaceState: true });
 	} else if (result === 'changed') {
 		hideUndo();
-		pageError = 'changed';
+		undoSet = null;
+		pageError = { kind: 'changed' };
 	}
 	return result;
 }
 </script>
+
+{#snippet retryAction()}
+	<Button variant="quiet" onclick={handleUndo}>{w.dock.retry}</Button>
+{/snippet}
+
+{#snippet dismissAction()}
+	<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+{/snippet}
 
 <Screen {title} back={{ href: '/history', label: h.back }}>
 	{#snippet action()}
@@ -300,17 +295,6 @@ async function handleDelete(): Promise<Result> {
 	{:else if past.status === 'ready'}
 		<div class="flex flex-col gap-6">
 			<p class="-mt-5 text-base text-ink-2">{metaLine()}</p>
-
-			{#if pageError}
-				<div
-					class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex items-center gap-2 rounded-control border border-danger bg-surface py-1 pr-1 pl-4"
-				>
-					<p role="alert" class="min-w-0 flex-1 py-2 text-base text-danger">
-						{pageError === 'changed' ? h.changed : h.failed}
-					</p>
-					<Button variant="plain" onclick={dismissProblem} class="shrink-0">{w.dismiss}</Button>
-				</div>
-			{/if}
 
 			{#if exerciseGroups.length === 0}
 				<p class="text-base text-ink-2">{h.noSets}</p>
@@ -362,18 +346,18 @@ async function handleDelete(): Promise<Result> {
 		</div>
 	{/if}
 
-	<Toast open={Boolean(undoVisible && past?.canUndo)} text={w.removedSet}>
+	<Toast open={Boolean(undoVisible && past?.canUndo)} text={w.removedSet} kind="trash" of={undoSet}>
 		{#snippet action()}
-			<Button
-				variant="plain"
-				bind:element={undoBtnEl}
-				onclick={handleUndo}
-				class="shrink-0 rounded-[20px]!"
-			>
-				{w.undo}
-			</Button>
+			<Button variant="quiet" bind:element={undoBtnEl} onclick={handleUndo}>{w.undo}</Button>
 		{/snippet}
 	</Toast>
+	<Toast
+		open={!!pageError}
+		text={pageError?.kind === 'changed' ? h.changed : w.undoFailed}
+		kind="warning"
+		of={pageError}
+		action={pageError?.kind === 'undoFailed' ? retryAction : dismissAction}
+	/>
 
 	<SetEditSheet
 		bind:this={setSheet}
