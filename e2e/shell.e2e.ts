@@ -389,22 +389,34 @@ test.describe('iPhone-sized screen', () => {
 					opacity === '1';
 				return { top, width, height, solid };
 			});
-		const whole = { top: 0, width: 390, height: insets.top, solid: true };
-		const inner = ['/settings/account', '/exercises/new', '/routines/new', '/workout/add'];
+		const whole = (height: number) => ({ top: 0, width: 390, height, solid: true });
+		const clear = async (height: number, path: string) => {
+			expect(await strip(), path).toEqual(whole(height));
+			const parts = await page.locator('main > header :is(a, button, h1)').all();
+			expect(parts.length, path).toBeGreaterThan(0);
+			for (const part of parts) {
+				expect((await part.boundingBox())?.y, path).toBeGreaterThanOrEqual(height + 8);
+			}
+		};
+		const inner = ['/settings/account', '/exercises/new', '/routines/new', '/exercises/Pullups'];
 		for (const colorScheme of ['light', 'dark'] as const) {
 			await page.emulateMedia({ colorScheme });
 			for (const path of [...SCREENS.map((screen) => screen.path), ...inner]) {
 				await page.goto(path);
 				await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-				expect(await strip(), path).toEqual(whole);
-				for (const control of await page.locator('main > header a').all()) {
-					expect((await control.boundingBox())?.y, path).toBeGreaterThanOrEqual(insets.top + 8);
-				}
+				await clear(insets.top, path);
+				// The least it is in an installed iPhone app. Chrome skips that rule: tokens.test.ts reads it.
+				await page.evaluate(() =>
+					document.documentElement.style.setProperty('--top-strip', '12px'),
+				);
+				await clear(12, `${path}, no safe area`);
 				await page.evaluate(() => {
+					document.documentElement.style.removeProperty('--top-strip');
 					document.body.style.minHeight = '3000px';
 					scrollTo(0, 500);
 				});
-				expect(await strip(), `${path}, scrolled`).toEqual(whole);
+				expect(await page.evaluate(() => scrollY), path).toBe(500);
+				expect(await strip(), `${path}, scrolled`).toEqual(whole(insets.top));
 			}
 		}
 	});

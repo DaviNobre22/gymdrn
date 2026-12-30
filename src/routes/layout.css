@@ -64,6 +64,8 @@
 /* Also kept inline in app.html so there is no flash before this stylesheet arrives.
    Lightning CSS needs these here so it generates the light-dark() variables. */
 html {
+	/* What is scrolled to stops under the strip behind the status bar. */
+	scroll-padding-top: calc(var(--top-strip) + 8px);
 	/* What gets the focus or is scrolled to stops above the tab bar, and above any message while there is one. */
 	scroll-padding-bottom: calc(
 		var(--tab-bar-space) +

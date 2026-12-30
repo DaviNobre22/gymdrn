@@ -143,6 +143,13 @@ test('components take their colours from the tokens', () => {
 	expect(raw).toEqual([]);
 });
 
+test('an installed iPhone app always has a strip tall enough to stop the blur', () => {
+	const rule =
+		/@supports \(-webkit-touch-callout: none\) \{\s*@media \(display-mode: standalone\) \{\s*:root \{\s*--top-strip: max\(env\(safe-area-inset-top\), (\d+)px\);/;
+	// WebKit skips a box of 10px or less.
+	expect(Number(css.match(rule)?.[1])).toBeGreaterThan(10);
+});
+
 test('nothing you press looks like plain text', () => {
 	const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(
 		(file) => file.endsWith('.svelte') && !file.endsWith('Button.svelte'),

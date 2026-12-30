@@ -463,6 +463,30 @@ test('the shape shown while the routines load is where they will be', async ({ p
 	}
 });
 
+test('an exercise moved off the screen comes back clear of the status bar', async ({
+	page,
+	context,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const cdp = await context.newCDPSession(page);
+	const insets = { top: 59, bottom: 34 };
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/routines/push');
+	const plank = button(page, 'Options for Plank');
+	await expect(plank).toBeVisible();
+	await plank.evaluate((element) => {
+		// Safari doesn't keep a moved element in place by itself.
+		document.documentElement.style.overflowAnchor = 'none';
+		document.body.style.minHeight = '3000px';
+		scrollTo(0, element.getBoundingClientRect().top + scrollY - 70);
+	});
+	await plank.tap();
+	await press(page, 'Move up');
+	await expect(plank).toBeFocused();
+	await expect.poll(async () => Math.round((await plank.boundingBox())?.y ?? 0)).toBe(59 + 8);
+});
+
 test('exercises are moved, removed and brought back without dragging', async ({ page }) => {
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	await page.goto('/routines/push');
