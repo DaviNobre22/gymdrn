@@ -708,6 +708,8 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 			const init: RequestInit = {
 				method,
 				headers,
+				// Locking the phone must not stop what was just sent.
+				keepalive: true,
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 			};
 			if (body !== undefined) {

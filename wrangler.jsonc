@@ -15,5 +15,9 @@
 			"database_id": "bfd47e09-6534-4e71-9bec-033eda0c7f60",
 			"migrations_dir": "worker/migrations"
 		}
-	]
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "REST_ALERTS", "class_name": "RestAlert" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["RestAlert"] }]
 }

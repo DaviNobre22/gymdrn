@@ -17,6 +17,19 @@ export const account = {
 		withPhone: (count: number) =>
 			count === 1 ? 'Also disconnect their AI agent' : `Also disconnect their ${count} AI agents`,
 	},
+	restPush: {
+		label: 'Alert outside the app',
+		off: 'Off',
+		on: 'On',
+		hint: 'A notification when the rest ends, also with the phone locked. Needs signal.',
+		turningOn: 'Turning on…',
+		problems: {
+			'signed-out': 'Sign in first, under Backup and sync.',
+			unsupported: 'Add gymdrn to the Home Screen and turn this on there.',
+			blocked: 'Notifications are blocked. Allow them for gymdrn in the phone’s settings.',
+			failed: 'Couldn’t turn it on. Check the signal and try again.',
+		},
+	},
 	shortStatus: {
 		signedOut: 'Not signed in',
 		ended: 'Signed out by the owner',

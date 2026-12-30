@@ -19,6 +19,19 @@ export const account: typeof import('../en/account').account = {
 				? 'Desconectar também o agente de IA dessa pessoa'
 				: `Desconectar também os ${count} agentes de IA dessa pessoa`,
 	},
+	restPush: {
+		label: 'Aviso fora do app',
+		off: 'Desligado',
+		on: 'Ligado',
+		hint: 'Uma notificação quando o descanso acaba, mesmo com o celular bloqueado. Precisa de sinal.',
+		turningOn: 'Ligando…',
+		problems: {
+			'signed-out': 'Entre primeiro, em Backup e sincronização.',
+			unsupported: 'Adicione o gymdrn à Tela de Início e ligue por lá.',
+			blocked: 'As notificações estão bloqueadas. Permita para o gymdrn nos ajustes do celular.',
+			failed: 'Não foi possível ligar. Confira o sinal e tente de novo.',
+		},
+	},
 	shortStatus: {
 		signedOut: 'Não conectado',
 		ended: 'Sessão encerrada pelo dono',

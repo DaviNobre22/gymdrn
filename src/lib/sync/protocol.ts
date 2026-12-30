@@ -127,6 +127,22 @@ export interface AgentRequest {
 	expiresAt: number;
 }
 
+/** `GET /api/rest-alert/key`. */
+export interface RestAlertKey {
+	/** What the phone subscribes with, in base64url. Always the same for a signed-in phone. */
+	key: string;
+}
+
+/** `PUT /api/rest-alert`. 204, or `missing` when the phone has to register again. */
+export interface RestAlertTime {
+	/** From now, so that the two clocks don't matter. `null` cancels it. */
+	inMs: number | null;
+	/** The highest wins: requests can arrive in another order. */
+	order: number;
+}
+
+// Also: `PUT /api/rest-alert/phone` with `{ endpoint }` registers it and `DELETE` forgets it. Both 204.
+
 /** `GET /api/agents`. */
 export interface ConnectedAgent {
 	id: string;

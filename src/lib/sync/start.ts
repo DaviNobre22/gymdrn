@@ -1,4 +1,5 @@
 import { database } from '#lib/db/index.ts';
+import { readSetting } from '#lib/storage.ts';
 
 async function boot(): Promise<void> {
 	try {
@@ -10,6 +11,9 @@ async function boot(): Promise<void> {
 			(tx) => tx.objectStore('meta').get('account'),
 		);
 		if (!account?.value) return;
+		if (readSetting('restPush')) {
+			void import('#lib/workout/rest-push.svelte.ts').then((push) => push.startRestPush());
+		}
 		const { sync } = await import('./sync.svelte');
 		if (await sync.start()) return;
 	} catch {

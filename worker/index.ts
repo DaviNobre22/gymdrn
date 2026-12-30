@@ -3,6 +3,7 @@ import { type Env, registerAccountRoutes } from './accounts';
 import { registerAgentRoutes } from './agents';
 import { registerMcpRoutes } from './mcp';
 import { registerOAuthRoutes } from './oauth';
+import { registerRestAlertRoutes } from './rest-alert';
 import { registerSyncRoutes } from './sync';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -30,6 +31,7 @@ registerAgentRoutes(app);
 registerOAuthRoutes(app);
 registerSyncRoutes(app);
 registerMcpRoutes(app);
+registerRestAlertRoutes(app);
 app.all('/api/*', (c) => c.notFound());
 
 // Only requests that match no file get here. Page addresses open the app; anything else is missing.
@@ -40,4 +42,5 @@ app.get('*', (c) =>
 		: c.notFound(),
 );
 
+export { RestAlert } from './rest-alert';
 export default app;

@@ -12,9 +12,10 @@ import type {
 	SignInRequest,
 } from '../src/lib/sync/protocol';
 import { CODE_TTL_MS, hashCode, newCode, sha256Hex } from './codes';
+import { forgetRestAlert } from './rest-alert';
 import * as schema from './schema';
 
-export type Env = { ASSETS: Fetcher; DB: D1Database };
+export type Env = { ASSETS: Fetcher; DB: D1Database; REST_ALERTS: DurableObjectNamespace };
 export type AppContext = Context<{ Bindings: Env }>;
 
 export interface Session {
@@ -375,6 +376,7 @@ async function signOut(c: AppContext): Promise<Response> {
 	await db
 		.delete(schema.sessions)
 		.where(and(eq(schema.sessions.id, session.id), eq(schema.sessions.userId, session.userId)));
+	await forgetRestAlert(c.env, session.id);
 	return c.body(null, 204);
 }
 
@@ -532,6 +534,7 @@ async function deletePhone(c: AppContext): Promise<Response> {
 	const db = drizzle(c.env.DB, { schema });
 	// Owner ends sessions across accounts; requireOwner checked above.
 	await db.delete(schema.sessions).where(eq(schema.sessions.id, phoneId));
+	await forgetRestAlert(c.env, phoneId);
 	return c.body(null, 204);
 }
 

@@ -1,6 +1,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { REST_TAG, readNotice } from '../lib/workout/rest-notice';
 import { route } from './route';
 
 const PREFIX = 'gymdrn-';
@@ -50,5 +51,23 @@ self.addEventListener('fetch', (event) => {
 			.open(CACHE)
 			.then((cache) => cache.match(key))
 			.then((hit) => hit ?? fetch(request)),
+	);
+});
+
+// The rest ended. Only the time of it came from the server: the text was already on the phone.
+self.addEventListener('push', (event) => {
+	event.waitUntil(
+		readNotice().then(({ title, body }) =>
+			self.registration.showNotification(title, { body, tag: REST_TAG, icon: '/icon-192.png' }),
+		),
+	);
+});
+
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	event.waitUntil(
+		self.clients
+			.matchAll({ type: 'window', includeUncontrolled: true })
+			.then(([open]) => (open ? open.focus() : self.clients.openWindow('/'))),
 	);
 });
