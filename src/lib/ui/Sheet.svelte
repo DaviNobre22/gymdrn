@@ -1,5 +1,6 @@
 <script lang="ts">
-import { onDestroy, type Snippet } from 'svelte';
+import { onDestroy, type Snippet, tick } from 'svelte';
+import { EASE } from './bar.ts';
 
 let {
 	title,
@@ -50,6 +51,28 @@ export function open(opener?: HTMLElement | null): void {
 /** The title, so no keyboard opens and a screen reader says what this is. */
 export function focusTitle(): void {
 	titleEl?.focus({ preventScroll: true });
+}
+
+/** Swap what the sheet asks, keeping the new controls in place from the first frame. */
+export async function change(update: () => void): Promise<void> {
+	const oldHeight = dialogEl?.getBoundingClientRect().height ?? 0;
+	update();
+	await tick();
+	focusTitle();
+	if (!dialogEl?.open) return;
+	const options = { duration: 160, easing: EASE };
+	titleEl?.animate({ opacity: [0, 1] }, options);
+	for (const child of dialogEl.children) {
+		if (child !== headerEl) child.animate({ opacity: [0, 1] }, options);
+	}
+	const diff = oldHeight - dialogEl.getBoundingClientRect().height;
+	if (diff > 0 && headerEl && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		const pad = Number.parseFloat(getComputedStyle(headerEl).paddingBottom);
+		headerEl.animate([{ paddingBottom: `${pad + diff}px` }, { paddingBottom: `${pad}px` }], {
+			duration: 220,
+			easing: EASE,
+		});
+	}
 }
 
 /** Closes after an action. The action decides where the focus goes. */

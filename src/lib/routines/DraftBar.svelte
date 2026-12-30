@@ -1,7 +1,9 @@
 <script lang="ts">
+import { onMount } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import type { Result } from '#lib/routines/editor.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import { takePlace } from '#lib/ui/bar.ts';
 import Sheet from '#lib/ui/Sheet.svelte';
 
 let {
@@ -20,10 +22,13 @@ const w = $derived(i18n.messages.workout);
 const h = $derived(i18n.messages.history);
 const r = $derived(i18n.messages.routines);
 
+let barEl: HTMLElement;
 let discardBtnEl = $state<HTMLElement | undefined>(undefined);
 let sheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 let discarding = $state(false);
 let discardError = $state(false);
+
+onMount(() => takePlace(barEl));
 
 function openDiscard(): void {
 	if (saving || discarding) return;
@@ -50,7 +55,7 @@ async function handleDiscard(): Promise<void> {
 }
 </script>
 
-<div class="draft-bar glass fixed z-10 mx-auto flex max-w-md gap-1 p-1">
+<div bind:this={barEl} class="draft-bar glass fixed z-10 mx-auto flex max-w-md gap-1 p-1">
 	<Button
 		variant="plain"
 		bind:element={discardBtnEl}
