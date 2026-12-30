@@ -139,6 +139,10 @@ export const rest = {
 		void tick;
 		return state !== null && remainingMs(state) <= 0;
 	},
+	/** 0 when there is no rest left to run. */
+	get endsAt(): number {
+		return state?.endsAt ?? 0;
+	},
 	get workoutId(): string | null {
 		return state?.workoutId ?? null;
 	},

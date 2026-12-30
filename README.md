@@ -20,7 +20,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 
 - **Log a workout:** add exercises and sets, and mark each set as done. A set is weight and reps, reps only, or time, depending on the exercise.
 - **Last time's numbers:** each set shows what you did in the previous workout.
-- **Rest timer:** starts when you finish a set.
+- **Rest timer:** starts when you finish a set. It can send a notification when the rest ends, also with the phone locked.
 - **Routines:** save a workout such as "Push A" and start it with one tap.
 - **Exercise library:** almost 900 exercises with instructions and a map of the muscles worked. Search and filter by muscle and equipment.
 - **Custom exercises:** add the ones the library doesn't have.
@@ -60,7 +60,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **Future app:** the store app will package this same code instead of being rewritten.
 - **Cost:** free hosting and database plans only during the trial.
 - **Content:** only exercise text and artwork we have the right to use.
-- **Rest alerts:** an iPhone may not play the rest timer alert while the screen is locked. The store app is expected to solve this.
+- **Rest alerts:** with the phone locked or another app open, the alert is a notification from our server, so it needs signal and being signed in. A web app can't show a countdown on the locked screen or in the iPhone's Dynamic Island: that waits for the store app.
 
 ## Why this stack
 
