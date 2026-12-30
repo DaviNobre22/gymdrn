@@ -31,11 +31,9 @@ let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
 let triggerEl = $state<HTMLElement | undefined>(undefined);
 const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
 
-/** Scrolls as little as shows `element`, clear of the notch. */
+/** Scrolls as little as shows `element`. */
 function bringIn(element: HTMLElement | undefined): void {
-	if (!element) return;
-	element.style.scrollMarginTop = 'calc(env(safe-area-inset-top) + 8px)';
-	element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	element?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
 /** Brings the exercise on screen, its top first. The heading takes the focus: no keyboard. */
