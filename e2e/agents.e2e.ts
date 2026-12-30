@@ -268,7 +268,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await page.goto(address());
 				await expect(page.getByText(/^(Done|Pronto)\./)).toBeVisible();
 				await check('done');
-				for (let i = 0; i < 10; i++) await page.request.get(address());
+				// More than 10, because new 15 minutes may begin in between.
+				let status = 200;
+				for (let i = 0; i < 25 && status !== 429; i++) {
+					status = (await page.request.get(address())).status();
+				}
 				await page.goto(address());
 				await expect(title(page)).toHaveText(/^(Too many tries|Tentativas demais)/);
 				await check('too many');

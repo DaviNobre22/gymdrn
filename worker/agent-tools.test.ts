@@ -637,3 +637,34 @@ test('a call that reads more than was reserved pays all of it', async () => {
 	expect(await used(ana.userId)).toBe(70_000);
 	expect(await used('all')).toBe(70_000);
 });
+
+test('a call that is still running at 00:00 UTC does not change the new day', async () => {
+	const end = midnight();
+	vi.useFakeTimers({ toFake: ['Date'], now: end - 1000 });
+	const { DB } = server.env;
+	let held = false;
+	server.env.DB = {
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (held || !/FROM records/.test(sql)) return statement;
+			held = true;
+			return {
+				bind: (...values: unknown[]) => ({
+					async all() {
+						server.env.DB = DB;
+						vi.setSystemTime(end + 1000);
+						await use('list_routines');
+						return statement.bind(...values).all();
+					},
+				}),
+			};
+		},
+	} as unknown as D1Database;
+	try {
+		await use('list_routines');
+	} finally {
+		server.env.DB = DB;
+	}
+	expect(held).toBe(true);
+	for (const who of [ana.userId, 'all']) expect(await used(who), who).toBe(500);
+});

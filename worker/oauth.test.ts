@@ -660,6 +660,62 @@ test('a lost answer, or two at once, end with the same tokens', async () => {
 	expect((await mcp(server, again.access_token)).status).toBe(200);
 });
 
+/** Renews with `refresh`, and does `meanwhile` in the moment before the new tokens are saved. */
+async function renewSlowly(refresh: string, meanwhile: () => Promise<void>): Promise<Response> {
+	const { DB } = server;
+	let held = false;
+	server.env.DB = {
+		batch: DB.batch.bind(DB),
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (held || !/update agents\s+set token_hash/i.test(sql)) return statement;
+			held = true;
+			return {
+				bind: (...values: unknown[]) => ({
+					async run() {
+						server.env.DB = DB;
+						await meanwhile();
+						return statement.bind(...values).run();
+					},
+				}),
+			};
+		},
+	} as D1Database;
+	const response = await renew(server, refresh);
+	server.env.DB = DB;
+	expect(held).toBe(true);
+	return response;
+}
+
+test('of two at once, the slower one gets the same tokens even when they are in use already', async () => {
+	const first = await connect(server, phone);
+	let winner: Tokens | undefined;
+	const slower = await renewSlowly(first.refresh_token, async () => {
+		winner = await tokens(await renew(server, first.refresh_token));
+		expect((await mcp(server, winner.access_token)).status).toBe(200);
+	});
+	expect(tokenPair(await tokens(slower))).toEqual(tokenPair(winner as Tokens));
+	await refused(await renew(server, first.refresh_token), 'invalid_grant');
+	expect((await renew(server, (winner as Tokens).refresh_token)).status).toBe(200);
+});
+
+test('a slower one gets nothing once the agent was ended, or has gone further', async () => {
+	const app = appApi(server, phone);
+	const ended = await connect(server, phone);
+	const [agent] = await app.list();
+	const none = await renewSlowly(ended.refresh_token, async () => {
+		await app.end(agent?.id ?? '');
+	});
+	await refused(none, 'invalid_grant');
+
+	const first = await connect(server, phone);
+	const older = await renewSlowly(first.refresh_token, async () => {
+		const second = await tokens(await renew(server, first.refresh_token));
+		await tokens(await renew(server, second.refresh_token));
+	});
+	await refused(older, 'invalid_grant');
+});
+
 test('the answer that comes again says how long it still lasts', async () => {
 	const first = await connect(server, phone);
 	const second = await tokens(await renew(server, first.refresh_token));
