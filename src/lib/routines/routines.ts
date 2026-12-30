@@ -5,7 +5,7 @@ type SetInput = Pick<
 	'exerciseId' | 'order' | 'kind' | 'weight' | 'reps' | 'seconds' | 'doneAt'
 >;
 
-/** Done sets in exercise and set order, with weight left empty to follow last time. */
+/** The done sets of a workout with their numbers, in exercise and set order. */
 export function exercisesFrom(exerciseIds: string[], sets: SetInput[]): RoutineExercise[] {
 	const grouped = new Map<string, SetInput[]>();
 	for (const set of sets) {
@@ -25,10 +25,16 @@ export function exercisesFrom(exerciseIds: string[], sets: SetInput[]): RoutineE
 		list.sort((a, b) => a.order - b.order);
 		result.push({
 			exerciseId,
-			sets: list.map(({ kind, reps, seconds }) => ({ kind, weight: null, reps, seconds })),
+			sets: list.map(({ kind, weight, reps, seconds }) => ({ kind, weight, reps, seconds })),
 		});
 	}
 	return result;
+}
+
+/** Sets for an exercise added by itself: as many as last time, with the weight left empty to follow it. */
+export function setsLikeLast(exerciseId: string, last: SetInput[]): RoutineExercise['sets'] {
+	const sets = exercisesFrom([exerciseId], last)[0]?.sets ?? [];
+	return sets.map((set) => ({ ...set, weight: null }));
 }
 
 /** All routines starting with the one after the newest finished workout that matches by name. */
