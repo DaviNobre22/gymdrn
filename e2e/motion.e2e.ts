@@ -74,7 +74,7 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 						skeleton: !!document.querySelector('[data-skeleton]'),
 						bar: `${bar?.left} ${bar?.top}`,
 						toast:
-							[...document.querySelectorAll('.toast > .glass')]
+							[...document.querySelectorAll('.message > *')]
 								.find((message) => message.checkVisibility({ visibilityProperty: true }))
 								?.getBoundingClientRect().left ?? null,
 						tooWide: root.scrollWidth > root.clientWidth,

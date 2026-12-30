@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import type { Kind } from '../src/lib/db/types';
 import { scan } from './support/accessibility';
 import { addDatabase, seedFiveYears } from './support/database';
+import { messages } from './support/messages';
 import { still } from './support/motion';
 
 declare global {
@@ -260,7 +261,7 @@ test('a set can be removed and brought back', async ({ page }) => {
 	await expect(undo).toBeFocused();
 	await still(page);
 	const hidden = await page.evaluate(() => {
-		const toast = document.querySelector('main .glass') as HTMLElement;
+		const toast = document.querySelector('main .message.open > *') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;
 		return [...document.querySelectorAll<HTMLElement>('main button, main a')]
 			.filter((element) => !toast.contains(element) && element.checkVisibility())
@@ -306,7 +307,7 @@ test('a workout can be renamed, and deleted only after asking', async ({ page })
 	await expect(page.getByText('This workout is no longer here.')).toBeVisible();
 	await page.getByRole('link', { name: 'Go to history' }).tap();
 	await title(page, 'History');
-	await expect(page.getByRole('status')).toHaveCount(0);
+	await expect(messages(page)).toHaveCount(0);
 	// Its sets left the progress too.
 	await page.goto('/exercises/Barbell_Squat/progress');
 	await expect(region(page, 'Records').getByRole('link').first()).toContainText('90 kg × 5');
@@ -737,5 +738,5 @@ test('the message after deleting is on screen also when the list is scrolled', a
 	await title(page, 'History');
 	await expect.poll(() => page.evaluate(() => scrollY)).toBe(1500);
 	await expect(page.getByRole('status')).toHaveText('Workout deleted.');
-	await expect(page.getByRole('status')).toBeInViewport({ ratio: 1 });
+	await expect(messages(page)).toBeInViewport({ ratio: 1 });
 });

@@ -822,7 +822,7 @@ test('nothing that gets the focus hides behind the undo message', async ({ page 
 	await expect(page.locator('dialog:visible')).toHaveCount(0);
 	await still(page);
 	const { gap, hidden } = await page.evaluate(() => {
-		const toast = document.querySelector('main .glass') as HTMLElement;
+		const toast = document.querySelector('main .message.open > *') as HTMLElement;
 		const top = toast.getBoundingClientRect().top;
 		const bar = document.querySelector('body section.glass')?.getBoundingClientRect().top ?? 0;
 		const hidden: string[] = [];
@@ -1137,7 +1137,7 @@ test('a change that could not be saved says so wherever the page is scrolled', a
 			return e.contains(document.elementFromPoint(left + width / 2, top + height / 2));
 		});
 	await last.getByRole('button', { name: 'Add set' }).tap();
-	await expect(alert).toHaveText('Couldn’t save that change. Try again.');
+	await expect(alert).toHaveText('Couldn’t save that change.');
 	await expect(alert).toBeInViewport({ ratio: 1 });
 	expect(await inTheClear()).toBe(true);
 	await last.getByRole('button', { name: 'Options for set 1' }).tap();

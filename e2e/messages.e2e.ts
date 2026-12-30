@@ -1,12 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
+import { endRestIn, STAY_MS, shortMessages } from './support/messages';
 import { still } from './support/motion';
 import { seed } from './support/places';
 
 const MOST_MOVE_PX = 16;
 const MOST_MS = 300;
-/** Messages stay 8 seconds. Here they stay this long, so the tests don't wait. */
-const STAY_MS = 1200;
-const UNDO_MS = 8000;
 
 type Message = { text: string; opacity: number; top: number };
 type Frame = {
@@ -41,23 +39,21 @@ async function record(page: Page, act: () => Promise<unknown>, ms: number): Prom
 		};
 		const look = () => {
 			if (window.seen !== frames) return;
-			const glass = [...document.querySelectorAll<HTMLElement>('.glass')].filter((element) =>
-				element.checkVisibility({ visibilityProperty: true }),
-			);
-			const isBar = (element: Element) => element.matches('nav, section, .draft-bar');
+			const visible = (selector: string) =>
+				[...document.querySelectorAll<HTMLElement>(selector)].filter((element) =>
+					element.checkVisibility({ visibilityProperty: true }),
+				);
 			frames.push({
 				at: performance.now() - start,
 				path: location.pathname,
 				screens: document.querySelectorAll('main').length,
 				page: document.querySelector('main')?.getBoundingClientRect().top ?? 0,
-				messages: glass
-					.filter((element) => !isBar(element))
-					.map((element) => ({
-						text: element.textContent,
-						opacity: opacityOf(element),
-						top: element.getBoundingClientRect().top,
-					})),
-				bars: glass.filter(isBar).map((bar) => {
+				messages: visible('.message > *').map((element) => ({
+					text: element.textContent,
+					opacity: opacityOf(element),
+					top: element.getBoundingClientRect().top,
+				})),
+				bars: visible(':is(nav, section, .draft-bar).glass').map((bar) => {
 					const { top, bottom } = bar.getBoundingClientRect();
 					const first = bar.firstElementChild ?? bar;
 					return { name: bar.localName, top, bottom, contents: opacityOf(first) };
@@ -113,17 +109,6 @@ function expectLeaves(frames: Frame[], text: string, moves = true) {
 		expect(Math.abs(moved)).toBeLessThanOrEqual(moves ? MOST_MOVE_PX : 0.1);
 	}
 	expect(only(frames.slice(-1), text), 'it is gone').toEqual([]);
-}
-
-async function shortMessages(page: Page) {
-	await page.addInitScript(
-		([usual, stay]) => {
-			const { setTimeout } = window;
-			window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) =>
-				setTimeout(run, ms === usual ? stay : ms, ...rest)) as typeof window.setTimeout;
-		},
-		[UNDO_MS, STAY_MS],
-	);
 }
 
 const main = (page: Page) => page.getByRole('main');
@@ -191,9 +176,9 @@ async function tapHalfway(
 				);
 			let wasThere = !leaving;
 			const look = () => {
-				const button = buttons('Undo').find((one) => one.closest('.glass'));
+				const button = buttons('Undo').find((one) => one.closest('.message'));
 				const opacity = Number(
-					button && getComputedStyle(button.closest('.glass') as Element).opacity,
+					button && getComputedStyle(button.closest('.message > *') as Element).opacity,
 				);
 				if (button && opacity === 1) wasThere = true;
 				if (button && wasThere && opacity > 0.05 && opacity < 0.95) {
@@ -216,15 +201,6 @@ async function tapHalfway(
 }
 
 const tapped = (page: Page) => page.evaluate(() => window.pressed);
-
-/** A rest of no workout in particular, that ends in `ms`. */
-async function endRestIn(page: Page, ms: number) {
-	await page.evaluate((ms) => {
-		const rest = { workoutId: 'other', setId: 'other', endsAt: Date.now() + ms, total: 120_000 };
-		localStorage.setItem('rest', JSON.stringify(rest));
-		document.dispatchEvent(new Event('visibilitychange'));
-	}, ms);
-}
 
 async function deletePast(page: Page) {
 	await page.getByRole('button', { name: 'Workout options' }).tap();
@@ -368,7 +344,7 @@ test.describe('with motion', () => {
 		await page.goto('/history/past');
 		await page.evaluate(() => {
 			const look = () => {
-				const message = document.querySelector('.toast > .glass');
+				const message = document.querySelector('main .message.open > *');
 				const opacity = Number(message && getComputedStyle(message).opacity);
 				const there = location.pathname === '/history' && opacity > 0.05 && opacity < 0.7;
 				if (there) document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
