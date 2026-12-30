@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Kind, Routine, Workout } from '#lib/db/types.ts';
-import { exercisesFrom, lastDone, rotation } from './routines.ts';
+import { exercisesFrom, lastDone, rotation, setsLikeLast } from './routines.ts';
 
 const routine = (id: string, order: number, name = id): Routine => ({
 	...{ id, name, order, exercises: [], updatedAt: 1, deletedAt: null },
@@ -20,7 +20,7 @@ const set = (
 	...{ weight: weight ?? null, reps: reps ?? null, seconds: seconds ?? null },
 });
 
-test('a workout becomes a plan: its done sets in order, with the weight left to last time', () => {
+test('a workout becomes a plan: its done sets in order, with the loads that were lifted', () => {
 	const result = exercisesFrom(
 		['squat', 'pullups', 'gone', 'plank'],
 		[
@@ -35,13 +35,21 @@ test('a workout becomes a plan: its done sets in order, with the weight left to 
 		{
 			exerciseId: 'squat',
 			sets: [
-				{ kind: 'weight', weight: null, reps: 8, seconds: null },
-				{ kind: 'weight', weight: null, reps: 6, seconds: null },
+				{ kind: 'weight', weight: 80, reps: 8, seconds: null },
+				{ kind: 'weight', weight: 90, reps: 6, seconds: null },
 			],
 		},
 		{ exerciseId: 'pullups', sets: [{ kind: 'reps', weight: null, reps: 12, seconds: null }] },
 		{ exerciseId: 'plank', sets: [{ kind: 'time', weight: null, reps: null, seconds: 90 }] },
 	]);
+});
+
+test('an exercise added to a routine leaves the weight to last time', () => {
+	const last = [set('squat', 0, 'weight', [80, 8]), set('squat', 1, 'weight', [90, 6], null)];
+	expect(setsLikeLast('squat', last)).toEqual([
+		{ kind: 'weight', weight: null, reps: 8, seconds: null },
+	]);
+	expect(setsLikeLast('squat', [])).toEqual([]);
 });
 
 test('next is the routine after the last one done, going round', () => {
