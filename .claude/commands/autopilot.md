@@ -41,7 +41,7 @@ This file wins over the "Run it with" and "After" lines in the issues. Follow `$
 
 `main` needs three green checks: `check`, `perf` and `review`. CI sets the first two. You set `review`, on the exact commit reviewed, only when all of this is true:
 
-1. A fresh Opus, not told how the code was written, read the full `gh pr diff` against the issue and answered APPROVE with every "Done when" item met or listed as not verified.
+1. A fresh Opus, not told how the code was written, read the full `gh pr diff` against the issue and answered APPROVE with every "Done when" item met or listed as not verified. After must-fix items, the same reviewer checked only the fixes and approved the new commit (`ship.md`, step 5).
 2. You read the diff yourself: nothing outside the spec, no limit raised, no check, test or config weakened, no secret, no new dependency without its size and reason.
 3. The guard ran on the writer's last commit, and every must-fix is fixed. If a must-fix is wrong, say why in a PR comment and give that to a fresh reviewer; this counts as a rejected review only if they agree with the first.
 4. #8, or anything touching sign-in, sync or migrations: a second fresh Opus looked only for lost data and security holes, and approved.
@@ -54,7 +54,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $HOME/.claude/scripts/gate.p
 
 `-RedCommit` and `-WriterCommit` are the last writer round: the red commit it started from, and its work after the guard ran. For a PR no other agent wrote, pass `-NoWriter` instead. The script checks the verdict, the criteria, the commit that was reviewed and that the writer left the tests alone, then posts the review on the PR and sets the status. It can't check points 2 and 4: those are on you. Exit 3 lists what's missing; fix that. It is the only way to set `review`: a direct call to the statuses API is denied.
 
-If the PR only took in `main` since the review, reread the merged result and run the script again with the same review. It refuses if the PR's own change is different, and then it needs a fresh reviewer.
+If the PR only took in `main` since the review, reread the merged result and run the script again with the same review. It refuses if the PR's own change is different, and then its reviewer checks what changed (`ship.md`, step 5).
 
 **Guard and `main`:** `guard.ps1` puts every test file back to the red commit, and deletes newer ones. Run it before taking in `main`. After merging `main`, or adding tests yourself, commit that and record it as the new red commit. Never run the guard against an older one. Never set `review` to get past a red or missing check, and never touch branch protection.
 

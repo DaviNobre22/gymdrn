@@ -20,12 +20,14 @@ Read `CLAUDE.md` and the limits in `README.md`, then follow `$HOME/.claude/comma
 
 You never write the feature yourself. Wherever `bigfix.md` or `polish.md` says to implement or fix code here, send it to the writer through step 3 instead, must-fix items included, with Sonnet if Helium can't be used. If `delegate_task` is missing, stop and tell me. Never open `.env*`, `.dev.vars*` or key files.
 
-The reviewer gets a new thread each time and is never told how the code was written.
+The reviewer starts in a new thread and is never told how the code was written.
 
 ## Steps
 
 - **1, speed work:** measure first with a test in `e2e/` that shows the problem, seeded with 5 years of workouts when data is involved. No number, no optimisation.
 - **3, the writer:** also forbid edits to `e2e/`, `.claude/` and config files, and any `wrangler` command except `wrangler dev`. Two writers at once only if they share no files.
 - **4, the checks:** also diff `package.json` and `vite.config.ts` against the red commit, and run `bun run perf`. After two failed retries, tell me instead of implementing it.
-- **5, the review:** one, as in the table. Review again if anything but a merge of `main` changed after it.
+- **5, the review:** one full review per PR, as in the table. Send all its must-fix items to the writer in one round. Then the same reviewer (`t3_thread_send` to its thread) checks only the diff since the commit it read, and answers in the same format for the new commit: the gate needs that. A new full review only if a fix changed the design.
+  - If a must-fix is in a place an earlier fix already touched, stop patching and rethink it, as `bigfix.md` says.
+  - Run the full suite once locally, after the fixes. Before that, only the tests of what changed; CI runs everything on each push.
 - **6, shipping:** put the `perf` numbers before and after in the PR. After an APPROVE, set `review` as in `autopilot.md`. Never merge (only `/autopilot` may) and never deploy.
