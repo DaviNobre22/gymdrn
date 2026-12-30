@@ -699,6 +699,18 @@ test('of two at once, the slower one gets the same tokens even when they are in 
 	expect((await renew(server, (winner as Tokens).refresh_token)).status).toBe(200);
 });
 
+test('also with the old refresh token in the last minute', async () => {
+	const first = await connect(server, phone);
+	await tokens(await renew(server, first.refresh_token));
+	later(HOUR - MINUTE / 2);
+	let winner: Tokens | undefined;
+	const slower = await renewSlowly(first.refresh_token, async () => {
+		winner = await tokens(await renew(server, first.refresh_token));
+		expect((await mcp(server, winner.access_token)).status).toBe(200);
+	});
+	expect(tokenPair(await tokens(slower))).toEqual(tokenPair(winner as Tokens));
+});
+
 test('a slower one gets nothing once the agent was ended, or has gone further', async () => {
 	const app = appApi(server, phone);
 	const ended = await connect(server, phone);
