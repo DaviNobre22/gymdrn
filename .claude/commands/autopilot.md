@@ -64,7 +64,7 @@ For any other PR, wait for CI with `watch_pull_request`, and run `gh pr merge <n
 
 ## Stop rules
 
-- An issue is stuck after three failed attempts or two rejected reviews: leave its PR as a draft with what failed, skip what depends on it, and go on with the rest.
+- An issue is stuck after three failed attempts or two rejected reviews (a check of only the fixes counts too): leave its PR as a draft with what failed, skip what depends on it, and go on with the rest.
 - `main` goes red after a merge: one attempt to fix it, then revert, both through a gated PR. Reverting a PR with a migration is my call. If it's still red, stop merging and end the turn.
 - Out of quota, or no allowed writer or no Opus reviewer is left: save the progress file, say what's waiting, and end the turn.
 - Merging is what puts it live. Never deploy by hand, run remote `wrangler` commands, raise a limit, or add an account or paid service.
