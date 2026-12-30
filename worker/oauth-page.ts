@@ -103,6 +103,7 @@ const POLL_SCRIPT = `(() => {
 	let timer = 0;
 	let stopped = false;
 	let inFlight = false;
+	let cancelling = false;
 	let cancelHadFocus = false;
 
 	const safeLocation = (url) => {
@@ -165,21 +166,25 @@ const POLL_SCRIPT = `(() => {
 
 	const schedule = () => {
 		clearTimeout(timer);
-		if (!stopped && document.visibilityState === 'visible') {
+		if (!stopped && !cancelling && document.visibilityState === 'visible') {
 			timer = setTimeout(poll, 3000);
 		}
 	};
 
 	const poll = async () => {
-		if (stopped || inFlight || document.visibilityState !== 'visible') return;
+		if (stopped || inFlight || cancelling || document.visibilityState !== 'visible') return;
 		clearTimeout(timer);
 		inFlight = true;
 		try {
 			const response = await fetch('/api/oauth/authorize/status' + window.location.search, {
 				method: 'POST',
 				credentials: 'same-origin',
+				signal: AbortSignal.timeout(10_000),
 			});
-			if (response.ok) handle(await response.json());
+			if (response.ok) {
+				const data = await response.json();
+				if (!cancelling) handle(data);
+			}
 		} catch {
 			// Keep polling on transient failures.
 		} finally {
@@ -189,7 +194,8 @@ const POLL_SCRIPT = `(() => {
 	};
 
 	cancelBtn.addEventListener('click', async () => {
-		if (stopped) return;
+		if (stopped || cancelling) return;
+		cancelling = true;
 		cancelHadFocus = document.activeElement === cancelBtn;
 		cancelBtn.disabled = true;
 		clearTimeout(timer);
@@ -197,6 +203,7 @@ const POLL_SCRIPT = `(() => {
 			const response = await fetch('/api/oauth/authorize/cancel' + window.location.search, {
 				method: 'POST',
 				credentials: 'same-origin',
+				signal: AbortSignal.timeout(10_000),
 			});
 			if (response.ok) {
 				handle(await response.json());
@@ -205,6 +212,7 @@ const POLL_SCRIPT = `(() => {
 		} catch {
 			// Let the user try again.
 		}
+		cancelling = false;
 		cancelHadFocus = false;
 		if (stopped) return;
 		cancelBtn.disabled = false;

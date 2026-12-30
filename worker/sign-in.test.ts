@@ -154,38 +154,15 @@ test('neither codes nor tokens are in the database, only their hashes', async ()
 	}
 });
 
-test('guessing is stopped after 10 tries from one address, and only there', async () => {
+test('a wrong code writes nothing, however often it is tried, and closes no address', async () => {
 	const { code } = await server.invite(owner.token);
-	const now = Date.now();
-	at(now);
-	const guesses = [];
-	for (let i = 0; i < 10; i++)
-		guesses.push((await signIn('0000-0000-0000-0000', {}, '1.2.3.4')).status);
-	expect(guesses).toEqual(Array(10).fill(401));
-	const blocked = await signIn(code, {}, '1.2.3.4');
-	expect(blocked.status).toBe(429);
-	expect(await error(blocked)).toBe('too-many');
-	expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
-	// The code was not used up, and works from there again later.
-	at(now + 15 * MINUTE + 1);
-	expect((await signIn(code, {}, '1.2.3.4')).status).toBe(200);
-	const { code: other } = await server.invite(owner.token);
-	expect((await signIn(other, {}, '1.2.3.5')).status).toBe(200);
-});
-
-test('tries sent at the same time are all counted', async () => {
-	const responses = await Promise.all(
-		Array.from({ length: 25 }, () => signIn('0000-0000-0000-0000', {}, '5.6.7.8')),
+	const tries = await Promise.all(
+		Array.from({ length: 25 }, () => signIn('0000-0000-0000-0000', {}, '1.2.3.4')),
 	);
-	const statuses = responses.map(({ status }) => status);
-	expect(statuses.filter((status) => status === 401)).toHaveLength(10);
-	expect(statuses.filter((status) => status === 429)).toHaveLength(15);
-});
-
-test('addresses of the same IPv6 network count together', async () => {
-	for (let i = 0; i < 10; i++) await signIn('0000-0000-0000-0000', {}, `2001:db8:1:2::${i + 1}`);
-	expect((await signIn('0000-0000-0000-0000', {}, '2001:db8:1:2:a:b:c:d')).status).toBe(429);
-	expect((await signIn('0000-0000-0000-0000', {}, '2001:db8:1:3::1')).status).toBe(401);
+	expect(new Set(tries.map(({ status }) => status))).toEqual(new Set([401]));
+	const saved = await server.DB.prepare('SELECT count(*) AS n FROM attempts').first();
+	expect(saved, 'or strangers could use up the daily writes').toEqual({ n: 0 });
+	expect((await signIn(code, {}, '1.2.3.4')).status).toBe(200);
 });
 
 test('a phone with the data of one person refuses the code of another, without using it', async () => {
@@ -264,6 +241,7 @@ test('the owner sees each person with their phones, and nothing secret', async (
 		name: 'Bia',
 		isOwner: false,
 		phones: [],
+		agents: [],
 		codeExpiresAt: expiresAt,
 	});
 	await server.signIn(code, 'Android');
