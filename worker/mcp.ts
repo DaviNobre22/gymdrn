@@ -10,6 +10,7 @@ import {
 } from './accounts';
 import { callTool, TOOLS } from './agent-tools';
 import { sha256Hex } from './codes';
+import { IDLE_TTL_MS } from './oauth';
 import * as schema from './schema';
 
 const MODERN_VERSION = '2026-07-28';
@@ -95,9 +96,12 @@ async function readBody(req: Request, maxBytes: number): Promise<string | null> 
 	return decoder.decode(bytes);
 }
 
-async function authenticateAgent(
-	c: AppContext,
-): Promise<{ id: string; userId: string; lastSeenAt: number } | null> {
+async function authenticateAgent(c: AppContext): Promise<{
+	id: string;
+	userId: string;
+	lastSeenAt: number;
+	previousRefreshHash: string | null;
+} | null> {
 	const token = readToken(c.req.header('Authorization'));
 	if (!token) return null;
 	const tokenHash = await sha256Hex(token);
@@ -107,10 +111,16 @@ async function authenticateAgent(
 			id: schema.agents.id,
 			userId: schema.agents.userId,
 			lastSeenAt: schema.agents.lastSeenAt,
+			tokenExpiresAt: schema.agents.tokenExpiresAt,
+			previousRefreshHash: schema.agents.previousRefreshHash,
 		})
 		.from(schema.agents)
 		.where(eq(schema.agents.tokenHash, tokenHash));
-	return agent ?? null;
+	if (!agent) return null;
+	const now = Date.now();
+	if (agent.tokenExpiresAt !== null && agent.tokenExpiresAt <= now) return null;
+	if (agent.lastSeenAt <= now - IDLE_TTL_MS) return null;
+	return agent;
 }
 
 function decodeHeaderValue(value: string | undefined): string | null {
@@ -170,9 +180,12 @@ async function handleMcp(c: AppContext): Promise<Response> {
 	try {
 		const agent = await authenticateAgent(c);
 		if (!agent) {
+			const sentToken = Boolean(c.req.header('Authorization')?.trim());
+			const requestOrigin = new URL(c.req.url).origin;
+			const challenge = `Bearer resource_metadata="${requestOrigin}/.well-known/oauth-protected-resource/mcp"${sentToken ? ', error="invalid_token"' : ''}`;
 			return new Response(null, {
 				status: 401,
-				headers: { 'WWW-Authenticate': 'Bearer', 'Cache-Control': 'no-store' },
+				headers: { 'WWW-Authenticate': challenge, 'Cache-Control': 'no-store' },
 			});
 		}
 
@@ -209,7 +222,21 @@ async function handleMcp(c: AppContext): Promise<Response> {
 		}
 
 		const now = Date.now();
-		if (now - agent.lastSeenAt >= LAST_SEEN_INTERVAL_MS) {
+		const needsLastSeen = now - agent.lastSeenAt >= LAST_SEEN_INTERVAL_MS;
+		const needsClearPrevious = agent.previousRefreshHash !== null;
+		if (needsLastSeen && needsClearPrevious) {
+			await c.env.DB.prepare(
+				'UPDATE agents SET last_seen_at = ?, previous_refresh_hash = NULL WHERE id = ? AND user_id = ?',
+			)
+				.bind(now, agent.id, agent.userId)
+				.run();
+		} else if (needsClearPrevious) {
+			await c.env.DB.prepare(
+				'UPDATE agents SET previous_refresh_hash = NULL WHERE id = ? AND user_id = ? AND previous_refresh_hash IS NOT NULL',
+			)
+				.bind(agent.id, agent.userId)
+				.run();
+		} else if (needsLastSeen) {
 			await c.env.DB.prepare('UPDATE agents SET last_seen_at = ? WHERE id = ? AND user_id = ?')
 				.bind(now, agent.id, agent.userId)
 				.run();
