@@ -250,7 +250,7 @@ async function handleDelete(): Promise<Result> {
 {/snippet}
 
 {#snippet dismissAction()}
-	<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+	<Button variant="quiet" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen {title} back={{ href: '/history', label: h.back }}>

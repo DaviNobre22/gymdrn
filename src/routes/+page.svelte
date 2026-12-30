@@ -235,7 +235,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 {/snippet}
 
 {#snippet dismissAction()}
-	<Button variant="plain" onclick={() => workoutStore.dismissProblem()}>{w.dismiss}</Button>
+	<Button variant="quiet" onclick={() => workoutStore.dismissProblem()}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen title={i18n.messages.shell.tabs.workout}>
@@ -313,30 +313,16 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 		<Sheet bind:this={optionsSheet} title={optionsFor?.title ?? ''}>
 			<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
 				{#if !optionsFor?.setId}
-					<Button
-						variant="plain"
-						disabled={optionsFor?.isFirst}
-						onclick={() => handleMove(-1)}
-						class="min-h-14! justify-start! gap-3! rounded-none!"
-					>
+					<Button variant="row" disabled={optionsFor?.isFirst} onclick={() => handleMove(-1)}>
 						<Icon name="arrow-up" />
 						{w.moveUp}
 					</Button>
-					<Button
-						variant="plain"
-						disabled={optionsFor?.isLast}
-						onclick={() => handleMove(1)}
-						class="min-h-14! justify-start! gap-3! rounded-none!"
-					>
+					<Button variant="row" disabled={optionsFor?.isLast} onclick={() => handleMove(1)}>
 						<Icon name="arrow-down" />
 						{w.moveDown}
 					</Button>
 				{/if}
-				<Button
-					variant="danger"
-					onclick={handleRemove}
-					class="min-h-14! justify-start! gap-3! rounded-none!"
-				>
+				<Button variant="danger-row" onclick={handleRemove}>
 					<Icon name="trash" />
 					{optionsFor?.setId ? w.removeSet : w.removeExercise}
 				</Button>
@@ -347,12 +333,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 				<p class="-mt-2 text-base text-ink-2">{w.staysOpen}</p>
 				<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
 					{#each ['exercises', 'history', 'settings'] as const as tab (tab)}
-						<Button
-							variant="plain"
-							href="/{tab}"
-							onclick={() => navSheet?.close()}
-							class="min-h-14! justify-start! gap-3! rounded-none!"
-						>
+						<Button variant="row" href="/{tab}" onclick={() => navSheet?.close()}>
 							<Icon name={tab} />
 							{i18n.messages.shell.tabs[tab]}
 						</Button>

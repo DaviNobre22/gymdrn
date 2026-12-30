@@ -147,7 +147,7 @@ onMount(() => {
 
 	<Toast open={!!pageError} text={h.failed} kind="warning" of={pageError}>
 		{#snippet action()}
-			<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+			<Button variant="quiet" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 		{/snippet}
 	</Toast>
 </Screen>

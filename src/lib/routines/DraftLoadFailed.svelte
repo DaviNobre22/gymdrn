@@ -11,7 +11,7 @@ let { onRetry }: { onRetry: () => void } = $props();
 		<Button variant="quiet" onclick={onRetry}>
 			{i18n.messages.shell.failed.retry}
 		</Button>
-		<Button variant="plain" href="/">
+		<Button variant="quiet" href="/">
 			{i18n.messages.shell.notFound.home}
 		</Button>
 	</div>

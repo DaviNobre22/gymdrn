@@ -48,13 +48,13 @@ function contrast(a: Colour, b: Colour): number {
 const TEXT = 4.5;
 const EDGE = 3;
 const PAIRS: [colour: string, grounds: string, minimum: number][] = [
-	['ink', 'ground surface fill fill-press accent-soft', TEXT],
+	['ink', 'ground surface fill fill-press raised raised-press accent-soft', TEXT],
 	['ink-2', 'ground surface fill accent-soft', TEXT],
 	['accent', 'ground surface accent-soft', TEXT],
 	['on-accent', 'accent', TEXT],
 	['on-primary', 'primary', TEXT],
 	['on-record', 'record', TEXT],
-	['danger', 'ground surface fill', TEXT],
+	['danger', 'ground surface fill raised raised-press', TEXT],
 	['ground', 'danger', TEXT],
 	['line-control', 'ground surface accent-soft', EDGE],
 ];

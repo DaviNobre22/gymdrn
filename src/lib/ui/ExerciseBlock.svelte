@@ -125,7 +125,7 @@ export function focusSetField(setId: string, field: SetField): void {
 		{/each}
 	</div>
 
-	<Button variant="plain" onclick={() => workoutStore.addSet(exerciseId)} class="mt-1 w-full">
+	<Button variant="quiet" onclick={() => workoutStore.addSet(exerciseId)} class="mt-2 w-full">
 		<Icon name="plus" />
 		{w.addSet}
 	</Button>

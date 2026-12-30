@@ -210,7 +210,7 @@ async function handleSignOut(): Promise<void> {
 				{/if}
 
 				<Button
-					variant="plain"
+					variant="quiet"
 					onclick={(event) => {
 						signOutFailed = false;
 						signOutSheet?.open(event.currentTarget as HTMLElement);
