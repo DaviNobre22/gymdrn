@@ -366,7 +366,7 @@ async function searchExercises(
 		count,
 	);
 
-	const filters = { query, muscle, equipment };
+	const filters = { query, muscles: muscle && [muscle], equipment };
 	const customExercises = results.map(customToExercise);
 	const customMatches =
 		customExercises.length > 0 ? createSearch(customExercises, 'en')(filters) : [];
