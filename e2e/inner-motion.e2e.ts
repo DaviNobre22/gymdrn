@@ -1,0 +1,269 @@
+import { expect, type Page, test } from '@playwright/test';
+import { framesOf } from './support/frames';
+import { still } from './support/motion';
+import { seed } from './support/places';
+
+const MOST_MS = 300;
+
+const between = (values: string[]) => {
+	const ends = [values[0], values.at(-1)];
+	return values.filter((value) => !ends.includes(value));
+};
+const partly = (opacities: number[]) =>
+	opacities.filter((opacity) => opacity > 0.02 && opacity < 0.98);
+
+/** What the first two sets of the open workout look like. */
+const lookAtSets = () => {
+	const [first, second] = [...document.querySelectorAll('main fieldset')].map((row) => {
+		const { backgroundColor, outlineColor } = getComputedStyle(row);
+		return {
+			...{ backgroundColor, outlineColor, top: row.getBoundingClientRect().top + scrollY },
+			done: row.querySelector('[aria-pressed]')?.getAttribute('aria-pressed') === 'true',
+		};
+	});
+	return { first, second };
+};
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+	test(`a set turns green smoothly, and back (${reducedMotion})`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion });
+		await seed(page);
+		await page.goto('/');
+		const done = page.getByRole('main').getByRole('button', { name: 'Done', exact: true }).first();
+		await expect(done).toBeVisible();
+		await still(page);
+		for (const marking of [true, false]) {
+			const frames = await framesOf(page, lookAtSets, () => done.tap(), 700);
+			const plain = frames[0]?.first?.backgroundColor;
+			const change = frames.findIndex(({ first }) => first?.done === marking);
+			expect(change).toBeGreaterThan(0);
+			for (const { first } of frames.slice(0, change)) {
+				expect(first?.backgroundColor, 'not before it is saved').toBe(plain);
+			}
+			expect(frames.at(-1)?.first?.backgroundColor).not.toBe(plain);
+			expect(
+				between(frames.map(({ first }) => first?.backgroundColor ?? '')).length,
+			).toBeGreaterThan(0);
+			const outlines = frames.map(({ second }) => second?.outlineColor ?? '');
+			expect(between(outlines).length, 'the outline of the next set').toBeGreaterThan(0);
+			const start = frames[change]?.at ?? 0;
+			const last = frames.at(-1);
+			for (const { at, first, second } of frames) {
+				expect([first?.top, second?.top]).toEqual([last?.first?.top, last?.second?.top]);
+				if (at > start + MOST_MS) expect([first, second]).toEqual([last?.first, last?.second]);
+			}
+		}
+	});
+}
+
+test('with forced colours only the current set has an outline', async ({ page }) => {
+	await page.emulateMedia({ forcedColors: 'active' });
+	await seed(page);
+	await page.goto('/');
+	await expect(page.locator('main fieldset').first()).toBeVisible();
+	const outlined = await page.locator('main fieldset').evaluateAll(
+		(rows) =>
+			rows.filter((row) => {
+				const { outlineStyle, outlineWidth } = getComputedStyle(row);
+				return outlineStyle !== 'none' && outlineWidth !== '0px';
+			}).length,
+	);
+	expect(outlined).toBe(1);
+});
+
+/** Before the page opens. The reads are slow only once `data-slow` says so. */
+async function prepareSlowReads(page: Page) {
+	await page.addInitScript(() => {
+		const { addEventListener } = IDBRequest.prototype;
+		IDBRequest.prototype.addEventListener = function (type: string, listener: unknown) {
+			const call = listener as (event: Event) => void;
+			const later = (event: Event) => {
+				const ms = Number(document.documentElement.dataset.slow ?? 0);
+				if (ms) setTimeout(() => call(event), ms);
+				else call(event);
+			};
+			addEventListener.call(this, type, type === 'success' ? later : call);
+		};
+	});
+}
+
+/** The grey shapes, also while they leave, and the element the test calls the content. */
+const lookAtLoading = () => {
+	const opacityOf = (element: Element | null) => {
+		if (!element) return 0;
+		let opacity = 1;
+		for (let el: Element | null = element; el; el = el.parentElement) {
+			opacity *= Number(getComputedStyle(el).opacity);
+		}
+		return opacity;
+	};
+	// The shapes breathe, so what counts is what holds them.
+	const shapes = document.querySelector('[data-skeleton], [data-leaving]:not(.glass)');
+	const content = document.querySelector(document.documentElement.dataset.content ?? '');
+	const action = document.querySelector('main header button');
+	return {
+		path: location.pathname,
+		leaving: !!shapes?.matches('[data-leaving]'),
+		copies: document.querySelectorAll('[data-leaving]:not(.glass)').length,
+		shapes: opacityOf(shapes),
+		shapesTop: shapes?.getBoundingClientRect().top ?? null,
+		there: !!content,
+		content: opacityOf(content),
+		contentTop: content?.getBoundingClientRect().top ?? null,
+		action: action ? opacityOf(action) : null,
+	};
+};
+
+const LOADING = [
+	{
+		name: 'the history',
+		from: '/settings',
+		to: '/history',
+		content: 'main a[href="/history/past"]',
+	},
+	{ name: 'a past workout', from: '/history', to: '/history/past', content: 'main h2' },
+	{ name: 'a routine', from: '/', to: '/routines/routine', content: 'main h2' },
+	{ name: 'the exercises', from: '/settings', to: '/exercises', content: 'main li' },
+];
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+	for (const { name, from, to, content } of LOADING) {
+		test(`grey shapes turn into ${name} smoothly (${reducedMotion})`, async ({ page }) => {
+			await page.emulateMedia({ reducedMotion });
+			await prepareSlowReads(page);
+			await seed(page, { open: false });
+			await page.goto(from);
+			const link = page.locator(`a[href="${to}"]`).first();
+			await expect(link).toBeVisible();
+			await page.evaluate((content) => {
+				document.documentElement.dataset.content = content;
+				document.documentElement.dataset.slow = '400';
+			}, content);
+			const all = await framesOf(
+				page,
+				lookAtLoading,
+				async () => {
+					await link.tap();
+					await expect(page.locator(content).first()).toBeVisible();
+				},
+				700,
+			);
+			const frames = all.filter(({ path }) => path === to);
+			const shown = frames.filter(({ shapes, leaving }) => shapes > 0 && !leaving);
+			expect(partly(shown.map(({ shapes }) => shapes)).length, 'shapes fade in').toBeGreaterThan(0);
+			expect(shown.at(-1)?.shapes).toBe(1);
+
+			const swap = frames.findIndex(({ there }) => there);
+			const after = frames.slice(swap);
+			const start = after[0]?.at ?? 0;
+			expect(partly(after.map(({ content }) => content)).length).toBeGreaterThan(0);
+			for (const frame of after) {
+				// Never blank: the one covers for the other.
+				expect(frame.content + frame.shapes).toBeGreaterThan(0.8);
+				expect(frame.copies).toBeLessThanOrEqual(1);
+				expect(frame.contentTop).toBeCloseTo(after.at(-1)?.contentTop ?? 0, 0);
+				if (frame.leaving) {
+					expect(frame.shapesTop).toBeCloseTo(shown.at(-1)?.shapesTop ?? 0, 0);
+				}
+				if (frame.at > start + MOST_MS) expect([frame.content, frame.copies]).toEqual([1, 0]);
+			}
+			// A button of the header that comes with the content comes like it.
+			if (frames[swap - 1]?.action === null && after.at(-1)?.action === 1) {
+				expect(partly(after.map(({ action }) => action ?? 0)).length).toBeGreaterThan(0);
+			}
+		});
+	}
+}
+
+const QUESTIONS = [
+	{ path: '/', opener: 'Finish', ask: 'Discard workout', confirm: 'Yes, discard it' },
+	{
+		path: '/history/past',
+		opener: 'Workout options',
+		ask: 'Delete workout',
+		confirm: 'Yes, delete it',
+	},
+	{
+		path: '/routines/routine',
+		opener: 'Routine options',
+		ask: 'Delete routine',
+		confirm: 'Yes, delete it',
+	},
+];
+
+/** The open sheet, and what is under the finger that pressed the button before. */
+const lookAtSheet = () => {
+	const sheet = document.querySelector('dialog[open]');
+	const buttons = [...(sheet?.querySelectorAll('button') ?? [])];
+	const confirm = buttons.find((one) => one.textContent.trim().startsWith('Yes,'));
+	const [x = 0, y = 0] = (document.documentElement.dataset.finger ?? '').split(' ').map(Number);
+	const box = confirm?.getBoundingClientRect();
+	const hits = (x: number, y: number) =>
+		document.elementFromPoint(x, y)?.closest('button')?.textContent.trim() ?? '';
+	let opacity = 1;
+	for (let el: Element | null | undefined = confirm; el; el = el.parentElement) {
+		opacity *= Number(getComputedStyle(el).opacity);
+	}
+	return {
+		asks: !!confirm,
+		...{ opacity, top: sheet?.getBoundingClientRect().top ?? 0 },
+		bottom: sheet?.getBoundingClientRect().bottom ?? 0,
+		confirmTop: box?.top ?? 0,
+		hit: box ? hits(box.left + box.width / 2, box.top + box.height / 2) : '',
+		underFinger: hits(x, y),
+	};
+};
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+	for (const { path, opener, ask, confirm } of QUESTIONS) {
+		test(`"${ask}" turns the sheet into its question smoothly (${reducedMotion})`, async ({
+			page,
+		}) => {
+			await page.emulateMedia({ reducedMotion });
+			await seed(page);
+			await page.goto(path);
+			if (path === '/') {
+				await page.getByRole('button', { name: 'Done', exact: true }).first().tap();
+			}
+			await page.getByRole('button', { name: opener, exact: true }).tap();
+			const button = page.getByRole('dialog').getByRole('button', { name: ask });
+			await expect(button).toBeVisible();
+			await still(page);
+			const box = await button.boundingBox();
+			if (!box) throw new Error('No button');
+			await page.evaluate(
+				(finger) => {
+					document.documentElement.dataset.finger = finger;
+				},
+				`${box.x + box.width / 2} ${box.y + box.height / 2}`,
+			);
+			const frames = await framesOf(page, lookAtSheet, () => button.tap(), 600);
+
+			const before = frames.filter(({ asks }) => !asks).at(-1);
+			const after = frames.filter(({ asks }) => asks);
+			const last = after.at(-1);
+			expect(last?.top).toBeGreaterThan((before?.top ?? 0) + 10);
+			expect(partly(after.map(({ opacity }) => opacity)).length).toBeGreaterThan(0);
+			for (const [index, frame] of after.entries()) {
+				expect(frame.hit, 'it answers from the first frame').toBe(confirm);
+				expect(frame.underFinger, 'a second tap never confirms').not.toBe(confirm);
+				expect(frame.confirmTop, 'it stays in place').toBeCloseTo(last?.confirmTop ?? 0, 0);
+				expect(frame.bottom).toBeCloseTo(before?.bottom ?? 0, 0);
+				expect(frame.top).toBeGreaterThanOrEqual((after[index - 1]?.top ?? 0) - 0.5);
+				if (frame.at > (after[0]?.at ?? 0) + MOST_MS) {
+					expect([frame.top, frame.opacity]).toEqual([last?.top, 1]);
+				}
+			}
+			const tops = after.map(({ top }) => Math.round(top));
+			const gliding = new Set(tops).size - 1;
+			if (reducedMotion === 'reduce') expect(gliding).toBe(0);
+			else {
+				expect(gliding, 'the edge glides').toBeGreaterThan(1);
+				expect((after[0]?.top ?? 0) - (before?.top ?? 0)).toBeLessThan(
+					((last?.top ?? 0) - (before?.top ?? 0)) * 0.7,
+				);
+			}
+			await expect(page.getByRole('dialog').getByRole('heading')).toBeFocused();
+		});
+	}
+}
