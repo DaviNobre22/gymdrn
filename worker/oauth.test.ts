@@ -349,9 +349,9 @@ test('a page loaded again after the approval still brings the code', async () =>
 	expect(await no.status()).toEqual({ state: 'waiting' });
 });
 
-test('everybody together can open 60 pages in 15 minutes', async () => {
+test('everybody together can open 30 pages in 15 minutes', async () => {
 	const waiting = await openPage(server);
-	for (let i = 1; i < 60; i++) expect((await openPage(server)).response.status).toBe(200);
+	for (let i = 1; i < 30; i++) expect((await openPage(server)).response.status).toBe(200);
 	const { response } = await openPage(server);
 	expect(response.status).toBe(429);
 	expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
@@ -365,16 +365,16 @@ test('everybody together can open 60 pages in 15 minutes', async () => {
 	expect((await openPage(server)).response.status).toBe(200);
 }, 20_000);
 
-test('one address can open 20 pages in 15 minutes, and another is not held back', async () => {
+test('one address can open 10 pages in 15 minutes, and another is not held back', async () => {
 	const address = '203.0.113.7';
-	for (let i = 0; i < 20; i++) {
+	for (let i = 0; i < 10; i++) {
 		expect((await openPage(server, CLAUDE, {}, address)).response.status).toBe(200);
 	}
 	const { response, html } = await openPage(server, CLAUDE, {}, address);
 	expect(response.status).toBe(429);
 	expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
 	expect(html).toContain('Too many tries');
-	for (let i = 0; i < 45; i++) await openPage(server, CLAUDE, {}, address);
+	for (let i = 0; i < 25; i++) await openPage(server, CLAUDE, {}, address);
 	expect((await openPage(server)).response.status, 'nor by what was refused').toBe(200);
 	const { code } = await server.invite(owner);
 	const signIn = await server.call('POST', '/api/sign-in', {
