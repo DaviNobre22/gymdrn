@@ -130,7 +130,7 @@ export async function openDatabase(
 		}).then(
 			async (db) => {
 				openedDb = db;
-				if (migrationDone !== null) await migrationDone;
+				if (migrationDone !== undefined) await migrationDone;
 				if (migrationFailed) {
 					db.close();
 					throw migrationError;
@@ -138,7 +138,7 @@ export async function openDatabase(
 				return db;
 			},
 			async (error: unknown) => {
-				if (migrationDone !== null) await migrationDone;
+				if (migrationDone !== undefined) await migrationDone;
 				if (migrationFailed) throw migrationError;
 				throw error;
 			},

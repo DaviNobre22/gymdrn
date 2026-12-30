@@ -99,17 +99,23 @@
 										"group": [
 											"**/src/**",
 											"!**/src/lib/db/types",
+											"!**/src/lib/db/types.ts",
 											"!**/src/lib/exercises/data/list.json",
 											"!**/src/lib/exercises/search",
+											"!**/src/lib/exercises/search.ts",
 											"!**/src/lib/exercises/types",
+											"!**/src/lib/exercises/types.ts",
 											"!**/src/lib/history/progress",
+											"!**/src/lib/history/progress.ts",
 											"!**/src/lib/sync/merge",
-											"!**/src/lib/sync/protocol"
+											"!**/src/lib/sync/merge.ts",
+											"!**/src/lib/sync/protocol",
+											"!**/src/lib/sync/protocol.ts"
 										],
 										"message": "The worker may import only the app files listed in biome.json, which run without a browser."
 									},
 									{
-										"group": ["#lib/**", "$app/**", "svelte/**"],
+										"group": ["#lib/**", "$app/**", "svelte/**", "idb/**"],
 										"message": "This is app code: it does not run in the worker."
 									}
 								]
