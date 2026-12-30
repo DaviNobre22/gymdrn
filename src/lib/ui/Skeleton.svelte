@@ -32,12 +32,10 @@ $effect(() => {
 	return () => clearTimeout(timer);
 });
 
-const isOverlay = (node: Element) => getComputedStyle(node).position === 'fixed';
-
 function watchSwap(shapes: HTMLDivElement) {
 	const parent = shapes.parentElement;
 	const host = shapes.closest('main')?.parentElement;
-	if (!parent || !host) return;
+	if (!host) return;
 	shown = shapes;
 	shownAt = path;
 
@@ -61,35 +59,29 @@ function watchSwap(shapes: HTMLDivElement) {
 		if (shown === shapes) shown = null;
 		if (location.pathname !== path) return;
 
-		const added: Element[] = [];
-		let spot: Element | undefined;
-		let nextMain: Element | undefined;
-		for (const { addedNodes, target } of records) {
-			for (const node of addedNodes) {
-				if (!(node instanceof Element)) continue;
-				if (!added.includes(node)) added.push(node);
-				if (node.localName === 'main') nextMain = node;
-				else if (!spot && target === parent && !isOverlay(node)) spot = node;
-			}
-		}
+		const added = records.flatMap(({ addedNodes }) =>
+			[...addedNodes].filter((node): node is Element => node instanceof Element),
+		);
+		const nextMain = added.find((node) => node.localName === 'main');
 
-		if (nextMain) spot = undefined;
+		let spot: Element | undefined;
 		for (const node of nextMain ? nextMain.children : added) {
-			if (
-				nextMain
-					? node.localName === 'header'
-					: added.some((other) => other !== node && other.contains(node))
-			)
-				continue;
-			if (isOverlay(node)) continue;
-			if (nextMain && !spot) spot = node;
-			if (!node.getAnimations().length) fadeIn(node);
+			if (getComputedStyle(node).position === 'fixed') continue;
+			let target: Element | undefined = node;
+			if (nextMain) {
+				// Keep Screen's title and back link still; fade only its action wrapper.
+				if (node.localName === 'header') target = node.lastElementChild?.children[1];
+				else spot ??= node;
+			} else if (added.some((other) => other !== node && other.contains(node))) continue;
+			else if (node.parentElement === parent) spot ??= node;
+			if (target && !node.getAnimations().length) fadeIn(target);
 		}
 
 		if (spot) {
-			const { left, top, width } = spot.getBoundingClientRect();
+			const rect = spot.getBoundingClientRect();
 			delete shapes.dataset.skeleton;
-			shapes.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;z-index:0`;
+			// Cancel a negative top margin so leaving shapes stay where they sat.
+			shapes.style.cssText = `position:fixed;left:${rect.left}px;top:calc(${rect.top}px - ${getComputedStyle(spot).marginTop});width:${rect.width}px;z-index:0`;
 			fadeOut(shapes);
 		}
 	});

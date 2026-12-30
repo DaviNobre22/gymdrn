@@ -20,18 +20,17 @@ export function fadeOut(el: HTMLElement): void {
 
 /** Smooth a bar's arrival, swap, and exit. */
 export function takePlace(bar: HTMLElement): () => void {
-	const height = bar.getBoundingClientRect().height;
-	const old = leaving?.isConnected ? leaving : null;
-	const previous = current || old ? lastHeight : null;
-	const from = old && getComputedStyle(old).opacity;
+	const { height } = bar.getBoundingClientRect();
+	const from = leaving?.isConnected ? getComputedStyle(leaving).opacity : '';
+	const previous = current || from ? lastHeight : 0;
 	leaving?.remove();
 	leaving = null;
 	current = bar;
 	const reduced = reducedMotion();
-	const gliding = previous !== null && previous !== height && !reduced;
+	const gliding = previous && previous !== height && !reduced;
 
 	if (lastHeight) {
-		if (previous === null) {
+		if (!previous) {
 			fadeIn(bar);
 			if (!reduced) {
 				bar.animate(
