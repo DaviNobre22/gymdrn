@@ -33,6 +33,31 @@ test('validates people and code payloads', () => {
 	expect(parseNewCode({ code: 'ABCD', expiresAt: -1 })).toBeNull();
 });
 
+test('reads the agents of each person, the one used last first', async () => {
+	const person = { id: 'u1', name: 'Ana', isOwner: true, phones: [], codeExpiresAt: null };
+	const agent = (id: string, lastSeenAt: number) => ({
+		id,
+		name: 'Claude',
+		createdAt: 1,
+		lastSeenAt,
+	});
+	const data = [{ ...person, agents: [agent('old', 10), agent('new', 30)] }];
+	const result = await listPeople({ call: vi.fn().mockResolvedValue({ ok: true, data }) });
+	expect(result.ok && result.data[0]?.agents).toEqual([agent('new', 30), agent('old', 10)]);
+
+	expect(parsePeople([person])?.[0]?.agents, 'a server from before agents').toEqual([]);
+	for (const agents of [
+		null,
+		{},
+		[null],
+		[{ ...agent('', 1) }],
+		[{ ...agent('a', 1), name: 5 }],
+		[agent('a', -1)],
+	]) {
+		expect(parsePeople([{ ...person, agents }]), JSON.stringify(agents)).toBeNull();
+	}
+});
+
 test('wraps owner endpoints and fails closed on invalid server responses', async () => {
 	const call = vi.fn();
 	const caller = { call };

@@ -241,6 +241,7 @@ test('the owner sees each person with their phones, and nothing secret', async (
 		name: 'Bia',
 		isOwner: false,
 		phones: [],
+		agents: [],
 		codeExpiresAt: expiresAt,
 	});
 	await server.signIn(code, 'Android');
