@@ -68,7 +68,7 @@ $effect(() => {
 
 <style>
 .screen {
-	padding-top: calc(env(safe-area-inset-top) + 1rem);
+	padding-top: calc(var(--top-strip) + 1rem);
 	padding-right: calc(env(safe-area-inset-right) + 1rem);
 	padding-bottom: calc(
 		var(--tab-bar-space) +
@@ -85,7 +85,7 @@ $effect(() => {
 }
 
 .screen.has-back {
-	padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+	padding-top: calc(var(--top-strip) + 0.5rem);
 }
 
 .title {

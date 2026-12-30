@@ -364,6 +364,62 @@ test.describe('iPhone-sized screen', () => {
 			expect(overflow).toBe(0);
 		}
 	});
+
+	// An installed app on iOS 26 or later gets a blur over its top, down into the header, unless
+	// WebKit finds a solid bar fixed there: over 10 px tall and nearly as wide as the screen.
+	test('a solid strip behind the status bar keeps the iPhone blur away', async ({
+		page,
+		context,
+	}) => {
+		const cdp = await context.newCDPSession(page);
+		const insets = { top: 59, bottom: 34 };
+		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+		const strip = () =>
+			page.evaluate(() => {
+				let element = document.elementFromPoint(innerWidth / 2, 4);
+				while (element && getComputedStyle(element).position !== 'fixed') {
+					element = element.parentElement;
+				}
+				if (!element) return null;
+				const { backgroundColor, backdropFilter, opacity } = getComputedStyle(element);
+				const { top, width, height } = element.getBoundingClientRect();
+				const solid =
+					backgroundColor === getComputedStyle(document.body).backgroundColor &&
+					backdropFilter === 'none' &&
+					opacity === '1';
+				return { top, width, height, solid };
+			});
+		const whole = (height: number) => ({ top: 0, width: 390, height, solid: true });
+		const clear = async (height: number, path: string) => {
+			expect(await strip(), path).toEqual(whole(height));
+			const parts = await page.locator('main > header :is(a, button, h1)').all();
+			expect(parts.length, path).toBeGreaterThan(0);
+			for (const part of parts) {
+				expect((await part.boundingBox())?.y, path).toBeGreaterThanOrEqual(height + 8);
+			}
+		};
+		const inner = ['/settings/account', '/exercises/new', '/routines/new', '/exercises/Pullups'];
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			for (const path of [...SCREENS.map((screen) => screen.path), ...inner]) {
+				await page.goto(path);
+				await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+				await clear(insets.top, path);
+				// The least it is in an installed iPhone app. Chrome skips that rule: tokens.test.ts reads it.
+				await page.evaluate(() =>
+					document.documentElement.style.setProperty('--top-strip', '12px'),
+				);
+				await clear(12, `${path}, no safe area`);
+				await page.evaluate(() => {
+					document.documentElement.style.removeProperty('--top-strip');
+					document.body.style.minHeight = '3000px';
+					scrollTo(0, 500);
+				});
+				expect(await page.evaluate(() => scrollY), path).toBe(500);
+				expect(await strip(), `${path}, scrolled`).toEqual(whole(insets.top));
+			}
+		}
+	});
 });
 
 test('the tab bar keeps its size where the browser shows a scrollbar', async ({ baseURL }) => {

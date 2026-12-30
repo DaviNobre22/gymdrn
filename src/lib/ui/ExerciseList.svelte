@@ -105,7 +105,6 @@ let failed = $state(false);
 let pendingScrollY: number | null = untrack(() => initial?.scrollY ?? null);
 let loadRequest = 0;
 
-let shieldEl = $state<HTMLDivElement | undefined>(undefined);
 let wrapperEl = $state<HTMLDivElement | undefined>(undefined);
 let controlsEl = $state<HTMLDivElement | undefined>(undefined);
 
@@ -219,10 +218,12 @@ function rowMeta(item: Exercise): string {
 	return parts.join(' · ');
 }
 
+/** Where the search stops when the page scrolls: under the strip behind the status bar. */
+const stuckAt = () => (controlsEl ? Number.parseFloat(getComputedStyle(controlsEl).top) : 0);
+
 function scrollToFirstRow() {
 	if (!wrapperEl) return;
-	const safeTop = shieldEl?.offsetHeight ?? 0;
-	const target = Math.max(0, wrapperEl.getBoundingClientRect().top + window.scrollY - safeTop);
+	const target = Math.max(0, wrapperEl.getBoundingClientRect().top + window.scrollY - stuckAt());
 	if (window.scrollY > target) {
 		window.scrollTo({ top: target, behavior: 'instant' });
 	}
@@ -260,14 +261,13 @@ $effect(() => {
 $effect(() => {
 	const root = document.documentElement;
 	const updatePadding = () => {
-		const top = (controlsEl?.offsetHeight ?? 0) + (shieldEl?.offsetHeight ?? 0);
+		const top = (controlsEl?.offsetHeight ?? 0) + stuckAt();
 		root.style.scrollPaddingTop = `${top}px`;
 	};
 
 	updatePadding();
 	const observer = new ResizeObserver(updatePadding);
 	if (controlsEl) observer.observe(controlsEl);
-	if (shieldEl) observer.observe(shieldEl);
 
 	return () => {
 		observer.disconnect();
@@ -275,12 +275,6 @@ $effect(() => {
 	};
 });
 </script>
-
-<div
-	bind:this={shieldEl}
-	class="safe-top-shield fixed inset-x-0 top-0 z-10 bg-ground"
-	aria-hidden="true"
-></div>
 
 {#snippet content(item: Exercise)}
 	<span class="line-clamp-2 wrap-anywhere text-base leading-[1.15] font-[560]">
@@ -480,10 +474,6 @@ $effect(() => {
 {/if}
 
 <style>
-.safe-top-shield {
-	height: env(safe-area-inset-top);
-}
-
 .chip-clear {
 	inset: 0 0 0 auto;
 	width: 3rem;
@@ -491,6 +481,6 @@ $effect(() => {
 }
 
 .sticky-controls {
-	top: env(safe-area-inset-top);
+	top: var(--top-strip);
 }
 </style>
