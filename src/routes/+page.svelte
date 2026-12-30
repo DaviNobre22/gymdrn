@@ -60,7 +60,7 @@ const news = $derived.by(() => {
 	const item = workoutStore.undoItem;
 	if (item) {
 		return {
-			kind: 'removed' as const,
+			kind: 'trash' as const,
 			text: item.kind === 'set' ? w.removedSet : w.removedExercise(exerciseName(item.exerciseId)),
 			of: item,
 			action: undoAction,
@@ -68,29 +68,20 @@ const news = $derived.by(() => {
 	}
 	if (savedNotice && savedReady) {
 		return {
-			kind: 'saved' as const,
+			kind: 'check' as const,
 			text: w.saved,
 			of: savedNotice.id,
 			action: canSaveAsRoutine ? saveRoutineAction : undefined,
-			saveHref: canSaveAsRoutine
-				? `/routines/new?from=${encodeURIComponent(savedNotice.id)}`
-				: undefined,
 		};
 	}
 	if (routineNotice) {
 		return {
-			kind: routineNotice === 'saved' ? ('saved' as const) : ('removed' as const),
+			kind: routineNotice === 'saved' ? ('check' as const) : ('trash' as const),
 			text: routineNotice === 'saved' ? r.saved : r.deleted,
 			of: routineNotice,
 		};
 	}
 	return null;
-});
-
-let lastSaveHref = '';
-const saveHref = $derived.by(() => {
-	if (news?.saveHref) lastSaveHref = news.saveHref;
-	return lastSaveHref;
 });
 
 onMount(() => {
@@ -121,19 +112,10 @@ beforeNavigate(({ to }) => {
 });
 
 $effect(() => {
-	if (!routineNotice) return;
-	const timer = messageTimer(() => {
-		routineNotice = null;
-	});
-	timer.start();
-	return timer.stop;
-});
-
-$effect(() => {
-	if (!savedNotice || !savedReady || canSaveAsRoutine) return;
-	const timer = messageTimer(() => {
-		workoutStore.dismissSavedNotice();
-	});
+	if (!news || news.action) return;
+	const clear =
+		savedNotice && savedReady ? workoutStore.dismissSavedNotice : () => (routineNotice = null);
+	const timer = messageTimer(clear);
 	timer.start();
 	return timer.stop;
 });
@@ -240,7 +222,11 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 {/snippet}
 
 {#snippet saveRoutineAction()}
-	<Button variant="quiet" href={saveHref} onclick={(event) => guard(startGuardAt, event)}>
+	<Button
+		variant="quiet"
+		href={`/routines/new?from=${encodeURIComponent(savedState?.forId ?? '')}`}
+		onclick={(event) => guard(startGuardAt, event)}
+	>
 		{r.saveAs}
 	</Button>
 {/snippet}
@@ -250,7 +236,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 {/snippet}
 
 {#snippet dismissAction()}
-	<Button variant="quiet" onclick={() => workoutStore.dismissProblem()}>{w.dismiss}</Button>
+	<Button variant="plain" onclick={() => workoutStore.dismissProblem()}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen title={i18n.messages.shell.tabs.workout}>
@@ -383,15 +369,15 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	<Toast
 		open={!!news}
 		text={news?.text ?? ''}
-		kind={news?.kind ?? 'saved'}
+		kind={news?.kind ?? 'check'}
 		of={news?.of}
 		action={news?.action}
 	/>
 	<Toast
-		open={!!workoutStore.actionError}
+		open={!!workoutStore.problem}
 		text={problem}
-		kind="problem"
-		of={workoutStore.errorSeq}
+		kind="warning"
+		of={workoutStore.problem}
 		action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
 	/>
 	<FinishDialog

@@ -43,8 +43,7 @@ let setsByExercise = $state<Record<string, SetState[]>>({});
 let lastSetsByExercise = $state.raw<Record<string, WorkoutSet[]>>({});
 let exercisesById = $state.raw<Record<string, Exercise>>({});
 let savedNotice = $state<{ id: string; name: string } | null>(null);
-let actionError = $state<ActionError>(null);
-let errorSeq = $state(0);
+let problem = $state.raw<{ kind: NonNullable<ActionError> } | null>(null);
 let undoItem = $state.raw<UndoItem | null>(null);
 let leavingUndo: UndoItem | null = null;
 
@@ -187,7 +186,7 @@ function finished(name: string): Batch | null {
 		saved() {
 			rest.clear();
 			reset('none');
-			actionError = null;
+			problem = null;
 			savedNotice = { id: record.id, name: record.name };
 		},
 	};
@@ -201,7 +200,7 @@ function discarded(): Batch | null {
 		saved() {
 			rest.clear();
 			reset('none');
-			actionError = null;
+			problem = null;
 		},
 	};
 }
@@ -254,14 +253,13 @@ function show(data: Awaited<ReturnType<typeof read>>): void {
 /** Another copy of the app changed the workout: what the phone has wins over what was pending. */
 async function takeOver(): Promise<void> {
 	// Cleared first, so that a second time is seen as news too.
-	actionError = null;
+	problem = null;
 	try {
 		show(await read());
 	} catch {
 		reset('failed');
 	}
-	actionError = 'changedElsewhere';
-	errorSeq++;
+	problem = { kind: 'changedElsewhere' };
 }
 
 /** The only write. It stops at the first failure, leaving everything for the next one. */
@@ -273,7 +271,7 @@ async function save(next: () => Batch | null): Promise<boolean> {
 			if (seen && updatedAt !== undefined) seen = { id: seen.id, updatedAt };
 			batch.saved();
 			// That one is for the person to put away.
-			if (actionError !== 'changedElsewhere') actionError = null;
+			if (problem?.kind !== 'changedElsewhere') problem = null;
 		}
 		return true;
 	} catch (error) {
@@ -281,10 +279,7 @@ async function save(next: () => Batch | null): Promise<boolean> {
 			await takeOver();
 		} else {
 			for (const entry of dirty) entry.notSaved();
-			if (reported) {
-				actionError = 'actionFailed';
-				errorSeq++;
-			}
+			if (reported) problem = { kind: 'actionFailed' };
 		}
 		return false;
 	} finally {
@@ -425,10 +420,10 @@ export const workoutStore = {
 		return savedNotice;
 	},
 	get actionError() {
-		return actionError;
+		return problem?.kind ?? null;
 	},
-	get errorSeq() {
-		return errorSeq;
+	get problem() {
+		return problem;
 	},
 	get undoItem() {
 		return undoItem;
@@ -461,7 +456,7 @@ export const workoutStore = {
 
 	/** For a screen that tells it itself. Never hides `actionFailed`. */
 	dismissProblem(): void {
-		if (actionError !== 'actionFailed') actionError = null;
+		if (problem?.kind !== 'actionFailed') problem = null;
 	},
 
 	load(): Promise<void> {
@@ -496,7 +491,7 @@ export const workoutStore = {
 		if (starting || status === 'open') return false;
 		starting = true;
 		savedNotice = null;
-		if (actionError === 'startFailed') actionError = null;
+		if (problem?.kind === 'startFailed') problem = null;
 		let wrote = false;
 		try {
 			const db = await database();
@@ -508,8 +503,7 @@ export const workoutStore = {
 				if (routineId !== undefined) {
 					const routine = await db.get('routines', routineId);
 					if (!routine) {
-						actionError = 'startFailed';
-						errorSeq++;
+						problem = { kind: 'startFailed' };
 						return false;
 					}
 					const exerciseIds: string[] = [];
@@ -552,15 +546,14 @@ export const workoutStore = {
 				wrote = true;
 			}
 			show(await read());
-			actionError = null;
+			problem = null;
 			return true;
 		} catch {
 			if (wrote) {
 				reset('failed');
-				actionError = null;
+				problem = null;
 			} else {
-				actionError = 'startFailed';
-				errorSeq++;
+				problem = { kind: 'startFailed' };
 			}
 			return false;
 		} finally {

@@ -17,14 +17,13 @@ const r = $derived(i18n.messages.routines);
 
 let loadState = $state<'loading' | 'failed' | 'ready'>('loading');
 let routines = $state.raw<Routine[]>([]);
-let pageError = $state(false);
-let pageErrorSeq = $state(0);
+let pageError = $state.raw<{ kind: 'failed' } | null>(null);
 let loadRequest = 0;
 
 async function loadList(): Promise<void> {
 	const request = ++loadRequest;
 	loadState = 'loading';
-	pageError = false;
+	pageError = null;
 	try {
 		const db = await database();
 		const list = await db.list('routines');
@@ -57,10 +56,9 @@ async function handleMove(event: MouseEvent, id: string, by: -1 | 1): Promise<vo
 		routines = await moveRoutine(id, by);
 		// A list read before the move is old now.
 		loadRequest++;
-		pageError = false;
+		pageError = null;
 	} catch {
-		pageError = true;
-		pageErrorSeq++;
+		pageError = { kind: 'failed' };
 		return;
 	}
 	await tick();
@@ -147,9 +145,9 @@ onMount(() => {
 		</div>
 	{/if}
 
-	<Toast open={pageError} text={h.failed} kind="problem" of={pageErrorSeq}>
+	<Toast open={!!pageError} text={h.failed} kind="warning" of={pageError}>
 		{#snippet action()}
-			<Button variant="quiet" onclick={() => (pageError = false)}>{w.dismiss}</Button>
+			<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 		{/snippet}
 	</Toast>
 </Screen>

@@ -50,6 +50,7 @@ export const workout = {
 	startFailed: 'Couldn’t start a workout. Try again.',
 	addFailed: 'Couldn’t add this exercise. Try again.',
 	actionFailed: 'Couldn’t save that change.',
+	undoFailed: 'Couldn’t undo.',
 	changedElsewhere: 'This workout was changed in another window. Check your last change.',
 	dismiss: 'Dismiss',
 	empty: 'No exercises yet.',

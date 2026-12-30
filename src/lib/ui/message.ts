@@ -5,32 +5,16 @@ export const LEAVE_MS = 200;
 
 /** Hides a message after STAY_MS, then tells the caller it is gone LEAVE_MS later. */
 export function messageTimer(onHide: () => void, onGone?: () => void) {
-	let timer: ReturnType<typeof setTimeout> | null = null;
-	const stop = () => {
-		if (timer !== null) {
-			clearTimeout(timer);
-			timer = null;
-		}
-	};
-	const start = () => {
-		stop();
-		timer = setTimeout(() => {
-			onHide();
-			if (!onGone) {
-				timer = null;
-				return;
-			}
-			timer = setTimeout(() => {
-				timer = null;
-				onGone();
-			}, LEAVE_MS);
-		}, STAY_MS);
-	};
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const stop = () => clearTimeout(timer);
 	return {
-		start,
 		stop,
-		get running() {
-			return timer !== null;
+		start() {
+			stop();
+			timer = setTimeout(() => {
+				onHide();
+				timer = onGone ? setTimeout(onGone, LEAVE_MS) : undefined;
+			}, STAY_MS);
 		},
 	};
 }
@@ -60,13 +44,11 @@ export function leaveBehind(): void {
 		if (!box) continue;
 		const { opacity, transform } = getComputedStyle(box);
 		const clone = original.cloneNode(true) as HTMLElement;
-		const cloneBox = clone.firstElementChild as HTMLElement | null;
-		if (!cloneBox) continue;
-		clone.classList.remove('toast');
-		clone.classList.add('open');
+		const cloneBox = clone.firstElementChild as HTMLElement;
+		clone.classList.replace('toast', 'open');
 		clone.setAttribute('aria-hidden', 'true');
 		clone.inert = true;
-		cloneBox.querySelector('[role="alert"]')?.removeAttribute('role');
+		cloneBox.querySelector('[role=alert]')?.removeAttribute('role');
 		clone.style.translate = getComputedStyle(original).translate;
 		cloneBox.style.transition = 'none';
 		cloneBox.style.opacity = opacity;
@@ -74,9 +56,7 @@ export function leaveBehind(): void {
 		document.body.append(clone);
 		// Flush current styles before clearing inline values so the copy leaves from where it is.
 		getComputedStyle(cloneBox).opacity;
-		cloneBox.style.transition = '';
-		cloneBox.style.opacity = '';
-		cloneBox.style.transform = '';
+		cloneBox.removeAttribute('style');
 		clone.classList.remove('open');
 		setTimeout(() => clone.remove(), LEAVE_MS);
 	}

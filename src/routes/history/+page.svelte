@@ -147,5 +147,5 @@ function rowMeta(workout: Workout): string {
 	{/if}
 
 	<!-- Floats, because the list goes back to where it was scrolled. -->
-	<Toast open={deletedNotice} text={h.deleted} kind="removed" />
+	<Toast open={deletedNotice} text={h.deleted} kind="trash" />
 </Screen>

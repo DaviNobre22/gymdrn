@@ -1,16 +1,9 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
-import Icon, { type IconName } from './Icon.svelte';
+import Icon from './Icon.svelte';
 import { LEAVE_MS, observeSpace } from './message.ts';
 
-export type ToastKind = 'saved' | 'removed' | 'problem' | 'rest';
-
-const ICONS: Record<ToastKind, IconName> = {
-	saved: 'check',
-	removed: 'trash',
-	problem: 'warning',
-	rest: 'timer',
-};
+export type ToastKind = 'check' | 'trash' | 'warning' | 'timer';
 
 let {
 	open,
@@ -29,40 +22,31 @@ let {
 
 let wrapEl: HTMLElement;
 let boxEl: HTMLElement;
-let alive = $state(false);
-let lastText = '';
-let lastKind: ToastKind = 'saved';
-let lastAction: Snippet | undefined;
-let prevOpen = false;
-let prevOf: unknown;
-let seq = 0;
+let shown = $state.raw<{
+	text: string;
+	kind: ToastKind;
+	action?: Snippet;
+	swap: boolean;
+} | null>(null);
+let wasOpen = false;
 
-// While leaving, keep showing the last text, kind and action until gone.
-const shown = $derived.by(() => {
-	const currentOf = newsOf;
+// While leaving, keep showing the last text, kind and action until hidden.
+$effect.pre(() => {
+	void newsOf;
 	if (open && text) {
-		const changed = text !== lastText || kind !== lastKind || !Object.is(currentOf, prevOf);
-		if (prevOpen && changed) seq++;
-		lastText = text;
-		lastKind = kind;
-		lastAction = action;
-		prevOf = currentOf;
+		shown = { text, kind, action, swap: wasOpen };
 	}
-	const isSwap = prevOpen && open && seq > 0;
-	prevOpen = open;
-	return { text: lastText, kind: lastKind, action: lastAction, seq, isSwap };
+	wasOpen = open;
 });
 
-const isProblem = $derived(kind === 'problem');
-const isAlert = $derived(open && shown.kind === 'problem');
+const isProblem = $derived(kind === 'warning');
+const isAlert = $derived(open && isProblem);
 
+// Clear what was shown once it has faded out so hidden text does not stay in the page.
 $effect(() => {
-	if (open) {
-		alive = true;
-		return;
-	}
+	if (open || !shown) return;
 	const timer = setTimeout(() => {
-		alive = false;
+		shown = null;
 	}, LEAVE_MS);
 	return () => clearTimeout(timer);
 });
@@ -72,11 +56,8 @@ let announced = $state('');
 $effect(() => {
 	const currentText = text;
 	void newsOf;
-	if (isProblem || !open || !currentText) {
-		announced = '';
-		return;
-	}
 	announced = '';
+	if (isProblem || !open || !currentText) return;
 	const timer = setTimeout(() => {
 		announced = currentText;
 	}, 100);
@@ -95,24 +76,18 @@ $effect(() => {
 {/if}
 
 <div bind:this={wrapEl} class={['message toast', isProblem && 'problem', open && 'open']}>
-	<div
-		bind:this={boxEl}
-		class={shown.action && (open || alive) ? 'pointer-events-auto' : undefined}
-	>
-		<Icon
-			name={ICONS[shown.kind]}
-			class={shown.kind === 'problem' ? 'size-5 shrink-0 text-danger-on-ink' : 'size-5 shrink-0'}
-		/>
-		{#key `${shown.seq}-${isAlert}`}
-			<p
-				role={isAlert ? 'alert' : undefined}
-				aria-hidden={isAlert ? undefined : true}
-				class={shown.isSwap ? 'msg-swap' : undefined}
-			>
-				{open || alive ? shown.text : ''}
-			</p>
-		{/key}
-		{#if open || alive}
+	<div bind:this={boxEl}>
+		{#if shown}
+			<Icon name={shown.kind} class="size-5 shrink-0" />
+			{#key shown}
+				<p
+					role={isAlert ? 'alert' : undefined}
+					aria-hidden={isAlert ? undefined : true}
+					class={shown.swap ? 'msg-swap' : undefined}
+				>
+					{shown.text}
+				</p>
+			{/key}
 			{@render shown.action?.()}
 		{/if}
 	</div>
