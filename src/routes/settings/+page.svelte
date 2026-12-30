@@ -7,6 +7,7 @@ import { sync } from '#lib/sync/sync.svelte.ts';
 import { type ThemeChoice, theme } from '#lib/theme.svelte.ts';
 import Choice, { type ChoiceOption } from '#lib/ui/Choice.svelte';
 import Screen from '#lib/ui/Screen.svelte';
+import RestPushChoice from '#lib/workout/RestPushChoice.svelte';
 import { LENGTHS, rest } from '#lib/workout/rest.svelte.ts';
 import { formatTime } from '#lib/workout/values.ts';
 import '#lib/ui/exercise-row.css';
@@ -136,6 +137,9 @@ const restOptions: readonly ChoiceOption<string>[] = LENGTHS.map((seconds) => ({
 				}
 			}
 		/>
+		{#if account}
+			<RestPushChoice messages={account.restPush} />
+		{/if}
 		<Choice
 			label={i18n.messages.settings.theme.label}
 			options={themeOptions}
