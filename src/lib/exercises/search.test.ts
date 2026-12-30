@@ -58,6 +58,11 @@ test('the exercises people know come first, unless another one is named exactly'
 	expect(first('up')).toBe('Pullups');
 	expect(find('barra')[0]).toBe('Band Assisted Pull-Up');
 	expect(first('barra')).toBe('Pullups');
+	// The person's own stays before a popular one that matches better.
+	const popular = all.find((e) => e.en === 'Band Assisted Pull-Up')?.id ?? '';
+	const both = createSearch(all, 'en', ['Pullups', popular]);
+	const order = both({ query: 'up', muscles: null, equipment: null }).map((e) => e.en);
+	expect(order.slice(0, 2)).toEqual(['Pullups', 'Band Assisted Pull-Up']);
 });
 
 test('ignores accents, capitals and punctuation', () => {

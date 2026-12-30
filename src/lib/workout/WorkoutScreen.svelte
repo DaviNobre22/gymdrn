@@ -140,11 +140,22 @@ const FIRST_PREPARE_MS = 3000;
 
 $effect(() => {
 	const isReady = workoutStore.status === 'open' && !!navigator.serviceWorker?.controller;
-	const timer = setTimeout(
-		() => void preloadCode('/(workout)/workout/add').catch(() => {}),
-		isReady ? PREPARE_MS : FIRST_PREPARE_MS,
-	);
-	return () => clearTimeout(timer);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	// Nothing runs while the app is in the background.
+	const schedule = () => {
+		clearTimeout(timer);
+		if (document.visibilityState === 'hidden') return;
+		timer = setTimeout(
+			() => void preloadCode('/(workout)/workout/add').catch(() => {}),
+			isReady ? PREPARE_MS : FIRST_PREPARE_MS,
+		);
+	};
+	schedule();
+	document.addEventListener('visibilitychange', schedule);
+	return () => {
+		clearTimeout(timer);
+		document.removeEventListener('visibilitychange', schedule);
+	};
 });
 
 // A sheet still open would hold the whole page while nobody can see it.

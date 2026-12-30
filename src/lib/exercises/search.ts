@@ -112,8 +112,7 @@ export function createSearch(
 
 		const all: Exercise[] = [];
 		const wholeName: Exercise[] = [];
-		const knownWords: Exercise[] = [];
-		const knownOthers: Exercise[] = [];
+		const knownMatches: Exercise[] = [];
 		const startsName: Exercise[] = [];
 		const startsWords: Exercise[] = [];
 		const otherActive: Exercise[] = [];
@@ -121,19 +120,15 @@ export function createSearch(
 
 		const groupOf = ({ exercise, active, other }: Entry): Exercise[] | null => {
 			if (terms.length === 0) return all;
-			const isKnown = places.has(exercise.id);
-			if (!matchesAll(active, terms)) {
-				if (!matchesAll(other, terms)) return null;
-				return isKnown ? knownOthers : otherLanguageMatches;
-			}
-			if (active.spaced === query.spaced) return wholeName;
+			const isActive = matchesAll(active, terms);
+			if (!isActive && !matchesAll(other, terms)) return null;
+			if (isActive && active.spaced === query.spaced) return wholeName;
+			if (places.has(exercise.id)) return knownMatches;
+			if (!isActive) return otherLanguageMatches;
 			const start =
 				active.spaced.startsWith(query.spaced) ||
 				(singleTerm && active.tight.startsWith(query.tight));
-			if (!start && !everyTermStartsWord(active, terms)) {
-				return isKnown ? knownOthers : otherActive;
-			}
-			if (isKnown) return knownWords;
+			if (!start && !everyTermStartsWord(active, terms)) return otherActive;
 			return start ? startsName : startsWords;
 		};
 
@@ -144,8 +139,7 @@ export function createSearch(
 		}
 		return all.concat(
 			wholeName,
-			knownWords,
-			knownOthers,
+			knownMatches,
 			startsName,
 			startsWords,
 			otherActive,
