@@ -10,7 +10,7 @@ import Button from '#lib/ui/Button.svelte';
 import ExerciseList from '#lib/ui/ExerciseList.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
-import { beforeNavigate, goto } from '$app/navigation';
+import { goto, onNavigate } from '$app/navigation';
 import { page } from '$app/state';
 
 const w = $derived(i18n.messages.workout);
@@ -30,9 +30,16 @@ $effect(() => {
 	void instance.load();
 });
 
-// Making an exercise that is missing is part of picking.
-beforeNavigate(({ to }) => {
-	if (to?.url.pathname !== '/exercises/new') picks.clear();
+// Making an exercise that is missing is part of picking. After the change of screen, so that
+// the tab bar doesn't show in between.
+onNavigate(({ to }) => {
+	if (to?.url.pathname !== '/exercises/new') return () => picks.clear();
+});
+
+// What could not be added is no longer what is picked.
+$effect(() => {
+	picks.list;
+	selectError = '';
 });
 
 $effect(() => {

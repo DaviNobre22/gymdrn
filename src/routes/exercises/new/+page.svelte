@@ -11,7 +11,7 @@ import ExerciseForm from '#lib/ui/ExerciseForm.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
-import { beforeNavigate, goto } from '$app/navigation';
+import { goto, onNavigate } from '$app/navigation';
 import { page } from '$app/state';
 
 const initialName = $derived(page.url.searchParams.get('name') ?? '');
@@ -62,8 +62,8 @@ $effect(() => {
 });
 
 // What was picked in the list goes in before the new one, unless this is left for elsewhere.
-beforeNavigate(({ to }) => {
-	if (to?.url.pathname !== backHref) picks.clear();
+onNavigate(({ to }) => {
+	if (to?.url.pathname !== backHref) return () => picks.clear();
 });
 
 async function handleWorkoutSaved(record: Unstamped<CustomExercise>): Promise<boolean> {

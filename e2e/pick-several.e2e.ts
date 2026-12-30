@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
+import { addDatabase } from './support/database';
 
 const PICKED = ['Plank', 'Barbell Squat', 'Face Pull'];
 
@@ -48,9 +49,25 @@ async function openFromRoutine(page: Page) {
 	await link(page, 'Add exercise').tap();
 }
 
+async function openFromSavedRoutine(page: Page) {
+	await openFromRoutine(page);
+	await main(page).getByRole('listitem').first().getByRole('button').tap();
+	await button(page, 'Save routine').tap();
+	await expect(button(page, 'Start Push A')).toBeVisible();
+	await addDatabase(page);
+	await page.evaluate(async () => {
+		const db = await gymdrnDatabase.openDatabase();
+		const [routine] = await db.list('routines');
+		if (routine) await db.save({ routines: [{ ...routine, exercises: [] }] });
+		db.close();
+		location.href = `/routines/${routine?.id}/add`;
+	});
+}
+
 for (const [where, open, title] of [
 	['workout', openFromWorkout, 'Workout'],
-	['routine', openFromRoutine, 'Push A'],
+	['new routine', openFromRoutine, 'Push A'],
+	['saved routine', openFromSavedRoutine, 'Push A'],
 ] as const) {
 	test(`several picked exercises go into the ${where} in the order tapped`, async ({ page }) => {
 		await open(page);
@@ -73,6 +90,9 @@ for (const [where, open, title] of [
 		await button(page, 'Add 3 exercises').tap();
 		await expect(page.getByRole('alert')).toHaveText('Couldn’t add these exercises. Try again.');
 		await page.evaluate(() => document.documentElement.removeAttribute('data-full'));
+		await box(page, 'Face Pull').tap();
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await box(page, 'Face Pull').tap();
 		await button(page, 'Add 3 exercises').tap();
 		await expect(headings(page)).toHaveText(PICKED);
 	});

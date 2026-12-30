@@ -9,15 +9,19 @@ export async function addToRoutine(
 	editor: RoutineEditor,
 	exercises: readonly Exercise[],
 ): Promise<Result> {
-	const db = await database();
-	const incoming = await Promise.all(
-		exercises.map(async ({ id, kind }) => ({
-			exerciseId: id,
-			kind,
-			sets: setsLikeLast(id, await db.lastSets(id)),
-		})),
-	);
-	const result = await editor.addExercises(incoming);
-	if (result === 'saved' && exercises[0]) markRoutineAdded(exercises[0].id);
-	return result;
+	try {
+		const db = await database();
+		const incoming = await Promise.all(
+			exercises.map(async ({ id, kind }) => ({
+				exerciseId: id,
+				kind,
+				sets: setsLikeLast(id, await db.lastSets(id)),
+			})),
+		);
+		const result = await editor.addExercises(incoming);
+		if (result === 'saved' && exercises[0]) markRoutineAdded(exercises[0].id);
+		return result;
+	} catch {
+		return 'failed';
+	}
 }
