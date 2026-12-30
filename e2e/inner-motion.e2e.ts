@@ -220,11 +220,19 @@ for (const { to, content, open, ms } of [
 	{ to: '/routines/routine/add', content: 'main li', open: false, ms: 400 },
 	{ to: '/workout/add', content: 'main li', open: true, ms: 400 },
 	{ to: '/', content: '[data-start]', open: false, ms: 400 },
+	{ to: '/exercises/new?routine=draft', content: 'main input', open: false, ms: 400 },
 ]) {
 	test(`${to} is never blank while it loads in steps`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await prepareSlowReads(page);
 		await seed(page, { open });
+		if (to.includes('draft')) {
+			await page.goto('/routines/new');
+			await page.getByRole('textbox', { name: 'Name' }).fill('Legs B');
+			await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+			await expect(page.getByRole('heading', { level: 1, name: 'Legs B' })).toBeVisible();
+			await page.goto('/settings');
+		}
 		const all = await framesOf(
 			page,
 			lookAtLoading,
@@ -234,7 +242,7 @@ for (const { to, content, open, ms } of [
 			},
 			700,
 		);
-		const frames = all.filter(({ path }) => path === to);
+		const frames = all.filter(({ path }) => path === to.split('?')[0]);
 		const seen = frames.slice(frames.findIndex(({ strength }) => strength > 0.45));
 		expect(seen.length).toBeGreaterThan(10);
 		for (const { strength, content, header, copies } of seen) {
@@ -257,6 +265,52 @@ for (const { to, content, open, ms } of [
 		}
 		expect(partly(seen.map(({ content }) => content)).length).toBeGreaterThan(0);
 		expect(seen.at(-1)).toMatchObject({ strength: 0, content: 1, copies: 0 });
+	});
+}
+
+for (const loaded of [true, false]) {
+	test(`grey shapes are forgotten once gone, ${loaded ? 'replaced' : 'left'}`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await page.addInitScript(() => {
+			const shapes: WeakRef<Element>[] = [];
+			const known = new WeakSet<Element>();
+			Object.assign(window, { shapes });
+			new MutationObserver(() => {
+				const shown = document.querySelector('[data-skeleton]');
+				if (!shown || known.has(shown)) return;
+				known.add(shown);
+				shapes.push(new WeakRef(shown));
+			}).observe(document, { childList: true, subtree: true });
+		});
+		await prepareSlowReads(page);
+		await seed(page, { open: false });
+		await page.evaluate(
+			(ms) => {
+				document.documentElement.dataset.slow = ms;
+			},
+			loaded ? '250' : '5000',
+		);
+		const tab = (name: string) => page.locator(`nav a[href="/${name}"]`);
+		for (let visit = 0; visit < 4; visit++) {
+			await tab('history').tap();
+			await expect(page.locator('main [data-skeleton]')).toBeVisible();
+			if (loaded) await expect(page.locator('main a[href="/history/past"]')).toBeVisible();
+			await tab('settings').tap();
+			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+		}
+		await page.waitForTimeout(MOST_MS);
+		const devtools = await page.context().newCDPSession(page);
+		// An endless animation keeps its element in memory, and the phone busy.
+		const alive = async () => {
+			await devtools.send('HeapProfiler.collectGarbage');
+			return page.evaluate(() => {
+				const { shapes } = window as unknown as { shapes: WeakRef<Element>[] };
+				return [shapes.length, shapes.filter((one) => one.deref()).length];
+			});
+		};
+		// The last one may still be held by the page itself.
+		await expect.poll(async () => (await alive())[1], { timeout: 6000 }).toBeLessThanOrEqual(1);
+		expect((await alive())[0]).toBe(4);
 	});
 }
 
