@@ -613,25 +613,21 @@ async function replayFromSalt(
 	clientId: string,
 	now: number,
 	cutoff: number,
-	checkRefreshHash: boolean,
 ): Promise<Response | null> {
 	if (
 		agent.clientId !== clientId ||
 		agent.lastSeenAt <= cutoff ||
 		agent.renewSalt === null ||
-		agent.tokenExpiresAt === null
+		agent.tokenExpiresAt === null ||
+		agent.refreshHash === null
 	) {
 		return null;
 	}
 	const remainingMs = agent.tokenExpiresAt - now;
 	if (remainingMs < MINUTE_MS) return null;
 	const derived = await deriveTokens(agent.renewSalt, oldToken);
-	if (checkRefreshHash) {
-		const derivedHash = await sha256Hex(derived.refreshToken);
-		if (agent.refreshHash === null || !timingSafeEqual(derivedHash, agent.refreshHash)) {
-			return null;
-		}
-	}
+	const derivedHash = await sha256Hex(derived.refreshToken);
+	if (!timingSafeEqual(derivedHash, agent.refreshHash)) return null;
 	return tokenAnswer(derived.accessToken, Math.floor(remainingMs / 1000), derived.refreshToken);
 }
 
@@ -654,7 +650,7 @@ async function answerFromPrevious(
 		return oauthError('invalid_grant');
 	}
 
-	const replay = await replayFromSalt(agent, oldToken, clientId, now, cutoff, false);
+	const replay = await replayFromSalt(agent, oldToken, clientId, now, cutoff);
 	if (replay) return replay;
 
 	const refused = await limitRenewal(c, agent.userId, now);
@@ -693,10 +689,9 @@ async function answerFromPrevious(
 		.select(agentColumns)
 		.from(schema.agents)
 		.where(and(eq(schema.agents.id, agent.id), eq(schema.agents.userId, agent.userId)));
-	if (!latest || latest.previousRefreshHash !== oldHash) return oauthError('invalid_grant');
+	if (!latest) return oauthError('invalid_grant');
 	return (
-		(await replayFromSalt(latest, oldToken, clientId, now, cutoff, false)) ??
-		oauthError('invalid_grant')
+		(await replayFromSalt(latest, oldToken, clientId, now, cutoff)) ?? oauthError('invalid_grant')
 	);
 }
 
@@ -755,7 +750,7 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 			.where(and(eq(schema.agents.id, byCurrent.id), eq(schema.agents.userId, byCurrent.userId)));
 		if (!latest) return oauthError('invalid_grant');
 		// The winner may already have used the new tokens, which clears previous_refresh_hash.
-		const replay = await replayFromSalt(latest, oldToken, clientId, now, cutoff, true);
+		const replay = await replayFromSalt(latest, oldToken, clientId, now, cutoff);
 		if (replay) return replay;
 		return answerFromPrevious(c, latest, oldToken, oldHash, clientId, now, cutoff);
 	}
