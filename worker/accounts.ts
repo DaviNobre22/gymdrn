@@ -143,12 +143,35 @@ function parseSignIn(raw: unknown): SignInRequest | null {
 	return { code, token, phone: phone.trim(), userId };
 }
 
+type AttemptResult = { allowed: true } | { allowed: false; retryAfter: number };
+
+function retryAfterSeconds(resetsAt: number, now: number): number {
+	return Math.max(1, Math.ceil((resetsAt - now) / 1000));
+}
+
+export async function checkAttemptLimit(
+	env: Env,
+	key: string,
+	now: number,
+	maxAttempts = MAX_ATTEMPTS,
+): Promise<AttemptResult> {
+	const db = drizzle(env.DB, { schema });
+	const [existing] = await db
+		.select({ count: schema.attempts.count, resetsAt: schema.attempts.resetsAt })
+		.from(schema.attempts)
+		.where(eq(schema.attempts.key, key));
+	if (existing && existing.resetsAt > now && existing.count >= maxAttempts) {
+		return { allowed: false, retryAfter: retryAfterSeconds(existing.resetsAt, now) };
+	}
+	return { allowed: true };
+}
+
 export async function countAttempt(
 	env: Env,
 	key: string,
 	now: number,
 	maxAttempts = MAX_ATTEMPTS,
-): Promise<{ allowed: true } | { allowed: false; retryAfter: number }> {
+): Promise<AttemptResult> {
 	const db = drizzle(env.DB, { schema });
 	const resetsAt = now + ATTEMPT_WINDOW_MS;
 	// setWhere prevents any write once the address is blocked in the current window.
@@ -170,8 +193,10 @@ export async function countAttempt(
 			.select({ resetsAt: schema.attempts.resetsAt })
 			.from(schema.attempts)
 			.where(eq(schema.attempts.key, key));
-		const remaining = existing ? existing.resetsAt - now : ATTEMPT_WINDOW_MS;
-		return { allowed: false, retryAfter: Math.max(1, Math.ceil(remaining / 1000)) };
+		return {
+			allowed: false,
+			retryAfter: retryAfterSeconds(existing?.resetsAt ?? resetsAt, now),
+		};
 	}
 
 	await db.delete(schema.attempts).where(lte(schema.attempts.resetsAt, now));

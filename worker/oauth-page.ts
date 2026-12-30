@@ -94,17 +94,16 @@ ol{padding-inline-start:1.25rem;display:flex;flex-direction:column;gap:0.375rem;
 const POLL_SCRIPT = `(() => {
 	const numberCard = document.getElementById('number-card');
 	const stepsCard = document.getElementById('steps-card');
-	const expiredCard = document.getElementById('expired-card');
 	const statusMsg = document.getElementById('status-msg');
-	const doneMsg = document.getElementById('done-msg');
 	const backLink = document.getElementById('back-link');
 	const cancelBtn = document.getElementById('cancel-btn');
 	const reloadBtn = document.getElementById('reload-btn');
-	if (!numberCard || !stepsCard || !expiredCard || !statusMsg || !doneMsg || !backLink || !cancelBtn || !reloadBtn) return;
+	if (!numberCard || !stepsCard || !statusMsg || !backLink || !cancelBtn || !reloadBtn) return;
 
 	let timer = 0;
 	let stopped = false;
 	let inFlight = false;
+	let cancelHadFocus = false;
 
 	const safeLocation = (url) => {
 		try {
@@ -120,14 +119,20 @@ const POLL_SCRIPT = `(() => {
 		clearTimeout(timer);
 	};
 
+	const shouldMoveFocus = () =>
+		document.activeElement === cancelBtn ||
+		(cancelHadFocus && document.activeElement === document.body);
+
 	const showExpired = () => {
+		const moveFocus = shouldMoveFocus();
 		stop();
 		numberCard.hidden = true;
 		stepsCard.hidden = true;
-		statusMsg.hidden = true;
 		cancelBtn.hidden = true;
-		expiredCard.hidden = false;
+		statusMsg.className = 'card';
+		statusMsg.textContent = statusMsg.dataset.expired ?? '';
 		reloadBtn.hidden = false;
+		if (moveFocus) reloadBtn.focus();
 	};
 
 	const showDone = (locationUrl) => {
@@ -136,19 +141,21 @@ const POLL_SCRIPT = `(() => {
 			showExpired();
 			return;
 		}
+		const moveFocus = shouldMoveFocus();
 		stop();
 		numberCard.hidden = true;
 		stepsCard.hidden = true;
-		statusMsg.hidden = true;
 		cancelBtn.hidden = true;
-		doneMsg.hidden = false;
+		statusMsg.className = '';
+		statusMsg.textContent = statusMsg.dataset.done ?? '';
 		backLink.setAttribute('href', href);
 		backLink.hidden = false;
+		if (moveFocus) backLink.focus();
 		window.location.assign(href);
 	};
 
 	const handle = (data) => {
-		if (!data || typeof data !== 'object') return;
+		if (stopped || !data || typeof data !== 'object') return;
 		if (data.state === 'done' && typeof data.location === 'string') {
 			showDone(data.location);
 		} else if (data.state === 'expired') {
@@ -183,6 +190,7 @@ const POLL_SCRIPT = `(() => {
 
 	cancelBtn.addEventListener('click', async () => {
 		if (stopped) return;
+		cancelHadFocus = document.activeElement === cancelBtn;
 		cancelBtn.disabled = true;
 		clearTimeout(timer);
 		try {
@@ -197,6 +205,8 @@ const POLL_SCRIPT = `(() => {
 		} catch {
 			// Let the user try again.
 		}
+		cancelHadFocus = false;
+		if (stopped) return;
 		cancelBtn.disabled = false;
 		schedule();
 	});
@@ -289,9 +299,7 @@ export function authorizePage(
 		`<h1>${escapeHtml(title)}</h1>`,
 		`<section class="card" id="number-card"><p class="muted center">${escapeHtml(t.typeNumber)}</p><div class="num"><span aria-hidden="true">${escapeHtml(display)}</span><span class="sr-only">${escapeHtml(spoken)}</span></div><p class="muted small center">${escapeHtml(t.goodFor)}</p></section>`,
 		`<section class="card" id="steps-card"><h2>${escapeHtml(t.onPhone)}</h2><ol>${steps}</ol></section>`,
-		`<div class="card" id="expired-card" role="status" hidden><p>${escapeHtml(t.expired)}</p></div>`,
-		`<p class="muted small" id="status-msg" role="status">${escapeHtml(t.waiting)}</p>`,
-		`<p id="done-msg" role="status" hidden>${escapeHtml(t.done(appName))}</p>`,
+		`<p class="muted small" id="status-msg" role="status" data-expired="${escapeHtml(t.expired)}" data-done="${escapeHtml(t.done(appName))}">${escapeHtml(t.waiting)}</p>`,
 		`<noscript><div class="card"><p>${escapeHtml(t.noJs)}</p></div></noscript>`,
 		`<div class="actions"><a class="btn btn-primary" id="back-link" href="/" hidden>${escapeHtml(t.back(appName))}</a><button class="btn btn-primary" id="reload-btn" type="button" hidden>${escapeHtml(t.newNumber)}</button><button class="btn" id="cancel-btn" type="button">${escapeHtml(t.cancel)}</button></div>`,
 	].join('');

@@ -78,9 +78,9 @@ async function approveRequest(c: AppContext): Promise<Response> {
 	const now = Date.now();
 	const result = await c.env.DB.prepare(
 		`UPDATE agent_requests
-		 SET status = 'approved',
+		 SET status = CASE WHEN status = 'waiting' THEN 'approved' ELSE status END,
 		     approved_at = CASE WHEN status = 'waiting' THEN ? ELSE approved_at END
-		 WHERE id = ? AND user_id = ? AND expires_at > ? AND status IN ('waiting', 'approved')`,
+		 WHERE id = ? AND user_id = ? AND expires_at > ? AND status IN ('waiting', 'approved', 'used')`,
 	)
 		.bind(now, id, session.userId, now)
 		.run();

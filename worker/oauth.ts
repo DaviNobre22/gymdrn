@@ -4,6 +4,7 @@ import type { Hono } from 'hono';
 import {
 	type AppContext,
 	addressKey,
+	checkAttemptLimit,
 	countAttempt,
 	type Env,
 	limitBody,
@@ -22,8 +23,8 @@ const ACCESS_TTL_MS = 60 * MINUTE_MS;
 const ACCESS_TTL_SECONDS = ACCESS_TTL_MS / 1000;
 export const IDLE_TTL_MS = 90 * DAY_MS;
 
-const AUTHORIZE_MAX_ATTEMPTS = 20;
-const AUTHORIZE_TOTAL_MAX_ATTEMPTS = 60;
+const AUTHORIZE_MAX_ATTEMPTS = 10;
+const AUTHORIZE_TOTAL_MAX_ATTEMPTS = 30;
 const MAX_STATE_LENGTH = 1000;
 const MAX_NUMBER_RETRIES = 5;
 const UINT32_NUMBER_LIMIT = 4_294_000_000;
@@ -305,6 +306,9 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 			return authorizePage(lang, appName, existing.number, null);
 		}
 	}
+
+	const totalCheck = await checkAttemptLimit(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
+	if (!totalCheck.allowed) return tooManyPage(lang, totalCheck.retryAfter);
 
 	const limit = await countAttempt(
 		c.env,

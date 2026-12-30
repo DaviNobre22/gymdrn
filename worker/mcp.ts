@@ -99,6 +99,7 @@ async function readBody(req: Request, maxBytes: number): Promise<string | null> 
 async function authenticateAgent(c: AppContext): Promise<{
 	id: string;
 	userId: string;
+	tokenHash: string;
 	lastSeenAt: number;
 	previousRefreshHash: string | null;
 } | null> {
@@ -110,6 +111,7 @@ async function authenticateAgent(c: AppContext): Promise<{
 		.select({
 			id: schema.agents.id,
 			userId: schema.agents.userId,
+			tokenHash: schema.agents.tokenHash,
 			lastSeenAt: schema.agents.lastSeenAt,
 			tokenExpiresAt: schema.agents.tokenExpiresAt,
 			previousRefreshHash: schema.agents.previousRefreshHash,
@@ -226,15 +228,15 @@ async function handleMcp(c: AppContext): Promise<Response> {
 		const needsClearPrevious = agent.previousRefreshHash !== null;
 		if (needsLastSeen && needsClearPrevious) {
 			await c.env.DB.prepare(
-				'UPDATE agents SET last_seen_at = ?, previous_refresh_hash = CASE WHEN previous_refresh_hash = ? THEN NULL ELSE previous_refresh_hash END WHERE id = ? AND user_id = ?',
+				'UPDATE agents SET last_seen_at = ?, previous_refresh_hash = CASE WHEN previous_refresh_hash = ? AND token_hash = ? THEN NULL ELSE previous_refresh_hash END WHERE id = ? AND user_id = ?',
 			)
-				.bind(now, agent.previousRefreshHash, agent.id, agent.userId)
+				.bind(now, agent.previousRefreshHash, agent.tokenHash, agent.id, agent.userId)
 				.run();
 		} else if (needsClearPrevious) {
 			await c.env.DB.prepare(
-				'UPDATE agents SET previous_refresh_hash = NULL WHERE id = ? AND user_id = ? AND previous_refresh_hash = ?',
+				'UPDATE agents SET previous_refresh_hash = NULL WHERE id = ? AND user_id = ? AND previous_refresh_hash = ? AND token_hash = ?',
 			)
-				.bind(agent.id, agent.userId, agent.previousRefreshHash)
+				.bind(agent.id, agent.userId, agent.previousRefreshHash, agent.tokenHash)
 				.run();
 		} else if (needsLastSeen) {
 			await c.env.DB.prepare('UPDATE agents SET last_seen_at = ? WHERE id = ? AND user_id = ?')
