@@ -6,7 +6,7 @@ import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { markRoutineAdded } from '#lib/routines/list-state.ts';
-import { exercisesFrom } from '#lib/routines/routines.ts';
+import { setsLikeLast } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import ExerciseList from '#lib/ui/ExerciseList.svelte';
 import Screen from '#lib/ui/Screen.svelte';
@@ -45,7 +45,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 	try {
 		const db = await database();
 		const last = await db.lastSets(exercise.id);
-		const sets = exercisesFrom([exercise.id], last)[0]?.sets ?? [];
+		const sets = setsLikeLast(exercise.id, last);
 		const result = await current.addExercise(exercise.id, exercise.kind, sets);
 		if (result === 'saved') {
 			markRoutineAdded(exercise.id);

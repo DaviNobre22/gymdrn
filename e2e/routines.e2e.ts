@@ -283,15 +283,12 @@ test('a finished workout is saved as a routine, right away or from history', asy
 	await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Legs');
 	await button(page, 'Save routine').tap();
 	await title(page, 'Legs');
-	await expect(row(page, 'Barbell Squat', 1, 'Last weight × 8')).toBeVisible();
+	await expect(row(page, 'Barbell Squat', 1, '80 kg × 8')).toBeVisible();
 
-	// The weight is last time's, also after it goes up.
+	// The weight is the routine's, also after lifting more.
 	await button(page, 'Start Legs').tap();
 	const again = workoutSet(page, 'Barbell Squat', 1);
-	await expect(again.getByRole('textbox', { name: 'Weight (kg)' })).toHaveAttribute(
-		'placeholder',
-		'80',
-	);
+	await expect(again.getByRole('textbox', { name: 'Weight (kg)' })).toHaveValue('80');
 	await again.getByRole('textbox', { name: 'Weight (kg)' }).fill('85');
 	// Nor right after starting.
 	await page.waitForTimeout(500);
@@ -311,7 +308,7 @@ test('a finished workout is saved as a routine, right away or from history', asy
 	await button(page, 'Start Legs').tap();
 	await expect(
 		workoutSet(page, 'Barbell Squat', 1).getByRole('textbox', { name: 'Weight (kg)' }),
-	).toHaveAttribute('placeholder', '85');
+	).toHaveValue('80');
 
 	const { finished } = await saved(page);
 	await page.goto(`/history/${finished.at(-1)?.id}`);
@@ -321,6 +318,8 @@ test('a finished workout is saved as a routine, right away or from history', asy
 	await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Legs B');
 	await button(page, 'Save routine').tap();
 	await title(page, 'Legs B');
+	// From the older workout, not from the last one, which had 85.
+	await expect(row(page, 'Barbell Squat', 1, '80 kg × 8')).toBeVisible();
 	// One is already under way.
 	await expect(button(page, 'Start Legs B')).toHaveCount(0);
 	await expect(link(page, 'Go to your workout')).toBeVisible();
