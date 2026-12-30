@@ -1,40 +1,53 @@
 <script lang="ts">
 import { tick, untrack } from 'svelte';
 import { COMMON } from '#lib/exercises/common.ts';
+import { GROUP_NAMES, GROUPS, type Group } from '#lib/exercises/groups.ts';
 import type { ListState } from '#lib/exercises/list-state.ts';
 import { loadPicker, type PickerData, peekPicker } from '#lib/exercises/picker.ts';
 import { rankUsed } from '#lib/exercises/rank.ts';
 import { createSearch } from '#lib/exercises/search.ts';
-import { EQUIPMENT, type Equipment, type Exercise, type Muscle } from '#lib/exercises/types.ts';
+import type { Equipment, Exercise } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import EquipmentIcon from '#lib/ui/EquipmentIcon.svelte';
+import FilterSheet from '#lib/ui/FilterSheet.svelte';
 import Icon from '#lib/ui/Icon.svelte';
+import MuscleMap from '#lib/ui/MuscleMap.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 
 const ROW_HEIGHT = 64;
-/** The filters, the muscles people look for most first. */
-const MUSCLE_ORDER: readonly Muscle[] = [
-	'chest',
-	'lats',
-	'shoulders',
-	'quadriceps',
-	'biceps',
-	'triceps',
-	'hamstrings',
-	'glutes',
-	'abdominals',
-	'calves',
-	'middle-back',
-	'lower-back',
-	'traps',
-	'forearms',
-	'adductors',
-	'abductors',
-	'neck',
+// Phosphor.
+const CHEVRON =
+	'M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z';
+const CROSS =
+	'M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z';
+/** The most common in a gym first. */
+const EQUIPMENT_ORDER: readonly Equipment[] = [
+	'barbell',
+	'dumbbell',
+	'machine',
+	'cable',
+	'body-only',
+	'kettlebells',
+	'ez-bar',
+	'bands',
+	'medicine-ball',
+	'exercise-ball',
+	'foam-roll',
+	'other',
 ];
+/** The part of the muscle map that shows each group best. */
+const GROUP_VIEWS: Record<Group, string> = {
+	chest: '25 45 110 88',
+	back: '185 52 110 110',
+	shoulders: '25 40 110 88',
+	arms: '8 66 144 122',
+	legs: '34 165 92 148',
+	core: '25 92 110 88',
+};
 
 let {
 	title,
@@ -56,7 +69,7 @@ let {
 } = $props();
 
 let query = $state(untrack(() => initial?.query ?? ''));
-let muscle = $state<Muscle | ''>(untrack(() => initial?.muscle ?? ''));
+let group = $state<Group | ''>(untrack(() => initial?.group ?? ''));
 let equipment = $state<Equipment | ''>(untrack(() => initial?.equipment ?? ''));
 // What was read last is on screen from the first frame; `loadList` then checks it.
 let data = $state.raw<PickerData | null>(peekPicker());
@@ -75,7 +88,7 @@ let controlsEl = $state<HTMLDivElement | undefined>(undefined);
 export function captureState(): ListState {
 	return {
 		query,
-		muscle,
+		group,
 		equipment,
 		scrollY: window.scrollY,
 	};
@@ -83,7 +96,7 @@ export function captureState(): ListState {
 
 export function applyState(state: ListState): void {
 	query = state.query;
-	muscle = state.muscle;
+	group = state.group;
 	equipment = state.equipment;
 	pendingScrollY = state.scrollY;
 }
@@ -91,26 +104,18 @@ export function applyState(state: ListState): void {
 const ex = $derived(i18n.messages.exercises);
 const muscleNames = $derived(ex.muscleNames);
 const equipmentNames = $derived(ex.equipmentNames);
-const collator = $derived(new Intl.Collator(i18n.language, { sensitivity: 'base' }));
-
-const equipmentOptions = $derived(
-	[...EQUIPMENT]
-		.sort((a, b) => collator.compare(equipmentNames[a], equipmentNames[b]))
-		.map((value) => ({ value, label: equipmentNames[value] })),
-);
-
 const search = $derived(createSearch(data?.exercises ?? [], i18n.language, [...used, ...COMMON]));
 const filtered = $derived(
 	search({
 		query,
-		muscle: muscle || null,
+		muscles: group ? GROUPS[group] : null,
 		equipment: equipment || null,
 	}),
 );
 const trimmedQuery = $derived(query.trim());
 const chosen = $derived(new Set(current));
 const sections = $derived.by(() => {
-	if (trimmedQuery || muscle || equipment) return [{ title: '', items: filtered, start: 0 }];
+	if (trimmedQuery || group || equipment) return [{ title: '', items: filtered, start: 0 }];
 	// `filtered` has the used ones first, then the common ones, then the others.
 	const mine = new Set(used);
 	const common = new Set(COMMON);
@@ -124,6 +129,38 @@ const sections = $derived.by(() => {
 		{ title: ex.more, items: filtered.slice(afterCommon), start: afterCommon },
 	].filter(({ items }) => items.length > 0);
 });
+
+let groupSheet = $state<{ open: (opener?: HTMLElement | null) => void } | undefined>(undefined);
+let equipmentSheet = $state<typeof groupSheet>(undefined);
+
+/** What each option would leave with the search and the other filter as they are. */
+function groupOptions() {
+	const found = search({ query, muscles: null, equipment: equipment || null });
+	return GROUP_NAMES.map((value) => {
+		const muscles: readonly string[] = GROUPS[value];
+		const count = found.filter(({ primary }) => primary.some((m) => muscles.includes(m))).length;
+		return { value, label: ex.groupNames[value], count };
+	});
+}
+
+function equipmentOptions() {
+	const found = search({ query, muscles: group ? GROUPS[group] : null, equipment: null });
+	return EQUIPMENT_ORDER.map((value) => ({
+		value,
+		label: equipmentNames[value],
+		count: found.filter((item) => item.equipment === value).length,
+	}));
+}
+
+function chooseGroup(next: Group | ''): void {
+	group = next;
+	scrollToFirstRow();
+}
+
+function chooseEquipment(next: Equipment | ''): void {
+	equipment = next;
+	scrollToFirstRow();
+}
 
 const searchId = $props.id();
 
@@ -215,6 +252,38 @@ $effect(() => {
 	<span class="truncate text-[13px] leading-4 text-ink-2">{rowMeta(item)}</span>
 {/snippet}
 
+{#snippet filter(label: string, choice: string, sheet: typeof groupSheet, clear: () => void)}
+	<div class="relative min-w-0">
+		<button
+			type="button"
+			aria-haspopup="dialog"
+			aria-label={choice ? `${label}: ${choice}` : label}
+			data-chosen={choice ? '' : undefined}
+			onclick={(event) => sheet?.open(event.currentTarget)}
+			class={['chip pressable w-full bg-surface', choice ? 'pr-12' : 'pr-10']}
+		>
+			<span class="truncate">{choice || label}</span>
+			{#if !choice}
+				<Icon path={CHEVRON} class="absolute right-3.5 size-5 text-ink-2" />
+			{/if}
+		</button>
+		{#if choice}
+			<button
+				type="button"
+				aria-label={ex.clear(label)}
+				onclick={(event) => {
+					const opener = event.currentTarget.parentElement?.querySelector('button');
+					clear();
+					opener?.focus({ preventScroll: true });
+				}}
+				class="chip-clear absolute inset-y-0 right-0 flex w-12 items-center justify-center text-on-primary"
+			>
+				<Icon path={CROSS} class="size-5" />
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
 <Screen {title} {back}>
 	{#snippet action()}
 		<Button variant="quiet" icon href={createUrl()} aria-label={ex.create}>
@@ -244,34 +313,13 @@ $effect(() => {
 				<Icon name="search" class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
 			</div>
 
-			<div class="filters flex gap-2 overflow-x-auto">
-				<select
-					bind:value={equipment}
-					onchange={scrollToFirstRow}
-					aria-label={ex.equipment}
-					data-chosen={equipment ? '' : undefined}
-					class="chip equipment shrink-0"
-				>
-					<option value="">{ex.equipment}</option>
-					{#each equipmentOptions as option (option.value)}
-						<option value={option.value}>{option.label}</option>
-					{/each}
-				</select>
-				<fieldset aria-label={ex.muscle} class="flex min-w-0 shrink-0 gap-2">
-					{#each MUSCLE_ORDER as value (value)}
-						<button
-							type="button"
-							aria-pressed={muscle === value}
-							onclick={() => {
-								muscle = muscle === value ? '' : value;
-								scrollToFirstRow();
-							}}
-							class="chip pressable shrink-0"
-						>
-							{muscleNames[value]}
-						</button>
-					{/each}
-				</fieldset>
+			<div class="grid grid-cols-2 gap-2">
+				{@render filter(ex.muscle, group && ex.groupNames[group], groupSheet, () =>
+					chooseGroup(''),
+				)}
+				{@render filter(ex.equipment, equipment && equipmentNames[equipment], equipmentSheet, () =>
+					chooseEquipment(''),
+				)}
 			</div>
 
 			{#if selectError}
@@ -354,48 +402,34 @@ $effect(() => {
 			</Skeleton>
 		{/if}
 	</div>
+
+	<FilterSheet
+		bind:this={groupSheet}
+		title={ex.muscle}
+		options={groupOptions}
+		value={group}
+		onchoose={chooseGroup}
+	>
+		{#snippet picture(value)}
+			<MuscleMap primary={GROUPS[value]} view={GROUP_VIEWS[value]} />
+		{/snippet}
+	</FilterSheet>
+	<FilterSheet
+		bind:this={equipmentSheet}
+		title={ex.equipment}
+		options={equipmentOptions}
+		value={equipment}
+		onchoose={chooseEquipment}
+	>
+		{#snippet picture(value)}
+			<EquipmentIcon of={value} />
+		{/snippet}
+	</FilterSheet>
 </Screen>
 
 <style>
 .safe-top-shield {
 	height: env(safe-area-inset-top);
-}
-
-/* To both edges of the screen, so it's clear that there is more to the side. */
-.filters {
-	margin-inline: -1rem;
-	padding-inline: 1rem;
-	scroll-padding-inline: 1rem;
-	scrollbar-width: none;
-}
-
-/* A mouse can't swipe, and there is room. */
-@media (min-width: 40rem) {
-	.filters {
-		flex-wrap: wrap;
-	}
-
-	.filters fieldset {
-		display: contents;
-	}
-}
-
-.filters .chip {
-	min-height: 2.75rem;
-	white-space: nowrap;
-}
-
-.equipment {
-	field-sizing: content;
-	appearance: none;
-	padding-right: 2.25rem;
-	background:
-		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%2385858d' d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E")
-		no-repeat right 0.75rem center / 1.25rem;
-}
-
-.equipment[data-chosen] {
-	background-color: var(--color-primary);
 }
 
 .sticky-controls {

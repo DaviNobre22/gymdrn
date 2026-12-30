@@ -40,6 +40,15 @@ export const exercises = {
 		save: 'Save',
 		failed: 'Couldn’t save. Nothing was lost: try again.',
 	},
+	clear: (name: string) => `Clear ${name}`,
+	groupNames: {
+		chest: 'Chest',
+		back: 'Back',
+		shoulders: 'Shoulders',
+		arms: 'Arms',
+		legs: 'Legs',
+		core: 'Core',
+	},
 	muscleNames: {
 		abdominals: 'Abs',
 		abductors: 'Abductors',

@@ -29,7 +29,7 @@ const find = (query: string, language: Language = 'en', filters: Partial<Filters
 	createSearch(
 		all,
 		language,
-	)({ query, muscle: null, equipment: null, ...filters }).map((e) => e.en);
+	)({ query, muscles: null, equipment: null, ...filters }).map((e) => e.en);
 
 test('no query lists everything in alphabetical order of the language shown', () => {
 	expect(find('')).toEqual(all.map((e) => e.en).sort());
@@ -41,14 +41,14 @@ test('the exercises people know come first, unless another one is named exactly'
 	// Someone's own exercise can be a common one too: its first place counts.
 	const known = ['Dumbbell_Bench_Press', 'Triceps_Pushdown', 'Dumbbell_Bench_Press'];
 	const search = createSearch(all, 'en', known);
-	const names = (query: string, muscle: Filters['muscle'] = null) =>
-		search({ query, muscle, equipment: null }).map((e) => e.en);
+	const names = (query: string, muscles: Filters['muscles'] = null) =>
+		search({ query, muscles, equipment: null }).map((e) => e.en);
 	expect(names('').slice(0, 3)).toEqual([
 		'Dumbbell Bench Press',
 		'Triceps Pushdown',
 		'Band Assisted Pull-Up',
 	]);
-	expect(names('', 'chest')).toEqual(['Dumbbell Bench Press', 'Bench Press']);
+	expect(names('', ['chest'])).toEqual(['Dumbbell Bench Press', 'Bench Press']);
 	expect(names('ben')).toEqual(['Dumbbell Bench Press', 'Bench Press']);
 	expect(names('bench press')).toEqual(['Bench Press', 'Dumbbell Bench Press']);
 });
@@ -75,7 +75,7 @@ test('does not match across words from the middle of one', () => {
 		'pt',
 	);
 	const found = (query: string) =>
-		search({ query, muscle: null, equipment: null }).map((e) => e.pt);
+		search({ query, muscles: null, equipment: null }).map((e) => e.pt);
 	expect(found('treno')).toEqual(['Empurrar Trenó']);
 	expect(found('llup')).toEqual([]);
 	expect(found('pullup')).toEqual(['Pull-Up']);
@@ -108,10 +108,14 @@ test('names that start with the query come first, then words that do, then the r
 });
 
 test('filters combine with each other and with the search', () => {
-	expect(find('', 'en', { muscle: 'lats' })).toEqual(['Band Assisted Pull-Up', 'Pullups']);
-	expect(find('', 'en', { muscle: 'lats', equipment: 'body-only' })).toEqual(['Pullups']);
+	expect(find('', 'en', { muscles: ['lats'] })).toEqual(['Band Assisted Pull-Up', 'Pullups']);
+	expect(find('', 'en', { muscles: ['lats'], equipment: 'body-only' })).toEqual(['Pullups']);
 	expect(find('bench', 'en', { equipment: 'dumbbell' })).toEqual(['Dumbbell Bench Press']);
-	expect(find('bench', 'en', { muscle: 'lats' })).toEqual([]);
+	expect(find('bench', 'en', { muscles: ['lats'] })).toEqual([]);
 	// Only the main muscles count: the bench press also works the triceps.
-	expect(find('', 'en', { muscle: 'triceps' })).toEqual(['Triceps Pushdown']);
+	expect(find('', 'en', { muscles: ['triceps', 'biceps'] })).toEqual([
+		'Barbell Curl',
+		'Triceps Pushdown',
+	]);
+	expect(find('', 'en', { muscles: ['triceps'] })).toEqual(['Triceps Pushdown']);
 });

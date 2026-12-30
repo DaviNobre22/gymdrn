@@ -10,7 +10,7 @@ const remembered = navigating.from?.url.pathname.startsWith('/exercises/') ? pee
 let listRef = $state<ReturnType<typeof ExerciseList> | undefined>(undefined);
 
 function captureState(): ListState {
-	return listRef?.captureState() ?? { query: '', muscle: '', equipment: '', scrollY: 0 };
+	return listRef?.captureState() ?? { query: '', group: '', equipment: '', scrollY: 0 };
 }
 
 function applyState(state: ListState): void {

@@ -3,7 +3,8 @@ import type { Equipment, Exercise, Muscle } from './types';
 
 export interface Filters {
 	query: string;
-	muscle: Muscle | null;
+	/** Any of these as a main muscle. */
+	muscles: readonly Muscle[] | null;
 	equipment: Equipment | null;
 }
 
@@ -104,7 +105,7 @@ export function createSearch(
 	const entries =
 		known.length === 0 ? alphabetical : alphabetical.toSorted((a, b) => placeOf(a) - placeOf(b));
 
-	return ({ query: text, muscle, equipment }: Filters): Exercise[] => {
+	return ({ query: text, muscles, equipment }: Filters): Exercise[] => {
 		const query = fold(text);
 		const terms = query.words;
 		const singleTerm = terms.length === 1;
@@ -131,7 +132,7 @@ export function createSearch(
 
 		for (const entry of entries) {
 			if (equipment && entry.exercise.equipment !== equipment) continue;
-			if (muscle && !entry.exercise.primary.includes(muscle)) continue;
+			if (muscles && !entry.exercise.primary.some((muscle) => muscles.includes(muscle))) continue;
 			groupOf(entry)?.push(entry.exercise);
 		}
 		return all.concat(
