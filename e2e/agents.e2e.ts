@@ -83,6 +83,33 @@ test('cancelling goes back to the agent with a no', async ({ page, request }) =>
 	expect(new URL(page.url()).searchParams.get('error')).toBe('access_denied');
 });
 
+test('a late answer does not undo a cancel', async ({ page, request }) => {
+	await phoneOf(request);
+	const asked = Promise.withResolvers<void>();
+	const late = Promise.withResolvers<void>();
+	const seen: string[] = [];
+	await page.route('**/api/oauth/authorize/status*', async (route) => {
+		asked.resolve();
+		await late.promise;
+		await route.fulfill({ json: { state: 'done', location: `${CALLBACK}?code=dead` } });
+	});
+	await page.context().unroute(`${CALLBACK}*`);
+	// The page stays, as when the agent is slow to take over.
+	await page.context().route(`${CALLBACK}*`, (route) => {
+		seen.push(new URL(route.request().url()).search);
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto(address());
+	await asked.promise;
+	await page.getByRole('button', { name: 'Cancel' }).tap();
+	await expect.poll(() => seen.length).toBe(1);
+	const answered = page.waitForResponse('**/api/oauth/authorize/status*');
+	late.resolve();
+	await answered;
+	await page.waitForTimeout(500);
+	expect(seen).toEqual([expect.stringContaining('error=access_denied')]);
+});
+
 test('it asks at once when it is seen again, and a lost signal does not stop it', async ({
 	page,
 	request,

@@ -132,6 +132,8 @@ test('an agent goes from its first 401 to a tool call', async () => {
 
 	const response = await exchange(server, browser, location.searchParams.get('code') ?? '');
 	expect(response.headers.get('Cache-Control')).toBe('no-store');
+	expect((await app.answer(request.id, 'approve')).status, 'an answer lost for longer').toBe(204);
+	expect(await browser.status(), 'and it brings no other code').toEqual({ state: 'expired' });
 	const got = await tokens(response);
 	expect(got).toEqual({
 		access_token: expect.stringMatching(/^[\w-]{43}$/),
@@ -353,6 +355,9 @@ test('everybody together can open 60 pages in 15 minutes', async () => {
 	const { response } = await openPage(server);
 	expect(response.status).toBe(429);
 	expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+	const saved = await count('attempts');
+	for (let i = 0; i < 5; i++) expect((await openPage(server)).response.status).toBe(429);
+	expect(await count('attempts'), 'a refused page writes nothing').toBe(saved);
 	expect((await waiting.load()).status, 'an open one goes on').toBe(200);
 	await appApi(server, phone).approve(waiting.number);
 	expect((await waiting.status()).state).toBe('done');
@@ -369,7 +374,8 @@ test('one address can open 20 pages in 15 minutes, and another is not held back'
 	expect(response.status).toBe(429);
 	expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
 	expect(html).toContain('Too many tries');
-	expect((await openPage(server)).response.status).toBe(200);
+	for (let i = 0; i < 45; i++) await openPage(server, CLAUDE, {}, address);
+	expect((await openPage(server)).response.status, 'nor by what was refused').toBe(200);
 	const { code } = await server.invite(owner);
 	const signIn = await server.call('POST', '/api/sign-in', {
 		body: { code, token: newToken(), phone: 'iPhone' },
@@ -378,7 +384,7 @@ test('one address can open 20 pages in 15 minutes, and another is not held back'
 	expect(signIn.status, 'signing a phone in is counted apart').toBe(200);
 	later(16 * MINUTE);
 	expect((await openPage(server, CLAUDE, {}, address)).response.status).toBe(200);
-});
+}, 20_000);
 
 test('a number belongs to the first person who types it', async () => {
 	const { number } = await openPage(server);
@@ -596,31 +602,54 @@ test('an old refresh token is over once what it gave was used', async () => {
 	expect((await mcp(server, fourth.access_token)).status).toBe(200);
 });
 
-test('a renewal during a tool request keeps its way back', async () => {
-	const first = await connect(server, phone);
-	const second = await tokens(await renew(server, first.refresh_token));
+/** Renews with `refresh` in the moment before a tool request clears the way back. */
+async function renewDuring(access: string, refresh: string): Promise<Tokens> {
 	const { DB } = server;
 	let during: Tokens | undefined;
 	server.env.DB = {
 		batch: DB.batch.bind(DB),
 		prepare(sql: string) {
 			const statement = DB.prepare(sql);
-			if (!/previous_refresh_hash = NULL/i.test(sql)) return statement;
+			if (
+				!/update agents\s+set[^?]*previous_refresh_hash = (NULL|CASE)|set last_seen_at/i.test(sql)
+			)
+				return statement;
 			return {
 				bind: (...values: unknown[]) => ({
 					async run() {
-						during ??= await tokens(await renew(server, second.refresh_token));
+						during ??= await tokens(await renew(server, refresh));
 						return statement.bind(...values).run();
 					},
 				}),
 			};
 		},
 	} as D1Database;
-	await mcp(server, second.access_token);
+	await mcp(server, access);
 	server.env.DB = DB;
-	expect(during).toBeDefined();
+	if (!during) throw new Error('The tool request cleared nothing');
+	return during;
+}
+
+test('a renewal during a tool request keeps its way back', async () => {
+	const first = await connect(server, phone);
+	const second = await tokens(await renew(server, first.refresh_token));
+	const during = await renewDuring(second.access_token, second.refresh_token);
 	const again = await tokens(await renew(server, second.refresh_token));
-	expect(tokenPair(again)).toEqual(tokenPair(during as Tokens));
+	expect(tokenPair(again)).toEqual(tokenPair(during));
+});
+
+test.each([
+	['soon after the last use', 0],
+	['a day after the last use', DAY],
+])('so does one with the old refresh token in the last minute, %s', async (_, wait) => {
+	const first = await connect(server, phone);
+	later(wait);
+	const second = await tokens(await renew(server, first.refresh_token));
+	later(HOUR - MINUTE / 2);
+	const during = await renewDuring(second.access_token, first.refresh_token);
+	expect(tokenPair(during)).not.toEqual(tokenPair(second));
+	const again = await tokens(await renew(server, first.refresh_token));
+	expect(tokenPair(again)).toEqual(tokenPair(during));
 });
 
 test('access lasts an hour, and the test token for the owner has no end', async () => {
@@ -758,7 +787,13 @@ test('no lookup reads a whole table', async () => {
 	} as D1Database;
 	const got = await connect(server, phone);
 	const next = await tokens(await renew(server, got.refresh_token));
+	await renew(server, got.refresh_token);
 	await mcp(server, next.access_token);
+	const page = await openPage(server);
+	await page.load();
+	const { id } = (await (await appApi(server, phone).look(page.number)).json()) as { id: string };
+	await appApi(server, phone).answer(id, 'refuse');
+	await (await openPage(server)).cancel();
 	await appApi(server, phone).list();
 	await appApi(server, phone).end('x');
 	expect(seen.size).toBeGreaterThan(5);
