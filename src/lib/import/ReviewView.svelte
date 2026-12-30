@@ -158,7 +158,7 @@ async function handleShowAll(key: GroupKey, fifthName: string | undefined): Prom
 
 <div class="flex flex-col gap-6">
 	<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
-		<div class="grid grid-cols-3 gap-2">
+		<div class="summary-grid grid gap-2">
 			<div class="flex min-w-0 flex-col">
 				<span class="text-2xl leading-tight font-bold tracking-tight text-ink tabular-nums">
 					{messages.formatCount(workouts)}
@@ -209,7 +209,7 @@ async function handleShowAll(key: GroupKey, fifthName: string | undefined): Prom
 								if (saving) return;
 								onOpenRow(row, event.currentTarget);
 							}}
-							class={['exercise-row pressable opens min-h-16 py-3', index > 0 && 'divided']}
+							class={['exercise-row review-row pressable opens min-h-16', index > 0 && 'divided']}
 						>
 							<span class="wrap-anywhere text-base leading-[1.15] font-[560] text-ink">
 								{row.exercise ? row.exercise[language] : row.name}
@@ -275,6 +275,15 @@ async function handleShowAll(key: GroupKey, fifthName: string | undefined): Prom
 </div>
 
 <style>
+.summary-grid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.review-row {
+	height: auto;
+	padding-block: 0.75rem;
+}
+
 .import-bar {
 	position: sticky;
 	bottom: calc(var(--tab-bar-space) + var(--rest-space, 0rem));

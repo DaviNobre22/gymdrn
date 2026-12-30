@@ -35,6 +35,8 @@ let searchLibraryBtn = $state<HTMLElement | undefined>(undefined);
 let searching = $state(false);
 let query = $state('');
 let openFor: string | null = null;
+let lastRow = $state.raw<ReviewRow | null>(null);
+const displayRow = $derived(row ?? lastRow);
 const optionEls = new Map<string, HTMLButtonElement>();
 
 const OWN_KEY = '__own__';
@@ -51,6 +53,10 @@ export function close(): void {
 }
 
 $effect(() => {
+	if (row) lastRow = row;
+});
+
+$effect(() => {
 	const dialog = hostEl?.querySelector('dialog');
 	if (!dialog) return;
 	const handleClose = () => {
@@ -59,8 +65,18 @@ $effect(() => {
 		openFor = null;
 		onClosed(name);
 	};
+	const handleTransitionEnd = (event: TransitionEvent) => {
+		if (event.target !== dialog || dialog.open) return;
+		if (event.propertyName === 'transform' || event.propertyName === 'opacity') {
+			lastRow = null;
+		}
+	};
 	dialog.addEventListener('close', handleClose);
-	return () => dialog.removeEventListener('close', handleClose);
+	dialog.addEventListener('transitionend', handleTransitionEnd);
+	return () => {
+		dialog.removeEventListener('close', handleClose);
+		dialog.removeEventListener('transitionend', handleTransitionEnd);
+	};
 });
 
 function trackOption(key: string) {
@@ -72,22 +88,28 @@ function trackOption(key: string) {
 	};
 }
 
-const sameKind = $derived(row ? exercises.filter((item) => item.kind === row.kind) : []);
+const sameKind = $derived(
+	displayRow ? exercises.filter((item) => item.kind === displayRow.kind) : [],
+);
 const search = $derived(createSearch(sameKind, language));
 const allResults = $derived.by(() => {
 	if (!searching) return [];
 	const found = search({ query, muscle: null, equipment: null });
-	if (!row || query.trim() !== '') return found;
-	return closestFirst(row.name, found);
+	if (!displayRow || query.trim() !== '') return found;
+	return closestFirst(displayRow.name, found);
 });
 const visibleResults = $derived(
 	allResults.slice(0, MAX_RESULTS).map((item) => ({ item, meta: resultMeta(item) })),
 );
 
-const suggestionPressed = $derived(!!row?.suggestion && row.exercise?.id === row.suggestion.id);
+const suggestionPressed = $derived(
+	!!displayRow?.suggestion && displayRow.exercise?.id === displayRow.suggestion.id,
+);
 
 const showPickedSeparately = $derived(
-	row?.exercise !== null && row?.exercise !== undefined && row.exercise.id !== row.suggestion?.id,
+	displayRow?.exercise !== null &&
+		displayRow?.exercise !== undefined &&
+		displayRow.exercise.id !== displayRow.suggestion?.id,
 );
 
 const exMessages = $derived(i18n.messages.exercises);
@@ -132,10 +154,10 @@ function pickOption(id: string | null): void {
 </script>
 
 <div bind:this={hostEl} class="contents">
-	<Sheet bind:this={sheetRef} title={row?.name ?? ''}>
-		{#if row}
+	<Sheet bind:this={sheetRef} title={displayRow?.name ?? ''}>
+		{#if displayRow}
 			<div class={['flex flex-col gap-4', searching && 'searching']}>
-				<p class="-mt-2 text-sm text-ink-2">{messages.sheet.setsInHevy(row.sets)}</p>
+				<p class="-mt-2 text-sm text-ink-2">{messages.sheet.setsInHevy(displayRow.sets)}</p>
 
 				{#if searching}
 					<div class="search-bar">
@@ -191,66 +213,66 @@ function pickOption(id: string | null): void {
 					</div>
 				{:else}
 					<div class="flex flex-col gap-2">
-						{#if row.suggestion}
+						{#if displayRow.suggestion}
 							<button
 								type="button"
-								{@attach trackOption(row.suggestion.id)}
+								{@attach trackOption(displayRow.suggestion.id)}
 								aria-pressed={suggestionPressed}
-								onclick={() => row.suggestion && pickOption(row.suggestion.id)}
+								onclick={() => displayRow.suggestion && pickOption(displayRow.suggestion.id)}
 								class={[
 									'option pressable flex min-h-14 w-full items-center justify-between gap-3 rounded-control border px-4 py-3 text-start',
 									suggestionPressed
-										? 'border-accent bg-accent-soft text-ink'
+										? 'option-selected text-ink'
 										: 'border-line bg-surface text-ink',
 								]}
 							>
 								<span class="min-w-0 flex-1">
 									<span class="block wrap-anywhere text-base leading-[1.15] font-[560]">
-										{row.suggestion[language]}
+										{displayRow.suggestion[language]}
 									</span>
-									{#if row.suggestion.custom}
-										<span class="mt-0.5 block text-[13px] leading-4 text-ink-2">
+									{#if displayRow.suggestion.custom}
+										<span class="option-hint block text-[13px] leading-4 text-ink-2">
 											{messages.yourOwn}
 										</span>
 									{/if}
 								</span>
 								{#if suggestionPressed}
-									<Icon name="check" class="size-5 shrink-0 text-accent" />
+									<span class="check-icon"><Icon name="check" class="size-5" /></span>
 								{/if}
 							</button>
 						{/if}
 
-						{#if showPickedSeparately && row.exercise}
+						{#if showPickedSeparately && displayRow.exercise}
 							<button
 								type="button"
-								{@attach trackOption(row.exercise.id)}
+								{@attach trackOption(displayRow.exercise.id)}
 								aria-pressed={true}
-								onclick={() => row.exercise && pickOption(row.exercise.id)}
-								class="option pressable flex min-h-14 w-full items-center justify-between gap-3 rounded-control border border-accent bg-accent-soft px-4 py-3 text-start text-ink"
+								onclick={() => displayRow.exercise && pickOption(displayRow.exercise.id)}
+								class="option option-selected pressable flex min-h-14 w-full items-center justify-between gap-3 rounded-control border px-4 py-3 text-start text-ink"
 							>
 								<span class="min-w-0 flex-1">
 									<span class="block wrap-anywhere text-base leading-[1.15] font-[560]">
-										{row.exercise[language]}
+										{displayRow.exercise[language]}
 									</span>
-									{#if row.exercise.custom}
-										<span class="mt-0.5 block text-[13px] leading-4 text-ink-2">
+									{#if displayRow.exercise.custom}
+										<span class="option-hint block text-[13px] leading-4 text-ink-2">
 											{messages.yourOwn}
 										</span>
 									{/if}
 								</span>
-								<Icon name="check" class="size-5 shrink-0 text-accent" />
+								<span class="check-icon"><Icon name="check" class="size-5" /></span>
 							</button>
 						{/if}
 
 						<button
 							type="button"
 							{@attach trackOption(OWN_KEY)}
-							aria-pressed={row.exercise === null}
+							aria-pressed={displayRow.exercise === null}
 							onclick={() => pickOption(null)}
 							class={[
 								'option pressable flex min-h-14 w-full items-center justify-between gap-3 rounded-control border px-4 py-3 text-start',
-								row.exercise === null
-									? 'border-accent bg-accent-soft text-ink'
+								displayRow.exercise === null
+									? 'option-selected text-ink'
 									: 'border-line bg-surface text-ink',
 							]}
 						>
@@ -258,12 +280,12 @@ function pickOption(id: string | null): void {
 								<span class="block wrap-anywhere text-base leading-[1.15] font-[560]">
 									{messages.sheet.keepOwn}
 								</span>
-								<span class="mt-0.5 block text-[13px] leading-4 text-ink-2">
+								<span class="option-hint block text-[13px] leading-4 text-ink-2">
 									{messages.sheet.keepOwnHint}
 								</span>
 							</span>
-							{#if row.exercise === null}
-								<Icon name="check" class="size-5 shrink-0 text-accent" />
+							{#if displayRow.exercise === null}
+								<span class="check-icon"><Icon name="check" class="size-5" /></span>
 							{/if}
 						</button>
 					</div>
@@ -279,13 +301,11 @@ function pickOption(id: string | null): void {
 				{/if}
 
 				{#if searching}
-					<Button
-						variant="quiet"
-						onclick={() => void leaveSearch()}
-						class="mt-auto w-full shrink-0"
-					>
-						{messages.sheet.back}
-					</Button>
+					<div class="search-footer">
+						<Button variant="quiet" onclick={() => void leaveSearch()} class="w-full">
+							{messages.sheet.back}
+						</Button>
+					</div>
 				{:else}
 					<Button variant="primary" onclick={() => sheetRef?.close()} class="w-full shrink-0">
 						{messages.sheet.done}
@@ -308,6 +328,26 @@ function pickOption(id: string | null): void {
 	margin: -0.5rem -1rem;
 	padding: 0.5rem 1rem;
 	background-color: var(--color-glass-solid);
+}
+
+.option-selected {
+	border-color: var(--color-accent);
+	background-color: var(--color-accent-soft);
+}
+
+.option-hint {
+	margin-top: 0.125rem;
+}
+
+.check-icon {
+	display: flex;
+	flex-shrink: 0;
+	color: var(--color-accent);
+}
+
+.search-footer {
+	margin-top: auto;
+	flex-shrink: 0;
 }
 
 .result-row {

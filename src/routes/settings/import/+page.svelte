@@ -272,7 +272,8 @@ function handleOpenRow(row: ReviewRow, opener: HTMLButtonElement): void {
 
 function handlePick(hevyName: string, exerciseId: string | null): void {
 	const before = rows.find((row) => row.name === hevyName);
-	const beforeGroup = before ? groupOf(before) : null;
+	if (!before) return;
+	const beforeGroup = groupOf(before);
 
 	const next = new Map(picks);
 	next.set(hevyName, exerciseId);
@@ -324,20 +325,12 @@ async function handleImport(): Promise<void> {
 		<h2 id={howToId} class="text-lg font-bold tracking-tight text-ink">
 			{m.howToTitle}
 		</h2>
-		<ol class="flex list-inside list-decimal flex-col gap-2 text-base text-ink">
+		<ol class="steps flex list-decimal flex-col gap-2 text-base text-ink">
 			{#each m.steps as step (step)}
 				<li>{step}</li>
 			{/each}
 		</ol>
 	</section>
-{/snippet}
-
-{#snippet doneTick()}
-	<span
-		class="inline-flex size-10 items-center justify-center rounded-full bg-accent-soft text-accent"
-	>
-		<Icon name="check" class="size-6" />
-	</span>
 {/snippet}
 
 {#if !messages && messagesFailed}
@@ -351,11 +344,7 @@ async function handleImport(): Promise<void> {
 		</div>
 	</Screen>
 {:else if messages}
-	<Screen
-		title={pageTitle}
-		back={{ href: '/settings', label: messages.settingsBack }}
-		action={view === 'done' ? doneTick : undefined}
-	>
+	<Screen title={pageTitle} back={{ href: '/settings', label: messages.settingsBack }}>
 		{#if view === 'start'}
 			<div class="flex flex-col gap-6">
 				<p class="text-base text-ink-2">{messages.intro}</p>
@@ -372,11 +361,11 @@ async function handleImport(): Promise<void> {
 		{:else if view === 'reading'}
 			<Skeleton class="flex flex-col gap-6">
 				<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
-					<div class="grid grid-cols-3 gap-2">
+					<div class="summary-grid grid gap-2">
 						{#each Array.from({ length: 3 }).keys() as index (index)}
 							<div class="flex flex-col gap-2">
-								<div class="h-7 w-12 rounded-chip bg-fill"></div>
-								<div class="h-4 w-16 rounded-chip bg-fill"></div>
+								<div class="skeleton-count w-12 rounded-chip bg-fill"></div>
+								<div class="skeleton-label h-4 rounded-chip bg-fill"></div>
 							</div>
 						{/each}
 					</div>
@@ -433,7 +422,12 @@ async function handleImport(): Promise<void> {
 		{:else if view === 'done'}
 			<div class="flex flex-col gap-6">
 				<div class="flex flex-col gap-2">
-					<p class="text-base text-ink">{messages.savedOnPhone}</p>
+					<div class="flex items-center gap-3">
+						<span class="done-tick inline-flex shrink-0 items-center justify-center rounded-full">
+							<Icon name="check" class="size-6" />
+						</span>
+						<p class="text-base text-ink">{messages.savedOnPhone}</p>
+					</div>
 					{#if sync.status?.account}
 						<p class="text-sm text-ink-2">{messages.backupCatchesUp}</p>
 					{/if}
@@ -468,5 +462,28 @@ async function handleImport(): Promise<void> {
 <style>
 :global(main.screen h1[tabindex="-1"]:focus) {
 	outline: none;
+}
+
+.steps {
+	list-style-position: inside;
+}
+
+.summary-grid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.skeleton-count {
+	height: 1.75rem;
+}
+
+.skeleton-label {
+	width: 4rem;
+}
+
+.done-tick {
+	width: 2.5rem;
+	height: 2.5rem;
+	background-color: var(--color-accent-soft);
+	color: var(--color-accent);
 }
 </style>
