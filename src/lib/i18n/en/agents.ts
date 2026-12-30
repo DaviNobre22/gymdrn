@@ -1,0 +1,55 @@
+export const agents = {
+	title: 'AI agents',
+	back: 'Settings',
+	empty:
+		'Connect Claude or ChatGPT and ask about your training. It sees your routines and workouts.',
+	connect: 'Connect an agent',
+	hint: 'Tap an agent to disconnect it.',
+	connected: (day: string) => `Connected ${day}`,
+	used: (day: string) => `Last used ${day}`,
+	unused: 'Not used yet',
+	signIn: 'Agents see what is backed up, so turn on backup and sync first.',
+	signInLink: 'Backup and sync',
+	loadFailed: 'Couldn’t load your agents.',
+	offline: 'No signal. Connect to the internet to see your agents.',
+	retry: 'Try again',
+	waiting: (app: string) => `Approved. Waiting for ${app} to finish in the browser.`,
+	unfinished: (app: string) =>
+		`${app} hasn’t finished. Open the page with the number again, or connect once more.`,
+	arrived: (app: string) => `${app} is connected.`,
+	addressIntro:
+		'In Claude or ChatGPT, add a custom connector with this address. A page opens and shows a number.',
+	address: 'Address',
+	copy: 'Copy',
+	copied: 'Copied',
+	copyFailed: 'Couldn’t copy. Select the address and copy it.',
+	number: 'Number on the page',
+	next: 'Continue',
+	checking: 'Checking…',
+	warning:
+		'Only type a number from a page you opened yourself just now. If somebody sent it to you, don’t use it: they would see your workouts.',
+	approval: {
+		title: (app: string) => `${app} wants to connect`,
+		routines: 'See your routines',
+		workouts: 'See your past workouts and records',
+		readOnly: 'It can’t change anything',
+		privacy: (app: string, maker: string) =>
+			`What it reads goes to ${app}, made by ${maker}. You can disconnect it at any time.`,
+		approve: 'Approve',
+		refuse: 'Don’t connect',
+	},
+	disconnectSheet: {
+		title: (app: string) => `Disconnect ${app}?`,
+		text: 'It stops seeing your workouts at once. To use it again, connect it again.',
+		confirm: 'Disconnect',
+		cancel: 'Cancel',
+	},
+	errors: {
+		short: 'Type the 6 digits on the page.',
+		code: 'That number didn’t work. Check it, or get a new one on the page.',
+		missing: 'That number ran out. Get a new one on the page.',
+		tooMany: 'Too many tries. Wait 15 minutes and try again.',
+		offline: 'No signal. Try again when the signal is back.',
+		failed: 'Something went wrong. Try again.',
+	},
+};
