@@ -34,7 +34,7 @@ const setRefs: Record<string, ReturnType<typeof SetRow> | undefined> = {};
 /** Scrolls as little as shows `element`, clear of the notch. */
 function bringIn(element: HTMLElement | undefined): void {
 	if (!element) return;
-	element.style.scrollMarginTop = 'calc(env(safe-area-inset-top) + 8px)';
+	element.style.scrollMarginTop = 'calc(var(--top-strip) + 8px)';
 	element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 

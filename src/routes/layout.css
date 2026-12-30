@@ -89,6 +89,26 @@ html[data-theme="dark"] {
 	/* The bar floats: this is its height and the gap under it. */
 	--tab-bar-gap: max(0.75rem, env(safe-area-inset-bottom));
 	--tab-bar-space: calc(4rem + var(--tab-bar-gap));
+	--top-strip: env(safe-area-inset-top);
+}
+
+/* An installed app on an iPhone can report no safe area, and a strip of 10px or less doesn't stop the blur. */
+@supports (-webkit-touch-callout: none) {
+	@media (display-mode: standalone) {
+		:root {
+			--top-strip: max(env(safe-area-inset-top), 12px);
+		}
+	}
+}
+
+/* Since iOS 26 an installed app gets a blur over its top, down into the header, unless something solid is
+   fixed there. It must stay a plain colour, as wide as the screen: no glass, no gradient, no opacity. */
+.top-strip {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: 10;
+	height: var(--top-strip);
+	background-color: var(--color-ground);
 }
 
 /* What stays while the page scrolls under it. Never on another glass, and only ink on it. */

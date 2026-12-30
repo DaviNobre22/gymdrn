@@ -88,6 +88,7 @@ $effect(() => {
 });
 </script>
 
+<div class="top-strip"></div>
 {#if showTabBar}
 	<TabBar />
 {/if}

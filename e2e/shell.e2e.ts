@@ -364,6 +364,50 @@ test.describe('iPhone-sized screen', () => {
 			expect(overflow).toBe(0);
 		}
 	});
+
+	// An installed app on iOS 26 or later gets a blur over its top, down into the header, unless
+	// WebKit finds a solid bar fixed there: over 10 px tall and nearly as wide as the screen.
+	test('a solid strip behind the status bar keeps the iPhone blur away', async ({
+		page,
+		context,
+	}) => {
+		const cdp = await context.newCDPSession(page);
+		const insets = { top: 59, bottom: 34 };
+		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+		const strip = () =>
+			page.evaluate(() => {
+				let element = document.elementFromPoint(innerWidth / 2, 4);
+				while (element && getComputedStyle(element).position !== 'fixed') {
+					element = element.parentElement;
+				}
+				if (!element) return null;
+				const { backgroundColor, backdropFilter, opacity } = getComputedStyle(element);
+				const { top, width, height } = element.getBoundingClientRect();
+				const solid =
+					backgroundColor === getComputedStyle(document.body).backgroundColor &&
+					backdropFilter === 'none' &&
+					opacity === '1';
+				return { top, width, height, solid };
+			});
+		const whole = { top: 0, width: 390, height: insets.top, solid: true };
+		const inner = ['/settings/account', '/exercises/new', '/routines/new', '/workout/add'];
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			for (const path of [...SCREENS.map((screen) => screen.path), ...inner]) {
+				await page.goto(path);
+				await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+				expect(await strip(), path).toEqual(whole);
+				for (const control of await page.locator('main > header a').all()) {
+					expect((await control.boundingBox())?.y, path).toBeGreaterThanOrEqual(insets.top + 8);
+				}
+				await page.evaluate(() => {
+					document.body.style.minHeight = '3000px';
+					scrollTo(0, 500);
+				});
+				expect(await strip(), `${path}, scrolled`).toEqual(whole);
+			}
+		}
+	});
 });
 
 test('the tab bar keeps its size where the browser shows a scrollbar', async ({ baseURL }) => {
