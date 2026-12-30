@@ -1,67 +1,58 @@
 export const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
+export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let seen = false;
 let current: HTMLElement | null = null;
 let lastHeight = 0;
 let leaving: HTMLElement | null = null;
-let leavingAnim: Animation | null = null;
+
+/** Fade an element in over 160 ms. */
+export const fadeIn = (el: Element): Animation =>
+	el.animate({ opacity: [0, 1] }, { duration: 160, easing: EASE });
 
 /** Put a removed element back on `body`, fade it out, and drop it. */
-export function fadeOut(el: HTMLElement): Animation {
+export function fadeOut(el: HTMLElement): void {
 	el.inert = true;
-	el.setAttribute('aria-hidden', 'true');
-	el.setAttribute('data-leaving', '');
-	el.style.pointerEvents = 'none';
+	el.dataset.leaving = '';
 	document.body.append(el);
-	const anim = el.animate({ opacity: [1, 0] }, { duration: 150, easing: EASE });
-	anim.onfinish = () => el.remove();
-	return anim;
+	// End keyframe only, so an element still arriving fades from its current opacity.
+	el.animate({ opacity: 0 }, { duration: 150, easing: EASE }).onfinish = () => el.remove();
 }
 
 /** Smooth a bar's arrival, swap, and exit. */
 export function takePlace(bar: HTMLElement): () => void {
 	const height = bar.getBoundingClientRect().height;
-	const wasLeaving = !!leaving;
-	if (leaving) {
-		leavingAnim?.cancel();
-		leaving.remove();
-		leaving = null;
-		leavingAnim = null;
-	}
-	const hadCurrent = !!current;
-	if (current?.isConnected) lastHeight = current.getBoundingClientRect().height;
-	const previous = hadCurrent || wasLeaving ? lastHeight : null;
+	const previous = current || leaving?.isConnected ? lastHeight : null;
+	leaving?.remove();
+	leaving = null;
 	current = bar;
-	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const gliding = seen && previous !== null && previous !== height && !reduced;
-	lastHeight = gliding ? previous : height;
+	const reduced = reducedMotion();
+	const gliding = previous !== null && previous !== height && !reduced;
 
-	if (!seen) {
-		seen = true;
-	} else if (previous === null) {
-		bar.animate({ opacity: [0, 1] }, { duration: 160, easing: EASE });
-		if (!reduced) {
-			bar.animate(
-				{ transform: ['translateY(12px)', 'translateY(0)'] },
-				{ duration: 220, easing: EASE },
-			);
-		}
-	} else {
-		for (const child of bar.children) {
-			child.animate({ opacity: [0, 1] }, { duration: 160, easing: EASE });
-		}
-		if (gliding) {
-			const padding = Number.parseFloat(getComputedStyle(bar).paddingTop);
-			const fromPadding = Math.max(0, padding + (previous - height) / 2);
-			bar.animate(
-				[
-					{ minHeight: `${previous}px`, paddingBlock: `${fromPadding}px` },
-					{ minHeight: `${height}px` },
-				],
-				{ duration: 160, easing: EASE },
-			);
+	if (lastHeight) {
+		if (previous === null) {
+			fadeIn(bar);
+			if (!reduced) {
+				bar.animate(
+					{ transform: ['translateY(12px)', 'translateY(0)'] },
+					{ duration: 220, easing: EASE },
+				);
+			}
+		} else {
+			for (const child of bar.children) fadeIn(child);
+			if (gliding) {
+				const padding = Number.parseFloat(getComputedStyle(bar).paddingTop);
+				const fromPadding = Math.max(0, padding + (previous - height) / 2);
+				bar.animate(
+					[
+						{ minHeight: `${previous}px`, paddingBlock: `${fromPadding}px` },
+						{ minHeight: `${height}px` },
+					],
+					{ duration: 160, easing: EASE },
+				);
+			}
 		}
 	}
+	lastHeight = gliding ? previous : height;
 
 	const observer = new ResizeObserver(() => {
 		if (current === bar) lastHeight = bar.getBoundingClientRect().height;
@@ -75,16 +66,8 @@ export function takePlace(bar: HTMLElement): () => void {
 		queueMicrotask(() => {
 			if (current !== bar) return;
 			current = null;
-			const anim = fadeOut(bar);
+			fadeOut(bar);
 			leaving = bar;
-			leavingAnim = anim;
-			anim.onfinish = () => {
-				bar.remove();
-				if (leaving === bar) {
-					leaving = null;
-					leavingAnim = null;
-				}
-			};
 		});
 	};
 }

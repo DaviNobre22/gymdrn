@@ -78,13 +78,13 @@ const summary = $derived.by(() => {
 	return `${weightText}\u00a0${w.units.weight}\u00a0×\u00a0${repsText}`;
 });
 
-let dockEl = $state<HTMLElement | undefined>(undefined);
+let dockEl: HTMLElement;
 let mainBtnEl = $state<HTMLElement | undefined>(undefined);
 let lastMode: DockMode | null = null;
 let swappedAt = -Infinity;
 let waitingRevealFrom: string | null = null;
 
-onMount(() => (dockEl ? takePlace(dockEl) : undefined));
+onMount(() => takePlace(dockEl));
 
 // Scroll the next current row into view once the set logged from the Dock is confirmed.
 $effect(() => {

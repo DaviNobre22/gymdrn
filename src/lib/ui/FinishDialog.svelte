@@ -44,8 +44,7 @@ $effect(() => {
 // A set was saved after the question: ask again, now with that set counted.
 $effect(() => {
 	if (!isDiscarding || busy || doneCount <= doneWhenAsked) return;
-	if (sheet) void sheet.change(() => (isDiscarding = false));
-	else isDiscarding = false;
+	void sheet?.change(() => (isDiscarding = false));
 });
 
 export function open(trigger?: HTMLElement | null): void {

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { onDestroy, type Snippet, tick } from 'svelte';
-import { EASE } from './bar.ts';
+import { EASE, fadeIn, reducedMotion } from './bar.ts';
 
 let {
 	title,
@@ -60,13 +60,12 @@ export async function change(update: () => void): Promise<void> {
 	await tick();
 	focusTitle();
 	if (!dialogEl?.open) return;
-	const options = { duration: 160, easing: EASE };
-	titleEl?.animate({ opacity: [0, 1] }, options);
+	if (titleEl) fadeIn(titleEl);
 	for (const child of dialogEl.children) {
-		if (child !== headerEl) child.animate({ opacity: [0, 1] }, options);
+		if (child !== headerEl) fadeIn(child);
 	}
 	const diff = oldHeight - dialogEl.getBoundingClientRect().height;
-	if (diff > 0 && headerEl && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+	if (diff > 0 && headerEl && !reducedMotion()) {
 		const pad = Number.parseFloat(getComputedStyle(headerEl).paddingBottom);
 		headerEl.animate([{ paddingBottom: `${pad + diff}px` }, { paddingBottom: `${pad}px` }], {
 			duration: 220,
@@ -81,7 +80,7 @@ export function close(): void {
 	// Sliding out starts from the edge again. Only fading, it stays where the finger left it.
 	const { transform } = dialogEl.style;
 	settle();
-	if (matchMedia('(prefers-reduced-motion: reduce)').matches) dialogEl.style.transform = transform;
+	if (reducedMotion()) dialogEl.style.transform = transform;
 	closedHere = true;
 	dialogEl.close();
 	leave();
