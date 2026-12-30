@@ -110,6 +110,70 @@ test('a late answer does not undo a cancel', async ({ page, request }) => {
 	expect(seen).toEqual([expect.stringContaining('error=access_denied')]);
 });
 
+test('a code that comes while cancelling is not used', async ({ page, request }) => {
+	await phoneOf(request);
+	const status = Promise.withResolvers<void>();
+	const cancel = Promise.withResolvers<void>();
+	const asked = Promise.withResolvers<void>();
+	const seen: string[] = [];
+	await page.route('**/api/oauth/authorize/status*', async (route) => {
+		asked.resolve();
+		await status.promise;
+		await route.fulfill({ json: { state: 'done', location: `${CALLBACK}?code=late` } });
+	});
+	await page.route('**/api/oauth/authorize/cancel*', async (route) => {
+		await cancel.promise;
+		await route.fulfill({
+			json: { state: 'done', location: `${CALLBACK}?error=access_denied` },
+		});
+	});
+	await page.context().unroute(`${CALLBACK}*`);
+	await page.context().route(`${CALLBACK}*`, (route) => {
+		seen.push(new URL(route.request().url()).search);
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto(address());
+	await asked.promise;
+	const cancelling = page.waitForRequest('**/api/oauth/authorize/cancel*');
+	await page.getByRole('button', { name: 'Cancel' }).tap();
+	await cancelling;
+	const answered = page.waitForResponse('**/api/oauth/authorize/status*');
+	status.resolve();
+	await answered;
+	await page.waitForTimeout(500);
+	cancel.resolve();
+	await expect.poll(() => seen).toEqual(['?error=access_denied']);
+});
+
+test('cancelling that fails leaves the page asking', async ({ page, request }) => {
+	await phoneOf(request);
+	let failed = false;
+	await page.route('**/api/oauth/authorize/cancel*', async (route) => {
+		failed = true;
+		await route.abort();
+	});
+	await page.route('**/api/oauth/authorize/status*', (route) =>
+		route.fulfill({
+			json: failed ? { state: 'done', location: `${CALLBACK}?code=x` } : { state: 'waiting' },
+		}),
+	);
+	await page.goto(address());
+	await page.getByRole('button', { name: 'Cancel' }).tap();
+	await expect(title(page)).toHaveText('Back in the agent', { timeout: 8000 });
+});
+
+test('a request that never gets an answer does not stop the page', async ({ page, request }) => {
+	await phoneOf(request);
+	let asked = 0;
+	await page.route('**/api/oauth/authorize/status*', async (route) => {
+		asked++;
+		if (asked > 1) await route.fulfill({ json: { state: 'expired' } });
+	});
+	await page.goto(address());
+	await expect(page.getByText('This number ran out.')).toBeVisible({ timeout: 16_000 });
+	expect(asked).toBe(2);
+});
+
 test('it asks at once when it is seen again, and a lost signal does not stop it', async ({
 	page,
 	request,
@@ -195,6 +259,23 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await page.reload();
 				await expect(page.getByText(/ran out|venceu/)).toBeVisible();
 				await check('expired');
+				await page.unroute('**/api/oauth/authorize/status*');
+				await page.route('**/api/oauth/authorize/status*', (route) =>
+					route.fulfill({ json: { state: 'done', location: `${CALLBACK}?code=x` } }),
+				);
+				await page.context().unroute(`${CALLBACK}*`);
+				await page.context().route(`${CALLBACK}*`, (route) => route.fulfill({ status: 204 }));
+				await page.goto(address());
+				await expect(page.getByText(/^(Done|Pronto)\./)).toBeVisible();
+				await check('done');
+				// More than 10, because new 15 minutes may begin in between.
+				let status = 200;
+				for (let i = 0; i < 25 && status !== 429; i++) {
+					status = (await page.request.get(address())).status();
+				}
+				await page.goto(address());
+				await expect(title(page)).toHaveText(/^(Too many tries|Tentativas demais)/);
+				await check('too many');
 				await page.goto(address({ redirect_uri: 'https://evil.example/' }));
 				await expect(title(page)).toHaveText(/^(This app can’t connect|Este app não pode)/);
 				await check('unknown app');

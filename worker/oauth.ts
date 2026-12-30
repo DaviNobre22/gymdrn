@@ -4,9 +4,10 @@ import type { Hono } from 'hono';
 import {
 	type AppContext,
 	addressKey,
-	checkAttemptLimit,
 	countAttempt,
+	countAttemptPair,
 	type Env,
+	IDLE_TTL_MS,
 	limitBody,
 	SMALL_BODY_BYTES,
 } from './accounts';
@@ -21,10 +22,10 @@ const APPROVAL_TTL_MS = 10 * MINUTE_MS;
 const CODE_TTL_MS = 2 * MINUTE_MS;
 const ACCESS_TTL_MS = 60 * MINUTE_MS;
 const ACCESS_TTL_SECONDS = ACCESS_TTL_MS / 1000;
-export const IDLE_TTL_MS = 90 * DAY_MS;
 
 const AUTHORIZE_MAX_ATTEMPTS = 10;
 const AUTHORIZE_TOTAL_MAX_ATTEMPTS = 30;
+const RENEW_MAX_ATTEMPTS = 20;
 const MAX_STATE_LENGTH = 1000;
 const MAX_NUMBER_RETRIES = 5;
 const UINT32_NUMBER_LIMIT = 4_294_000_000;
@@ -307,19 +308,16 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 		}
 	}
 
-	const totalCheck = await checkAttemptLimit(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
-	if (!totalCheck.allowed) return tooManyPage(lang, totalCheck.retryAfter);
-
-	const limit = await countAttempt(
+	const limit = await countAttemptPair(
 		c.env,
-		`oauth:${addressKey(c.req.header('CF-Connecting-IP'))}`,
+		{ key: 'oauth:all', maxAttempts: AUTHORIZE_TOTAL_MAX_ATTEMPTS },
+		{
+			key: `oauth:${addressKey(c.req.header('CF-Connecting-IP'))}`,
+			maxAttempts: AUTHORIZE_MAX_ATTEMPTS,
+		},
 		now,
-		AUTHORIZE_MAX_ATTEMPTS,
 	);
 	if (!limit.allowed) return tooManyPage(lang, limit.retryAfter);
-
-	const totalLimit = await countAttempt(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
-	if (!totalLimit.allowed) return tooManyPage(lang, totalLimit.retryAfter);
 
 	await c.env.DB.prepare('DELETE FROM agent_requests WHERE expires_at <= ?')
 		.bind(now - DAY_MS)
@@ -560,7 +558,15 @@ async function exchangeCode(
 		req.userId,
 	);
 
-	const [claimResult] = await c.env.DB.batch([claim, createAgent]);
+	const deleteIdle = c.env.DB.prepare(
+		`DELETE FROM agents
+		 WHERE user_id = ? AND last_seen_at <= ?
+		   AND EXISTS (
+		     SELECT 1 FROM agent_requests WHERE id = ? AND agent_id = ? AND user_id = ?
+		   )`,
+	).bind(req.userId, now - IDLE_TTL_MS, req.id, agentId, req.userId);
+
+	const [claimResult] = await c.env.DB.batch([claim, createAgent, deleteIdle]);
 	if ((claimResult?.meta.changes ?? 0) !== 1) return oauthError('invalid_grant');
 
 	return tokenAnswer(accessToken, ACCESS_TTL_SECONDS, refreshToken);
@@ -588,6 +594,43 @@ const agentColumns = {
 	renewSalt: schema.agents.renewSalt,
 };
 
+async function limitRenewal(c: AppContext, userId: string, now: number): Promise<Response | null> {
+	const limit = await countAttempt(c.env, `renew:${userId}`, now, RENEW_MAX_ATTEMPTS);
+	if (limit.allowed) return null;
+	return new Response(JSON.stringify({ error: 'temporarily_unavailable' }), {
+		status: 429,
+		headers: {
+			'Content-Type': 'application/json; charset=UTF-8',
+			'Cache-Control': 'no-store',
+			'Retry-After': String(limit.retryAfter),
+		},
+	});
+}
+
+async function replayFromSalt(
+	agent: AgentRow,
+	oldToken: string,
+	clientId: string,
+	now: number,
+	cutoff: number,
+): Promise<Response | null> {
+	if (
+		agent.clientId !== clientId ||
+		agent.lastSeenAt <= cutoff ||
+		agent.renewSalt === null ||
+		agent.tokenExpiresAt === null ||
+		agent.refreshHash === null
+	) {
+		return null;
+	}
+	const remainingMs = agent.tokenExpiresAt - now;
+	if (remainingMs < MINUTE_MS) return null;
+	const derived = await deriveTokens(agent.renewSalt, oldToken);
+	const derivedHash = await sha256Hex(derived.refreshToken);
+	if (!timingSafeEqual(derivedHash, agent.refreshHash)) return null;
+	return tokenAnswer(derived.accessToken, Math.floor(remainingMs / 1000), derived.refreshToken);
+}
+
 async function answerFromPrevious(
 	c: AppContext,
 	agent: AgentRow,
@@ -607,11 +650,11 @@ async function answerFromPrevious(
 		return oauthError('invalid_grant');
 	}
 
-	const remainingMs = agent.tokenExpiresAt - now;
-	if (remainingMs >= MINUTE_MS) {
-		const { accessToken, refreshToken } = await deriveTokens(agent.renewSalt, oldToken);
-		return tokenAnswer(accessToken, Math.floor(remainingMs / 1000), refreshToken);
-	}
+	const replay = await replayFromSalt(agent, oldToken, clientId, now, cutoff);
+	if (replay) return replay;
+
+	const refused = await limitRenewal(c, agent.userId, now);
+	if (refused) return refused;
 
 	const newSalt = makeSecret();
 	const { accessToken, refreshToken } = await deriveTokens(newSalt, oldToken);
@@ -646,20 +689,10 @@ async function answerFromPrevious(
 		.select(agentColumns)
 		.from(schema.agents)
 		.where(and(eq(schema.agents.id, agent.id), eq(schema.agents.userId, agent.userId)));
-	if (
-		!latest ||
-		latest.previousRefreshHash !== oldHash ||
-		latest.clientId !== clientId ||
-		latest.lastSeenAt <= cutoff ||
-		latest.renewSalt === null ||
-		latest.tokenExpiresAt === null
-	) {
-		return oauthError('invalid_grant');
-	}
-	const latestRemaining = latest.tokenExpiresAt - now;
-	if (latestRemaining < MINUTE_MS) return oauthError('invalid_grant');
-	const derived = await deriveTokens(latest.renewSalt, oldToken);
-	return tokenAnswer(derived.accessToken, Math.floor(latestRemaining / 1000), derived.refreshToken);
+	if (!latest) return oauthError('invalid_grant');
+	return (
+		(await replayFromSalt(latest, oldToken, clientId, now, cutoff)) ?? oauthError('invalid_grant')
+	);
 }
 
 async function renewToken(c: AppContext, params: URLSearchParams, now: number): Promise<Response> {
@@ -680,6 +713,8 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 		if (byCurrent.clientId !== clientId || byCurrent.lastSeenAt <= cutoff) {
 			return oauthError('invalid_grant');
 		}
+		const refused = await limitRenewal(c, byCurrent.userId, now);
+		if (refused) return refused;
 		const newSalt = makeSecret();
 		const { accessToken, refreshToken } = await deriveTokens(newSalt, oldToken);
 		const [accessHash, refreshHash] = await Promise.all([
@@ -714,6 +749,9 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 			.from(schema.agents)
 			.where(and(eq(schema.agents.id, byCurrent.id), eq(schema.agents.userId, byCurrent.userId)));
 		if (!latest) return oauthError('invalid_grant');
+		// The winner may already have used the new tokens, which clears previous_refresh_hash.
+		const replay = await replayFromSalt(latest, oldToken, clientId, now, cutoff);
+		if (replay) return replay;
 		return answerFromPrevious(c, latest, oldToken, oldHash, clientId, now, cutoff);
 	}
 
