@@ -25,7 +25,7 @@ export interface Session {
 }
 
 export const LAST_SEEN_INTERVAL_MS = 60 * 60 * 1000;
-const SMALL_BODY_BYTES = 10 * 1024;
+export const SMALL_BODY_BYTES = 10 * 1024;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -113,7 +113,7 @@ function expandIpv6(address: string): string[] | null {
 	return [...left, ...Array<string>(missing).fill('0'), ...right];
 }
 
-function addressKey(raw: string | undefined): string {
+export function addressKey(raw: string | undefined): string {
 	const value = raw?.trim();
 	if (!value) return 'unknown';
 	if (!value.includes(':')) return value;
@@ -143,11 +143,35 @@ function parseSignIn(raw: unknown): SignInRequest | null {
 	return { code, token, phone: phone.trim(), userId };
 }
 
-async function countAttempt(
+type AttemptResult = { allowed: true } | { allowed: false; retryAfter: number };
+
+function retryAfterSeconds(resetsAt: number, now: number): number {
+	return Math.max(1, Math.ceil((resetsAt - now) / 1000));
+}
+
+export async function checkAttemptLimit(
 	env: Env,
 	key: string,
 	now: number,
-): Promise<{ allowed: true } | { allowed: false; retryAfter: number }> {
+	maxAttempts = MAX_ATTEMPTS,
+): Promise<AttemptResult> {
+	const db = drizzle(env.DB, { schema });
+	const [existing] = await db
+		.select({ count: schema.attempts.count, resetsAt: schema.attempts.resetsAt })
+		.from(schema.attempts)
+		.where(eq(schema.attempts.key, key));
+	if (existing && existing.resetsAt > now && existing.count >= maxAttempts) {
+		return { allowed: false, retryAfter: retryAfterSeconds(existing.resetsAt, now) };
+	}
+	return { allowed: true };
+}
+
+export async function countAttempt(
+	env: Env,
+	key: string,
+	now: number,
+	maxAttempts = MAX_ATTEMPTS,
+): Promise<AttemptResult> {
 	const db = drizzle(env.DB, { schema });
 	const resetsAt = now + ATTEMPT_WINDOW_MS;
 	// setWhere prevents any write once the address is blocked in the current window.
@@ -160,7 +184,7 @@ async function countAttempt(
 				count: sql`CASE WHEN ${schema.attempts.resetsAt} <= ${now} THEN 1 ELSE ${schema.attempts.count} + 1 END`,
 				resetsAt: sql`CASE WHEN ${schema.attempts.resetsAt} <= ${now} THEN ${resetsAt} ELSE ${schema.attempts.resetsAt} END`,
 			},
-			setWhere: sql`${schema.attempts.resetsAt} <= ${now} OR ${schema.attempts.count} < ${MAX_ATTEMPTS}`,
+			setWhere: sql`${schema.attempts.resetsAt} <= ${now} OR ${schema.attempts.count} < ${maxAttempts}`,
 		})
 		.returning({ count: schema.attempts.count, resetsAt: schema.attempts.resetsAt });
 
@@ -169,8 +193,10 @@ async function countAttempt(
 			.select({ resetsAt: schema.attempts.resetsAt })
 			.from(schema.attempts)
 			.where(eq(schema.attempts.key, key));
-		const remaining = existing ? existing.resetsAt - now : ATTEMPT_WINDOW_MS;
-		return { allowed: false, retryAfter: Math.max(1, Math.ceil(remaining / 1000)) };
+		return {
+			allowed: false,
+			retryAfter: retryAfterSeconds(existing?.resetsAt ?? resetsAt, now),
+		};
 	}
 
 	await db.delete(schema.attempts).where(lte(schema.attempts.resetsAt, now));

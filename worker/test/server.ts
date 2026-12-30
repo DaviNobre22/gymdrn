@@ -120,6 +120,7 @@ export async function startServer() {
 	}
 
 	return {
+		app,
 		env,
 		DB,
 		call,

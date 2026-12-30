@@ -56,8 +56,42 @@ export const agents = sqliteTable(
 		tokenHash: text('token_hash').notNull().unique(),
 		createdAt: integer('created_at').notNull(),
 		lastSeenAt: integer('last_seen_at').notNull(),
+		clientId: text('client_id'),
+		tokenExpiresAt: integer('token_expires_at'),
+		refreshHash: text('refresh_hash').unique(),
+		previousRefreshHash: text('previous_refresh_hash'),
+		renewSalt: text('renew_salt'),
 	},
-	(table) => [index('agents_user_idx').on(table.userId)],
+	(table) => [
+		index('agents_user_idx').on(table.userId),
+		index('agents_prev_refresh_idx').on(table.previousRefreshHash),
+	],
+);
+
+export const agentRequests = sqliteTable(
+	'agent_requests',
+	{
+		id: text('id').primaryKey(),
+		browserHash: text('browser_hash').notNull().unique(),
+		queryHash: text('query_hash').notNull(),
+		number: text('number').notNull().unique(),
+		clientId: text('client_id').notNull(),
+		redirectUri: text('redirect_uri').notNull(),
+		codeChallenge: text('code_challenge').notNull(),
+		state: text('state'),
+		userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+		status: text('status').notNull(),
+		codeHash: text('code_hash').unique(),
+		codeExpiresAt: integer('code_expires_at'),
+		agentId: text('agent_id'),
+		createdAt: integer('created_at').notNull(),
+		expiresAt: integer('expires_at').notNull(),
+		approvedAt: integer('approved_at'),
+	},
+	(table) => [
+		index('agent_requests_expires_idx').on(table.expiresAt),
+		index('agent_requests_user_idx').on(table.userId),
+	],
 );
 
 export const records = sqliteTable(
