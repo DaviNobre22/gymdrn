@@ -168,11 +168,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				const look = await message.evaluate((element) => {
 					const bar = document.querySelector('nav.glass, section.glass');
 					const box = element.getBoundingClientRect();
-					const { backgroundColor, backdropFilter } = getComputedStyle(element);
+					const { backgroundColor, backdropFilter, boxShadow } = getComputedStyle(element);
 					return {
 						gap: (bar?.getBoundingClientRect().top ?? 0) - box.bottom,
 						background: backgroundColor,
 						backdropFilter,
+						shadow: boxShadow,
 						page: getComputedStyle(document.body).color,
 						icons: element.querySelectorAll('svg').length,
 					};
@@ -181,6 +182,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				// Solid and the other way round from the page: glass is only for what stays.
 				expect(look.background).toBe(look.page);
 				expect(look.backdropFilter).toBe('none');
+				// On a dark page it would fall as a grey band on the message below.
+				if (colorScheme === 'dark') expect(look.shadow).toMatch(/^none$|rgba\(\d+, \d+, \d+, 0\)/);
 				expect(look.icons, 'its kind is not only told by words').toBeGreaterThan(0);
 				if (action) {
 					const control = message.locator('button, a').filter({ hasText: action });
@@ -189,7 +192,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 						height: element.getBoundingClientRect().height,
 						width: element.getBoundingClientRect().width,
 					}));
-					expect(filled, 'the button looks like one').toBe(true);
+					// Putting a message away must not look like the thing to do.
+					expect(filled, 'what to do looks like a button').toBe(action !== 'Dismiss');
 					expect(Math.min(height, width)).toBeGreaterThanOrEqual(48);
 				}
 				const { violations } = await scan(page);
@@ -396,6 +400,46 @@ test('a start that failed can be put away', async ({ page }) => {
 	}
 });
 
+for (const path of ['/history/past', '/routines/routine']) {
+	test(`an Undo that failed is one message, that tries again (${path})`, async ({ page }) => {
+		await shortMessages(page);
+		await limitWrites(page);
+		await seed(page);
+		await page.goto(path);
+		const rows = main(page)
+			.getByRole('region', { name: 'Barbell Squat' })
+			.getByRole('button', { name: /80 kg/ });
+		await expect(rows).toHaveCount(3);
+		await rows.first().tap();
+		await inSheet(page, 'Remove set').tap();
+		await expect(button(page, 'Undo')).toBeVisible();
+		await setFull(page, true);
+		await button(page, 'Undo').tap();
+		const problem = main(page).getByRole('alert');
+		await expect(problem).toHaveText('Couldn’t undo.');
+		await expect(messages(page)).toHaveCount(1);
+		// It stays true for as long as it is on screen.
+		await page.waitForTimeout(STAY_MS + 500);
+		await expect(problem).toBeVisible();
+		await setFull(page, false);
+
+		// Another change that is saved shows the Undo again, for its usual time.
+		await rows.first().tap();
+		await page.getByRole('dialog').getByRole('textbox', { name: 'Reps' }).fill('9');
+		await inSheet(page, 'Save').tap();
+		await expect(problem).toHaveCount(0);
+		await expect(button(page, 'Undo')).toBeVisible();
+		await setFull(page, true);
+		await button(page, 'Undo').tap();
+		await expect(problem).toHaveText('Couldn’t undo.');
+		await setFull(page, false);
+		await button(page, 'Try again').tap();
+		await expect(rows).toHaveCount(3);
+		await expect(rows.first()).toBeFocused();
+		await expect(messages(page)).toHaveCount(0);
+	});
+}
+
 test('messages together never cover each other, nor the end of the page', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 780 });
 	await limitWrites(page);
@@ -405,7 +449,7 @@ test('messages together never cover each other, nor the end of the page', async 
 	await inSheet(page, 'Remove exercise').tap();
 	await expect(button(page, 'Undo')).toBeVisible();
 	await setFull(page, true);
-	await button(page, 'Undo').tap();
+	await button(page, 'Add set').first().tap();
 	await expect(main(page).getByRole('alert')).toBeVisible();
 	await endRestIn(page, 100);
 	await expect(messages(page)).toHaveCount(3);
@@ -434,11 +478,12 @@ test('all messages fade out where they are when their screen is left', async ({ 
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await limitWrites(page);
 	await seed(page);
-	await page.goto('/history/past');
+	await page.goto('/routines/routine');
 	await main(page).getByRole('button', { name: /80 kg/ }).first().tap();
 	await inSheet(page, 'Remove set').tap();
+	await expect(button(page, 'Undo')).toBeVisible();
 	await setFull(page, true);
-	await button(page, 'Undo').tap();
+	await button(page, 'Add set').first().tap();
 	await expect(main(page).getByRole('alert')).toBeVisible();
 	await still(page);
 	const seen = await page.evaluate(async () => {

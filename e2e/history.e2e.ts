@@ -359,13 +359,11 @@ test('a change that could not be saved says so, keeps what was typed, and works 
 	await expect(undo).toBeFocused();
 	await setFull(page, true);
 	await undo.tap();
-	await expect(main(page).getByRole('alert')).toContainText(text);
-	// Longer than Undo is normally offered: what the message says must stay true.
+	await expect(main(page).getByRole('alert')).toHaveText('Couldn’t undo.');
+	// Longer than Undo is normally offered: what the message offers must stay true.
 	await page.waitForTimeout(8500);
-	await expect(undo).toBeVisible();
-	await expect(main(page).getByRole('alert')).toContainText(text);
 	await setFull(page, false);
-	await undo.tap();
+	await page.getByRole('button', { name: 'Try again' }).tap();
 	await expect(edit(page, 2, '100 kg × 6')).toBeVisible();
 	await expect(main(page).getByRole('alert')).toHaveCount(0);
 });
