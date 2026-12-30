@@ -13,7 +13,7 @@ type Frame = {
 	left: number;
 	opacity: number;
 	/** What the screen is made of, top to bottom, without what floats on it. */
-	parts: { left: number; opacity: number }[];
+	parts: { left: number; opacity: number; onItsOwn: boolean }[];
 	skeleton: boolean;
 	bar: string;
 	toast: number | null;
@@ -36,6 +36,10 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 			const frames: Frame[] = [];
 			const from = location.pathname;
 			let start = 0;
+			// Grey shapes, and what takes their place, fade by themselves once the screen is there.
+			const known = new Set<Element>();
+			const swapped = new Set<Element>();
+			let hadShapes = false;
 			const look = () => {
 				const heading = document.querySelector('h1');
 				if (heading && location.pathname !== from) {
@@ -46,15 +50,26 @@ async function watch(page: Page, act: () => Promise<unknown>): Promise<Frame[]> 
 					}
 					const bar = document.querySelector('.tab-bar')?.getBoundingClientRect();
 					const root = document.documentElement;
+					const parts = [...document.querySelectorAll('main > :not(.fixed, dialog)')];
+					const shapes = document.querySelector('main > [data-skeleton]');
+					for (const part of parts) {
+						if (part === shapes || (hadShapes && !shapes && !known.has(part))) swapped.add(part);
+						known.add(part);
+					}
+					hadShapes = !!shapes;
 					frames.push({
 						at: performance.now() - start,
 						path: location.pathname,
 						title: heading.textContent?.trim() ?? '',
 						left: heading.getBoundingClientRect().left,
 						opacity,
-						parts: [...document.querySelectorAll('main > :not(.fixed, dialog)')].map((part) => {
+						parts: parts.map((part) => {
 							const { transform, opacity } = getComputedStyle(part);
-							return { left: new DOMMatrixReadOnly(transform).m41, opacity: Number(opacity) };
+							return {
+								left: new DOMMatrixReadOnly(transform).m41,
+								opacity: Number(opacity),
+								onItsOwn: swapped.has(part),
+							};
 						}),
 						skeleton: !!document.querySelector('[data-skeleton]'),
 						bar: `${bar?.left} ${bar?.top}`,
@@ -90,6 +105,7 @@ function expectAsOne(frames: Frame[]) {
 	for (const { parts } of frames) {
 		for (const part of parts) {
 			expect(part.left, 'the screen moves as one').toBeCloseTo(parts[0]?.left ?? 0, 1);
+			if (part.onItsOwn) continue;
 			expect(part.opacity, 'the screen fades as one').toBeCloseTo(parts[0]?.opacity ?? 0, 1);
 		}
 	}

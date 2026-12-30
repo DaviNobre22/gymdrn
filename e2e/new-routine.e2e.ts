@@ -135,6 +135,7 @@ test('the bar of the new routine has the place and size of the main bar', async 
 	await page.goto('/');
 	const before = await mainBar(page).boundingBox();
 	await begin(page);
+	await still(page);
 	const save = await button(page, 'Save routine').boundingBox();
 	const discard = await button(page, 'Discard').boundingBox();
 	if (!before || !save || !discard) throw new Error('A bar is missing');

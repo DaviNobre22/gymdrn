@@ -1,5 +1,4 @@
 <script lang="ts">
-import { tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import type { Result } from '#lib/routines/editor.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -45,12 +44,12 @@ export function close(): void {
 	sheet?.close();
 }
 
-async function askDelete(): Promise<void> {
+function askDelete(): void {
 	nameError = false;
 	saveError = false;
-	confirmingDelete = true;
-	await tick();
-	sheet?.focusTitle();
+	void sheet?.change(() => {
+		confirmingDelete = true;
+	});
 }
 
 async function handleSave(event: SubmitEvent): Promise<void> {

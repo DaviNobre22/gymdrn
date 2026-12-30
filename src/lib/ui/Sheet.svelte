@@ -1,5 +1,6 @@
 <script lang="ts">
-import { onDestroy, type Snippet } from 'svelte';
+import { onDestroy, type Snippet, tick } from 'svelte';
+import { EASE, fadeIn, reducedMotion } from './bar.ts';
 
 let {
 	title,
@@ -52,13 +53,34 @@ export function focusTitle(): void {
 	titleEl?.focus({ preventScroll: true });
 }
 
+/** Swap what the sheet asks, keeping the new controls in place from the first frame. */
+export async function change(update: () => void): Promise<void> {
+	const oldHeight = dialogEl?.getBoundingClientRect().height ?? 0;
+	update();
+	await tick();
+	focusTitle();
+	if (!dialogEl?.open) return;
+	if (titleEl) fadeIn(titleEl);
+	for (const child of dialogEl.children) {
+		if (child !== headerEl) fadeIn(child);
+	}
+	const diff = oldHeight - dialogEl.getBoundingClientRect().height;
+	if (diff > 0 && headerEl && !reducedMotion()) {
+		const pad = Number.parseFloat(getComputedStyle(headerEl).paddingBottom);
+		headerEl.animate([{ paddingBottom: `${pad + diff}px` }, { paddingBottom: `${pad}px` }], {
+			duration: 220,
+			easing: EASE,
+		});
+	}
+}
+
 /** Closes after an action. The action decides where the focus goes. */
 export function close(): void {
 	if (!dialogEl?.open) return;
 	// Sliding out starts from the edge again. Only fading, it stays where the finger left it.
 	const { transform } = dialogEl.style;
 	settle();
-	if (matchMedia('(prefers-reduced-motion: reduce)').matches) dialogEl.style.transform = transform;
+	if (reducedMotion()) dialogEl.style.transform = transform;
 	closedHere = true;
 	dialogEl.close();
 	leave();

@@ -1,5 +1,4 @@
 <script lang="ts">
-import { tick } from 'svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
@@ -45,8 +44,7 @@ $effect(() => {
 // A set was saved after the question: ask again, now with that set counted.
 $effect(() => {
 	if (!isDiscarding || busy || doneCount <= doneWhenAsked) return;
-	isDiscarding = false;
-	void tick().then(() => sheet?.focusTitle());
+	void sheet?.change(() => (isDiscarding = false));
 });
 
 export function open(trigger?: HTMLElement | null): void {
@@ -58,13 +56,13 @@ export function open(trigger?: HTMLElement | null): void {
 	sheet?.open(trigger);
 }
 
-async function askDiscard(): Promise<void> {
+function askDiscard(): void {
 	discardError = false;
 	doneWhenAsked = doneCount;
-	isDiscarding = true;
 	// The button that had the focus is gone.
-	await tick();
-	sheet?.focusTitle();
+	void sheet?.change(() => {
+		isDiscarding = true;
+	});
 }
 
 async function confirmFinish(event: SubmitEvent): Promise<void> {

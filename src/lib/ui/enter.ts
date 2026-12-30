@@ -1,3 +1,5 @@
+import { EASE, reducedMotion } from './bar.ts';
+
 export type EnterKind = 'in' | 'out' | 'fade';
 
 export type EnterChange = {
@@ -20,7 +22,6 @@ type Running = {
 };
 
 const TABS = new Set(['/', '/exercises', '/history', '/settings']);
-const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const SLIDE_PX = 16;
 
 let currentBack: Back | undefined;
@@ -83,7 +84,7 @@ function start(state: Running, element: Element): Animation | undefined {
 }
 
 function makeEntrance(kind: EnterKind): Running {
-	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const reduced = reducedMotion();
 	const keyframes: Keyframe[] =
 		kind === 'fade' || reduced
 			? [{ opacity: 0 }, { opacity: 1 }]

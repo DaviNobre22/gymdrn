@@ -617,6 +617,27 @@ test('a set removed while the last message fades out gets its own Undo, for the 
 	await settled();
 });
 
+test('an exercise that could not be added is not brought back by an Undo that is fading out', async () => {
+	failing = () => true;
+	hold();
+	const adding = store.addExercise(exercise('squat'));
+	while (!store.setsByExercise.squat) await turn();
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	try {
+		store.removeExercise('squat');
+		vi.advanceTimersByTime(8100);
+		expect(store.undoItem).toBeNull();
+		release();
+		expect(await adding).toBe(false);
+		expect(store.undo()).toBeNull();
+		expect(store.workout?.exerciseIds).toEqual([]);
+	} finally {
+		vi.useRealTimers();
+	}
+	failing = () => false;
+	await settled();
+});
+
 test('typed numbers that could not be saved are not a mark that failed', async () => {
 	await store.addExercise(exercise('squat'));
 	failing = () => true;
