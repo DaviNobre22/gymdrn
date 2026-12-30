@@ -441,6 +441,209 @@ for (const path of ['/history/past', '/routines/routine']) {
 	});
 }
 
+for (const [action, says] of [
+	['Add set', 'Couldn’t save. Nothing was lost: try again.'],
+	['Start Pull', 'Couldn’t start a workout. Try again.'],
+] as const) {
+	test(`an Undo that failed is still there after "${action}" fails too`, async ({ page }) => {
+		await limitWrites(page);
+		await seed(page, { open: false });
+		await page.goto('/routines/routine');
+		const rows = main(page)
+			.getByRole('region', { name: 'Barbell Squat' })
+			.getByRole('button', { name: /80 kg/ });
+		await rows.first().tap();
+		await inSheet(page, 'Remove set').tap();
+		await expect(rows).toHaveCount(2);
+		await setFull(page, true);
+		await button(page, 'Undo').tap();
+		const problem = main(page).getByRole('alert');
+		await expect(problem).toHaveText('Couldn’t undo.');
+		await button(page, action).first().tap();
+		await expect(problem).toHaveText(says);
+		await button(page, 'Dismiss').tap();
+		await expect(problem).toHaveText('Couldn’t undo.');
+		await setFull(page, false);
+		await button(page, 'Try again').tap();
+		await expect(rows).toHaveCount(3);
+		await expect(messages(page)).toHaveCount(0);
+	});
+}
+
+test('Try again also saves a set whose Done failed meanwhile', async ({ page }) => {
+	await limitWrites(page);
+	await seed(page);
+	await page.goto('/');
+	const squat = main(page).getByRole('region', { name: 'Barbell Squat' });
+	const done = squat.getByRole('button', { name: 'Done', exact: true }).first();
+	await expect(done).toBeVisible();
+	await setFull(page, true);
+	await button(page, 'Add set').first().tap();
+	await expect(messages(page)).toHaveCount(1);
+	await done.tap();
+	const failed = squat.getByRole('alert');
+	await expect(failed).toHaveText('Couldn’t save this set. Try again.');
+	await expect(done).toHaveAttribute('aria-pressed', 'false');
+	await setFull(page, false);
+	// The Dock offers it too, for that set alone.
+	await messages(page).getByRole('button', { name: 'Try again' }).tap();
+	await expect(done).toHaveAttribute('aria-pressed', 'true');
+	await expect(failed).toHaveCount(0);
+	await expect(messages(page)).toHaveCount(0);
+	await page.reload();
+	await expect(done).toHaveAttribute('aria-pressed', 'true');
+	await expect(squat.getByRole('group')).toHaveCount(4);
+});
+
+test('a Done that failed keeps saying so when something else is saved', async ({ page }) => {
+	await limitWrites(page);
+	await seed(page);
+	await page.goto('/');
+	const squat = main(page).getByRole('region', { name: 'Barbell Squat' });
+	const done = squat.getByRole('button', { name: 'Done', exact: true }).first();
+	await expect(done).toBeVisible();
+	await setFull(page, true);
+	await done.tap();
+	const failed = squat.getByRole('alert');
+	await expect(failed).toBeVisible();
+	await setFull(page, false);
+	await button(page, 'Add set').first().tap();
+	await expect(squat.getByRole('group')).toHaveCount(4);
+	await page.waitForTimeout(500);
+	await expect(failed).toBeVisible();
+	await done.tap();
+	await expect(done).toHaveAttribute('aria-pressed', 'true');
+	await expect(failed).toHaveCount(0);
+});
+
+test('Try again tapped twice leaves nothing behind', async ({ page }) => {
+	await limitWrites(page);
+	await seed(page);
+	await page.goto('/');
+	const squat = main(page).getByRole('region', { name: 'Barbell Squat' });
+	await setFull(page, true);
+	await button(page, 'Add set').first().tap();
+	await expect(button(page, 'Try again')).toBeVisible();
+	await setFull(page, false);
+	const again = await button(page, 'Try again').elementHandle();
+	await again?.evaluate((element: HTMLElement) => element.click());
+	await expect(messages(page)).toHaveCount(0);
+	await again?.evaluate((element: HTMLElement) => element.click());
+	await setFull(page, true);
+	await squat.getByRole('button', { name: 'Done', exact: true }).first().tap();
+	await expect(squat.getByRole('alert')).toBeVisible();
+	// Its own row tells it.
+	await expect(messages(page)).toHaveCount(0);
+});
+
+for (const path of ['/history/past', '/routines/routine']) {
+	test(`the focus never gets lost with a message (${path})`, async ({ page }) => {
+		await limitWrites(page);
+		await seed(page);
+		await page.goto(path);
+		await main(page)
+			.getByRole('region', { name: 'Barbell Squat' })
+			.getByRole('button', { name: /80 kg/ })
+			.first()
+			.tap();
+		await inSheet(page, 'Remove set').tap();
+		await expect(button(page, 'Undo')).toBeFocused();
+		await setFull(page, true);
+		await page.keyboard.press('Enter');
+		await expect(button(page, 'Try again')).toBeFocused();
+		if (path === '/history/past') return;
+		await button(page, 'Add set').first().tap();
+		await button(page, 'Dismiss').focus();
+		await page.keyboard.press('Enter');
+		await expect(button(page, 'Try again')).toBeFocused();
+	});
+}
+
+test('the focus goes to the title once a message is put away', async ({ page }) => {
+	await limitWrites(page);
+	await seed(page);
+	await page.goto('/');
+	const title = page.getByRole('heading', { level: 1 });
+	await setFull(page, true);
+	await button(page, 'Add set').first().tap();
+	await button(page, 'Try again').focus();
+	await setFull(page, false);
+	await page.keyboard.press('Enter');
+	await expect(messages(page)).toHaveCount(0);
+	await expect(title).toBeFocused();
+
+	await page.goto('/routines/routine');
+	await expect(button(page, 'Add set').first()).toBeVisible();
+	await setFull(page, true);
+	await button(page, 'Add set').first().tap();
+	await button(page, 'Dismiss').focus();
+	await page.keyboard.press('Enter');
+	await expect(messages(page)).toHaveCount(0);
+	await expect(title).toBeFocused();
+	// Focus that was somewhere else stays there.
+	await button(page, 'Add set').first().tap();
+	await expect(button(page, 'Dismiss')).toBeVisible();
+	await button(page, 'Add set').first().focus();
+	await button(page, 'Dismiss').evaluate((element: HTMLElement) => element.click());
+	await expect(messages(page)).toHaveCount(0);
+	await expect(button(page, 'Add set').first()).toBeFocused();
+});
+
+for (const [width, percent] of [
+	[320, 130],
+	[320, 200],
+	[360, 150],
+	[412, 200],
+] as const) {
+	test(`with text at ${percent}% a message fits ${width} px, button and all`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 640 });
+		await page.addInitScript(() => localStorage.setItem('language', 'pt'));
+		await limitWrites(page);
+		await seed(page);
+		await addLong(page);
+		await page.goto('/');
+		await page.addStyleTag({ content: `html { font-size: ${percent}% }` });
+		const fits = async (name: string) => {
+			await still(page);
+			const message = messages(page);
+			await expect(message).toHaveCount(1);
+			await expect(message).toBeInViewport({ ratio: 1 });
+			await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+			const words = await message
+				.locator('p')
+				.filter({ visible: true })
+				.evaluate((element) => {
+					const { width } = element.getBoundingClientRect();
+					const cut = element.scrollWidth > element.clientWidth + 1;
+					return { cut, letters: width / Number.parseFloat(getComputedStyle(element).fontSize) };
+				});
+			expect(words.cut).toBe(false);
+			expect(words.letters, 'a few letters on each line').toBeGreaterThan(5);
+		};
+		await removeLong(page, 'pt');
+		await fits('Desfazer');
+		await page.reload();
+		await page.addStyleTag({ content: `html { font-size: ${percent}% }` });
+		await expect(button(page, 'Adicionar série').first()).toBeVisible();
+		await setFull(page, true);
+		await button(page, 'Adicionar série').first().tap();
+		await fits('Tentar de novo');
+	});
+}
+
+test('in forced colours what to do still looks like a button', async ({ page }) => {
+	await page.emulateMedia({ forcedColors: 'active' });
+	await seed(page);
+	await page.goto('/');
+	await removeSet(page);
+	await still(page);
+	expect(
+		await button(page, 'Undo').evaluate((element) =>
+			Number.parseFloat(getComputedStyle(element).borderTopWidth),
+		),
+	).toBeGreaterThan(0);
+});
+
 test('messages together never cover each other, nor the end of the page', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 780 });
 	await limitWrites(page);
@@ -480,9 +683,16 @@ test('all messages fade out where they are when their screen is left', async ({ 
 	await limitWrites(page);
 	await seed(page);
 	await page.goto('/routines/routine');
-	await main(page).getByRole('button', { name: /80 kg/ }).first().tap();
-	await inSheet(page, 'Remove set').tap();
-	await expect(button(page, 'Undo')).toBeVisible();
+	const rows = main(page)
+		.getByRole('region', { name: 'Barbell Squat' })
+		.getByRole('button', { name: /80 kg/ });
+	// The second takes the place of the first: its words fade in, and only then.
+	for (const left of [2, 1]) {
+		await rows.first().tap();
+		await inSheet(page, 'Remove set').tap();
+		await expect(rows).toHaveCount(left);
+		await expect(button(page, 'Undo')).toBeVisible();
+	}
 	await setFull(page, true);
 	await button(page, 'Add set').first().tap();
 	await expect(main(page).getByRole('alert')).toBeVisible();
@@ -494,6 +704,7 @@ test('all messages fade out where they are when their screen is left', async ({ 
 				.map((element) => ({
 					text: element.textContent.includes('Undo') ? 'undo' : 'problem',
 					opacity: Number(getComputedStyle(element).opacity),
+					words: Number(getComputedStyle(element.querySelector('p') ?? element).opacity),
 					top: element.getBoundingClientRect().top,
 				}));
 		const frames = [look()];
@@ -508,6 +719,7 @@ test('all messages fade out where they are when their screen is left', async ({ 
 	for (const text of ['undo', 'problem']) {
 		const one = seen.flatMap((frame) => frame.filter((message) => message.text === text));
 		expect(one.some(({ opacity }) => opacity > 0.05 && opacity < 0.95)).toBe(true);
+		expect(Math.min(...one.map(({ words }) => words)), 'the words blink').toBe(1);
 		for (const { top } of one) expect(Math.abs(top - (one[0]?.top ?? 0))).toBeLessThanOrEqual(12.1);
 	}
 	expect(seen.at(-1)).toEqual([]);
