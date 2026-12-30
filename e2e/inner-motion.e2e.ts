@@ -79,7 +79,10 @@ async function prepareSlowReads(page: Page) {
 			const call = listener as (event: Event) => void;
 			const later = (event: Event) => {
 				const ms = Number(document.documentElement.dataset.slow ?? 0);
-				if (ms) setTimeout(() => call(event), ms);
+				// A read that others follow in the same transaction can't wait: it would end.
+				const { result } = event.target as IDBRequest;
+				if (ms && (Array.isArray(result) || !location.pathname.startsWith('/workout')))
+					setTimeout(() => call(event), ms);
 				else call(event);
 			};
 			addEventListener.call(this, type, type === 'success' ? later : call);
@@ -97,7 +100,7 @@ const lookAtLoading = () => {
 		}
 		return opacity;
 	};
-	// The shapes breathe, so what counts is what holds them.
+	const all = [...document.querySelectorAll('[data-skeleton], [data-leaving]:not(.glass)')];
 	const shapes = document.querySelector('[data-skeleton], [data-leaving]:not(.glass)');
 	const content = document.querySelector(document.documentElement.dataset.content ?? '');
 	const action = document.querySelector('main header button');
@@ -105,7 +108,10 @@ const lookAtLoading = () => {
 		path: location.pathname,
 		leaving: !!shapes?.matches('[data-leaving]'),
 		copies: document.querySelectorAll('[data-leaving]:not(.glass)').length,
+		// What holds the shapes, and the shapes themselves, which breathe.
 		shapes: opacityOf(shapes),
+		strength: Math.max(0, ...all.map((one) => opacityOf(one.lastElementChild))),
+		header: opacityOf(document.querySelector('main header')),
 		shapesTop: shapes?.getBoundingClientRect().top ?? null,
 		there: !!content,
 		content: opacityOf(content),
@@ -174,6 +180,86 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 		});
 	}
 }
+
+/** Goes to `to` with reads that take `ms`, as a tap on a link would. */
+async function openSlowly(page: Page, to: string, content: string, ms: number) {
+	await expect(page.locator('nav, section.glass')).toBeVisible();
+	await page.evaluate(
+		({ to, content, ms }) => {
+			document.documentElement.dataset.content = content;
+			document.documentElement.dataset.slow = String(ms);
+			const link = Object.assign(document.createElement('a'), { href: to });
+			document.body.append(link);
+			link.click();
+		},
+		{ to, content, ms },
+	);
+}
+
+test('grey shapes leave as faint as they were', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await prepareSlowReads(page);
+	await seed(page, { open: false });
+	const content = 'main a[href="/history/past"]';
+	const frames = await framesOf(
+		page,
+		lookAtLoading,
+		() => openSlowly(page, '/history', content, 1100),
+		2000,
+	);
+	const first = frames.findIndex(({ leaving }) => leaving);
+	expect(frames[first - 1]?.strength, 'they had breathed out').toBeLessThan(0.85);
+	for (let at = first; frames[at]?.leaving; at++) {
+		expect(frames[at]?.strength).toBeLessThanOrEqual((frames[at - 1]?.strength ?? 0) + 0.03);
+	}
+});
+
+// Here the whole screen is swapped for another, or a second thing loads after the first.
+for (const { to, content, open, ms } of [
+	{ to: '/routines/routine/add', content: 'main li', open: false, ms: 400 },
+	{ to: '/workout/add', content: 'main li', open: true, ms: 400 },
+	{ to: '/', content: '[data-start]', open: false, ms: 400 },
+]) {
+	test(`${to} is never blank while it loads in steps`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await prepareSlowReads(page);
+		await seed(page, { open });
+		const all = await framesOf(
+			page,
+			lookAtLoading,
+			async () => {
+				await openSlowly(page, to, content, ms);
+				await expect(page.locator(content).first()).toBeVisible();
+			},
+			700,
+		);
+		const frames = all.filter(({ path }) => path === to);
+		const seen = frames.slice(frames.findIndex(({ strength }) => strength > 0.45));
+		expect(seen.length).toBeGreaterThan(10);
+		for (const { strength, content, header, copies } of seen) {
+			expect(strength + content, 'never blank').toBeGreaterThan(0.35);
+			expect(copies).toBeLessThanOrEqual(1);
+			if (content) expect(header, 'the title stays').toBe(1);
+		}
+		expect(partly(seen.map(({ content }) => content)).length).toBeGreaterThan(0);
+		expect(seen.at(-1)).toMatchObject({ strength: 0, content: 1, copies: 0 });
+	});
+}
+
+test('grey shapes go with their screen when it is left', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await prepareSlowReads(page);
+	await seed(page, { open: false });
+	await openSlowly(page, '/history', 'main h1', 3000);
+	await expect(page.locator('[data-skeleton]')).toBeVisible();
+	const frames = await framesOf(page, lookAtLoading, () =>
+		page.locator('nav a[href="/settings"]').tap(),
+	);
+	const after = frames.filter(({ path }) => path === '/settings');
+	expect(after.length).toBeGreaterThan(5);
+	// From the second frame: the address can change just before the screen does.
+	for (const { strength } of after.slice(2)) expect(strength).toBe(0);
+});
 
 test('grey shapes that are still coming in leave from where they are', async ({ page }) => {
 	// Five times slower, so the content always comes while the shapes fade in.
