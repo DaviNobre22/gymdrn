@@ -4,13 +4,13 @@ import type { ApiError, ConnectedAgent, NewCode, Person, Phone } from './protoco
 export type PeopleResult<T> =
 	{ ok: true; data: T } | { ok: false; error: ApiError | 'offline' | 'failed' };
 
-type Caller = Pick<Engine, 'call'>;
+export type Caller = Pick<Engine, 'call'>;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isTimestamp(value: unknown): value is number {
+export function isTimestamp(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
@@ -24,7 +24,7 @@ function parsePhone(raw: unknown): Phone | null {
 	return { id, phone, createdAt, lastSeenAt, current };
 }
 
-function parseAgent(raw: unknown): ConnectedAgent | null {
+export function parseAgent(raw: unknown): ConnectedAgent | null {
 	if (!isRecord(raw)) return null;
 	const { id, name, createdAt, lastSeenAt } = raw;
 	if (typeof id !== 'string' || id.length === 0) return null;
@@ -72,7 +72,7 @@ export function parseNewCode(raw: unknown): NewCode | null {
 	return { code, expiresAt };
 }
 
-function unwrap<T>(result: CallResult, parse: (raw: unknown) => T | null): PeopleResult<T> {
+export function unwrap<T>(result: CallResult, parse: (raw: unknown) => T | null): PeopleResult<T> {
 	if (!result.ok) return result;
 	const data = parse(result.data);
 	if (data === null) return { ok: false, error: 'failed' };

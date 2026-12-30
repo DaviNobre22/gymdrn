@@ -107,6 +107,7 @@ async function authenticateAgent(c: AppContext): Promise<{
 	id: string;
 	userId: string;
 	tokenHash: string;
+	createdAt: number;
 	lastSeenAt: number;
 	previousRefreshHash: string | null;
 } | null> {
@@ -119,6 +120,7 @@ async function authenticateAgent(c: AppContext): Promise<{
 			id: schema.agents.id,
 			userId: schema.agents.userId,
 			tokenHash: schema.agents.tokenHash,
+			createdAt: schema.agents.createdAt,
 			lastSeenAt: schema.agents.lastSeenAt,
 			tokenExpiresAt: schema.agents.tokenExpiresAt,
 			previousRefreshHash: schema.agents.previousRefreshHash,
@@ -326,8 +328,11 @@ async function handleMcp(c: AppContext): Promise<Response> {
 			return rpcError(requestId, -32600, 'Invalid Request', 400);
 		}
 
+		const method = parsed.method;
 		const now = Date.now();
-		const needsLastSeen = now - agent.lastSeenAt >= LAST_SEEN_INTERVAL_MS;
+		const needsLastSeen =
+			now - agent.lastSeenAt >= LAST_SEEN_INTERVAL_MS ||
+			(agent.lastSeenAt === agent.createdAt && method === 'tools/call');
 		const needsClearPrevious = agent.previousRefreshHash !== null;
 		if (needsLastSeen && needsClearPrevious) {
 			await c.env.DB.prepare(
@@ -351,7 +356,6 @@ async function handleMcp(c: AppContext): Promise<Response> {
 			return new Response(null, { status: 202, headers: { 'Cache-Control': 'no-store' } });
 		}
 
-		const method = parsed.method;
 		const params = isPlainObject(parsed.params) ? parsed.params : {};
 		const meta = isPlainObject(params._meta) ? params._meta : undefined;
 		const hasMetaVersion = meta !== undefined && Object.hasOwn(meta, PROTOCOL_VERSION_META);

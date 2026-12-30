@@ -104,6 +104,17 @@ const restOptions: readonly ChoiceOption<string>[] = LENGTHS.map((seconds) => ({
 					>
 					<span class="min-h-4 truncate text-[13px] leading-4 text-ink-2">{account.hevy.hint}</span>
 				</a>
+				<a
+					href="/settings/agents"
+					class="exercise-row pressable opens min-h-16 rounded-card bg-surface py-3"
+				>
+					<span class="truncate text-base leading-[1.15] font-[560] text-ink"
+						>{account.agents.title}</span
+					>
+					<span class="min-h-4 truncate text-[13px] leading-4 text-ink-2"
+						>{account.agents.hint}</span
+					>
+				</a>
 			</div>
 		{:else if accountFailed}
 			<button

@@ -120,6 +120,9 @@ export interface NewCode {
 
 // Also: `DELETE /api/session` signs this phone out and `DELETE /api/phones/:id` ends another one. Both 204.
 
+/** How long the number on an agent's page works. */
+export const AGENT_REQUEST_MS = 5 * 60 * 1000;
+
 /** `POST /api/agents/requests` with `{ number }`. */
 export interface AgentRequest {
 	id: string;

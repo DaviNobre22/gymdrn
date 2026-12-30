@@ -2,11 +2,12 @@
 import { tick } from 'svelte';
 import { type AccountMessages, loadAccountMessages } from '#lib/i18n/account.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { endAgent } from '#lib/sync/agents.ts';
 import CodeSheet from '#lib/sync/CodeSheet.svelte';
 import { actionErrorText, formatExpiry, formatLastSeen } from '#lib/sync/format.ts';
 import InviteSheet from '#lib/sync/InviteSheet.svelte';
 import { createCode, endPhone, listPeople } from '#lib/sync/people.ts';
-import type { Person, Phone } from '#lib/sync/protocol.ts';
+import type { ConnectedAgent, Person, Phone } from '#lib/sync/protocol.ts';
 import { sync } from '#lib/sync/sync.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
 import Screen from '#lib/ui/Screen.svelte';
@@ -31,8 +32,13 @@ let inviteSheet = $state<ReturnType<typeof InviteSheet> | undefined>(undefined);
 let codeSheet = $state<ReturnType<typeof CodeSheet> | undefined>(undefined);
 let endSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 let endTarget = $state.raw<{ person: Person; phone: Phone } | null>(null);
+let endWithAgents = $state(false);
 let endBusy = $state(false);
 let endError = $state<string | null>(null);
+let endAgentSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
+let endAgentTarget = $state.raw<{ person: Person; agent: ConnectedAgent } | null>(null);
+let endAgentBusy = $state(false);
+let endAgentError = $state<string | null>(null);
 const sectionHeadings: Record<string, HTMLElement | undefined> = {};
 
 function loadMessages(): void {
@@ -125,9 +131,17 @@ async function handleNewCode(person: Person, opener: HTMLElement | null): Promis
 
 function askEndSession(person: Person, phone: Phone, opener: HTMLElement | null): void {
 	endTarget = { person, phone };
+	endWithAgents = false;
 	endError = null;
 	endBusy = false;
 	endSheet?.open(opener);
+}
+
+function askEndAgent(person: Person, agent: ConnectedAgent, opener: HTMLElement | null): void {
+	endAgentTarget = { person, agent };
+	endAgentError = null;
+	endAgentBusy = false;
+	endAgentSheet?.open(opener);
 }
 
 async function confirmEndSession(): Promise<void> {
@@ -136,27 +150,81 @@ async function confirmEndSession(): Promise<void> {
 	endError = null;
 	const { person: owner, phone } = endTarget;
 	const result = await endPhone(sync, phone.id);
+
+	if (!result.ok) {
+		endBusy = false;
+		if (result.error === 'session' || result.error === 'forbidden') {
+			endSheet?.close();
+			endTarget = null;
+			viewState = 'forbidden';
+			return;
+		}
+		endError = actionErrorText(account, result.error);
+		return;
+	}
+
+	people = people.map((person) =>
+		person.id === owner.id
+			? { ...person, phones: person.phones.filter((item) => item.id !== phone.id) }
+			: person,
+	);
+
+	if (endWithAgents) {
+		for (const agent of owner.agents) {
+			const agentResult = await endAgent(sync, agent.id);
+			if (!agentResult.ok) {
+				endBusy = false;
+				if (agentResult.error === 'session' || agentResult.error === 'forbidden') {
+					endSheet?.close();
+					endTarget = null;
+					viewState = 'forbidden';
+					return;
+				}
+				endError = actionErrorText(account, agentResult.error);
+				return;
+			}
+			people = people.map((person) =>
+				person.id === owner.id
+					? { ...person, agents: person.agents.filter((item) => item.id !== agent.id) }
+					: person,
+			);
+		}
+	}
+
 	endBusy = false;
+	endSheet?.close();
+	endTarget = null;
+	await tick();
+	sectionHeadings[owner.id]?.focus({ preventScroll: true });
+}
+
+async function confirmEndAgent(): Promise<void> {
+	if (!endAgentTarget || !account || endAgentBusy) return;
+	endAgentBusy = true;
+	endAgentError = null;
+	const { person: owner, agent } = endAgentTarget;
+	const result = await endAgent(sync, agent.id);
+	endAgentBusy = false;
 
 	if (result.ok) {
 		people = people.map((person) =>
 			person.id === owner.id
-				? { ...person, phones: person.phones.filter((item) => item.id !== phone.id) }
+				? { ...person, agents: person.agents.filter((item) => item.id !== agent.id) }
 				: person,
 		);
-		endSheet?.close();
-		endTarget = null;
+		endAgentSheet?.close();
+		endAgentTarget = null;
 		await tick();
 		sectionHeadings[owner.id]?.focus({ preventScroll: true });
 		return;
 	}
 	if (result.error === 'session' || result.error === 'forbidden') {
-		endSheet?.close();
-		endTarget = null;
+		endAgentSheet?.close();
+		endAgentTarget = null;
 		viewState = 'forbidden';
 		return;
 	}
-	endError = actionErrorText(account, result.error);
+	endAgentError = actionErrorText(account, result.error);
 }
 
 async function handleInvited(
@@ -267,6 +335,41 @@ async function handleInvited(
 								</ul>
 							{/if}
 
+							{#if person.agents.length > 0}
+								<ul
+									class="flex flex-col divide-y divide-line"
+									style={person.phones.length > 0
+										? 'border-top:1px solid var(--color-line);padding-top:.5rem'
+										: undefined}
+								>
+									{#each person.agents as agent (agent.id)}
+										<li
+											class="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+										>
+											<div class="flex min-w-0 flex-col gap-0.5">
+												<span class="truncate text-base font-medium text-ink">{agent.name}</span>
+												<span class="text-sm text-ink-2">
+													{agent.lastSeenAt === agent.createdAt
+														? account.agents.unused
+														: account.agents.lastUsed(
+																formatLastSeen(agent.lastSeenAt, i18n.language),
+															)}
+												</span>
+											</div>
+											<Button
+												variant="danger"
+												class="-me-4"
+												aria-label={account.agents.endLabel(agent.name)}
+												onclick={(event) =>
+													askEndAgent(person, agent, event.currentTarget as HTMLElement)}
+											>
+												{account.agents.end}
+											</Button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+
 							{#if person.codeExpiresAt !== null}
 								<p class="text-sm text-ink-2">
 									{account.codeUntil(formatExpiry(person.codeExpiresAt, i18n.language))}
@@ -311,6 +414,20 @@ async function handleInvited(
 						</p>
 						<p class="text-ink-2">{account.endSheet.text}</p>
 					</div>
+					{#if endTarget.person.agents.length > 0}
+						<label
+							class="flex min-h-12 cursor-pointer items-center gap-3 text-base text-ink select-none"
+						>
+							<input
+								type="checkbox"
+								bind:checked={endWithAgents}
+								disabled={endBusy}
+								class="size-5 shrink-0"
+								style="accent-color: var(--color-primary);"
+							>
+							<span>{account.agents.withPhone(endTarget.person.agents.length)}</span>
+						</label>
+					{/if}
 					{#if endError}
 						<p role="alert" class="text-sm text-danger">{endError}</p>
 					{/if}
@@ -327,6 +444,41 @@ async function handleInvited(
 							variant="quiet"
 							disabled={endBusy}
 							onclick={() => endSheet?.dismiss()}
+							class="w-full"
+						>
+							{account.endSheet.cancel}
+						</Button>
+					</div>
+				</div>
+			{/if}
+		</Sheet>
+
+		<Sheet
+			bind:this={endAgentSheet}
+			title={endAgentTarget ? account.agents.endTitle(endAgentTarget.agent.name) : ''}
+			locked={endAgentBusy}
+		>
+			{#if endAgentTarget}
+				<div class="flex flex-col gap-4">
+					<p class="-mt-2 text-base text-ink-2">
+						{account.agents.endText(endAgentTarget.person.name)}
+					</p>
+					{#if endAgentError}
+						<p role="alert" class="text-sm text-danger">{endAgentError}</p>
+					{/if}
+					<div class="flex flex-col gap-2">
+						<Button
+							variant="danger"
+							disabled={endAgentBusy}
+							onclick={() => void confirmEndAgent()}
+							class="w-full border border-danger"
+						>
+							{account.agents.end}
+						</Button>
+						<Button
+							variant="quiet"
+							disabled={endAgentBusy}
+							onclick={() => endAgentSheet?.dismiss()}
 							class="w-full"
 						>
 							{account.endSheet.cancel}
