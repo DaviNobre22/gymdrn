@@ -78,15 +78,13 @@ const summary = $derived.by(() => {
 	return `${weightText}\u00a0${w.units.weight}\u00a0×\u00a0${repsText}`;
 });
 
-let dockEl = $state<HTMLElement | undefined>(undefined);
+let dockEl: HTMLElement;
 let mainBtnEl = $state<HTMLElement | undefined>(undefined);
 let lastMode: DockMode | null = null;
 let swappedAt = -Infinity;
 let waitingRevealFrom: string | null = null;
 
-onMount(() => {
-	if (dockEl) takePlace(dockEl);
-});
+onMount(() => takePlace(dockEl));
 
 // Scroll the next current row into view once the set logged from the Dock is confirmed.
 $effect(() => {
@@ -99,8 +97,8 @@ $effect(() => {
 	void tick().then(() => onRevealCurrent(exerciseId, entry.id));
 });
 
-// Keep the page clear of the taller Dock bar.
-$effect(() => {
+// Keep the page clear of the taller Dock bar before Screen reads computed styles.
+$effect.pre(() => {
 	const root = document.documentElement;
 	root.style.setProperty('--tab-bar-space', 'calc(4.5rem + var(--tab-bar-gap))');
 	return () => root.style.removeProperty('--tab-bar-space');

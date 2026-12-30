@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
-import { addDatabase } from './support/database';
 import { still } from './support/motion';
+import { seed } from './support/places';
 
 const MOST_MOVE_PX = 16;
 const MOST_MS = 300;
@@ -44,7 +44,7 @@ async function record(page: Page, act: () => Promise<unknown>, ms: number): Prom
 			const glass = [...document.querySelectorAll<HTMLElement>('.glass')].filter((element) =>
 				element.checkVisibility({ visibilityProperty: true }),
 			);
-			const isBar = (element: Element) => element.matches('nav, section');
+			const isBar = (element: Element) => element.matches('nav, section, .draft-bar');
 			frames.push({
 				at: performance.now() - start,
 				path: location.pathname,
@@ -124,47 +124,6 @@ async function shortMessages(page: Page) {
 		},
 		[UNDO_MS, STAY_MS],
 	);
-}
-
-/** An open workout, a past one and a routine, each with 3 sets of two exercises. */
-async function seed(page: Page, { open = true } = {}) {
-	await page.goto('/settings');
-	await addDatabase(page);
-	await page.evaluate(async (open) => {
-		const db = await gymdrnDatabase.openDatabase();
-		const day = 86_400_000;
-		const exerciseIds = ['Barbell_Squat', 'Pullups', 'Plank', 'Crunches'];
-		const numbers = (index: number) => ({
-			...{ kind: 'weight' as const, weight: 80, reps: 5 + index, seconds: null },
-		});
-		const setsOf = (workoutId: string, doneAt: number | null) =>
-			exerciseIds.flatMap((exerciseId) =>
-				[0, 1, 2].map((order) => ({
-					...{ id: `${workoutId}-${exerciseId}-${order}`, workoutId, exerciseId, order, doneAt },
-					...numbers(order),
-				})),
-			);
-		const ended = Date.now() - day;
-		await db.save({
-			workouts: [
-				{ id: 'past', name: 'Legs', exerciseIds, startedAt: ended - 3_600_000, finishedAt: ended },
-				...(open
-					? [{ id: 'open', name: 'Now', exerciseIds, startedAt: Date.now(), finishedAt: 0 }]
-					: []),
-			],
-			sets: [...setsOf('past', ended - 60_000), ...(open ? setsOf('open', null) : [])],
-			routines: [
-				{
-					...{ id: 'routine', name: 'Pull', order: 0 },
-					exercises: exerciseIds.map((exerciseId) => ({
-						exerciseId,
-						sets: [0, 1, 2].map(numbers),
-					})),
-				},
-			],
-		});
-		db.close();
-	}, open);
 }
 
 const main = (page: Page) => page.getByRole('main');
@@ -334,6 +293,20 @@ test.describe('with motion', () => {
 				expect(seen.length, 'it is there all the time').toBe(frames.length);
 				expect(Math.max(...frames.map(({ messages }) => messages.length))).toBe(1);
 				expect(seen.at(-1)?.opacity).toBe(1);
+				await undo(page).tap();
+				await expect(place.sets(page)).toHaveCount(2);
+			});
+
+			test('a second message stays its whole time, whenever the first came', async ({ page }) => {
+				await show(page, place);
+				await remove(page, place);
+				await expect(undo(page)).toBeVisible();
+				await page.waitForTimeout(STAY_MS / 2);
+				await remove(page, place);
+				await expect(place.sets(page)).toHaveCount(1);
+				// Past the end of the first one, and before its own.
+				const frames = await record(page, async () => {}, STAY_MS * 0.8);
+				expect(only(frames, 'Undo').length).toBe(frames.length);
 				await undo(page).tap();
 				await expect(place.sets(page)).toHaveCount(2);
 			});
@@ -538,6 +511,119 @@ test.describe('with motion', () => {
 			for (const { name, contents } of bars) expect([name, contents]).toEqual([bar, 1]);
 		});
 	}
+
+	test('Undo rises as always when Workout is opened again', async ({ page }) => {
+		const [place] = SCREENS;
+		if (!place) throw new Error('No screen');
+		await seed(page);
+		await page.goto('/');
+		await remove(page, place);
+		await expect(undo(page)).toBeVisible();
+		await page.getByRole('button', { name: 'Go to another screen' }).tap();
+		await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).tap();
+		await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+		await page.waitForTimeout(MOST_MS);
+		expectArrives(only(await record(page, () => tab(page, 'Workout').tap(), 700), 'Undo'));
+	});
+
+	test('bars that are swapped quickly never jump', async ({ page }) => {
+		// Five times slower, so the swap back always falls in the middle of the first one.
+		await page.addInitScript(() => {
+			const { animate } = Element.prototype;
+			Element.prototype.animate = function (keyframes, options) {
+				const { duration } = options as KeyframeAnimationOptions;
+				return animate.call(this, keyframes, {
+					...(options as KeyframeAnimationOptions),
+					duration: Number(duration) * 5,
+				});
+			};
+		});
+		await seed(page);
+		await page.goto('/history');
+		await expect(tab(page, 'Workout')).toBeVisible();
+		await page.evaluate(() => {
+			const look = () => {
+				const height = document.querySelector('section.glass')?.getBoundingClientRect().height ?? 0;
+				if (height > 65) history.back();
+				else requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
+		});
+		const frames = await record(page, () => tab(page, 'Workout').tap(), 1500);
+		const heights = frames.flatMap(({ bars }) => bars.map(({ top, bottom }) => bottom - top));
+		expect(new Set(frames.flatMap(({ bars }) => bars.map(({ name }) => name))).size).toBe(2);
+		expect(heights.at(-1)).toBeCloseTo(64, 0);
+		const steps = heights.slice(1).map((height, index) => Math.abs(height - (heights[index] ?? 0)));
+		expect(Math.max(...steps)).toBeLessThan(2.5);
+	});
+
+	/** The only bar there is, through the frames in which it can be seen. */
+	const barIn = (frames: Frame[], name: string) =>
+		frames.flatMap(({ at, bars }) =>
+			bars
+				.filter((bar) => bar.name === name)
+				.map(({ contents, top }) => ({ at, text: name, opacity: contents, top })),
+		);
+
+	/** A bar that nothing follows fades out near its place, and is soon gone. */
+	function expectBarLeaves(frames: Frame[], name: string) {
+		const seen = barIn(frames, name);
+		const full = seen.filter(({ opacity }) => opacity >= 0.98).at(-1);
+		const after = seen.filter(({ at }) => at > (full?.at ?? 0));
+		expect(partly(after).length, 'it fades out').toBeGreaterThan(0);
+		expect((after.at(-1)?.at ?? 0) - (full?.at ?? 0)).toBeLessThan(MOST_MS);
+		for (const { top } of after) {
+			expect(Math.abs(top - (full?.top ?? 0))).toBeLessThanOrEqual(MOST_MOVE_PX);
+		}
+		expect(frames.at(-1)?.bars, 'it is gone').toEqual([]);
+	}
+
+	test('the bar of a new routine comes and goes smoothly', async ({ page }) => {
+		await seed(page, { open: false });
+		await page.goto('/');
+		const link = (name: string) => main(page).getByRole('link', { name, exact: true });
+		await expect(link('New routine')).toBeVisible();
+		expectBarLeaves(await record(page, () => link('New routine').tap(), 700), 'nav');
+
+		await page.getByRole('textbox', { name: 'Name' }).fill('Legs B');
+		const next = page.getByRole('button', { name: 'Continue', exact: true });
+		expectArrives(barIn(await record(page, () => next.tap(), 900), 'div'));
+
+		expectBarLeaves(await record(page, () => link('Add exercise').tap(), 700), 'div');
+		expectArrives(barIn(await record(page, () => link('Legs B').tap(), 900), 'div'));
+
+		await page.getByRole('button', { name: 'Discard', exact: true }).tap();
+		await still(page);
+		const sure = page.getByRole('dialog').getByRole('button', { name: 'Yes, discard it' });
+		const back = await record(page, () => sure.tap(), 900);
+		for (const { bars } of back) expect(bars.length, 'always one bar').toBe(1);
+		const tabs = barIn(back, 'nav');
+		expect(partly(tabs).length).toBeGreaterThan(0);
+		expect(tabs.at(-1)?.opacity).toBe(1);
+		expect(new Set(tabs.map(({ top }) => top)).size).toBe(1);
+	});
+
+	test('the bar of a new routine answers a tap while it arrives', async ({ page }) => {
+		await seed(page, { open: false });
+		await page.goto('/');
+		// From a screen with a bar: on opening the app, bars don't arrive.
+		await main(page).getByRole('link', { name: 'New routine', exact: true }).tap();
+		await page.getByRole('textbox', { name: 'Name' }).fill('Legs B');
+		await page.evaluate(() => {
+			const look = () => {
+				const button = document.querySelector('.draft-bar button');
+				if (!button) return requestAnimationFrame(look);
+				const { left, top, width, height } = button.getBoundingClientRect();
+				document
+					.elementFromPoint(left + width / 2, top + height / 2)
+					?.closest('button')
+					?.click();
+			};
+			requestAnimationFrame(look);
+		});
+		await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+		await expect(page.getByRole('dialog', { name: 'Discard this routine?' })).toBeVisible();
+	});
 });
 
 test('with reduced motion messages and bars only fade', async ({ page }) => {

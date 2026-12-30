@@ -252,6 +252,11 @@ export function focusOptions(): void {
 	margin: 0;
 	padding: 0.375rem 0;
 	min-width: 0;
+	outline: 2px solid transparent;
+	outline-offset: 2px;
+	transition:
+		background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+		outline-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .set-row.is-done {
@@ -259,8 +264,13 @@ export function focusOptions(): void {
 }
 
 .set-row.is-current {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
+	outline-color: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+	.set-row:not(.is-current) {
+		outline: none;
+	}
 }
 
 .set-row.is-current .done-btn:not(.done-checked) {
