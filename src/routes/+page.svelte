@@ -260,6 +260,10 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 					<Icon name="list" />
 				</Button>
 			</div>
+		{:else if workoutStore.loaded}
+			<Button variant="quiet" icon href="/history" aria-label={i18n.messages.shell.tabs.history}>
+				<Icon name="history" />
+			</Button>
 		{/if}
 	{/snippet}
 

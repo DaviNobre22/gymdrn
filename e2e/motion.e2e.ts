@@ -129,6 +129,8 @@ function expectCalm(frames: Frame[]) {
 
 const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name });
 const pastRow = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Legs' });
+const historyLink = (page: Page) =>
+	page.getByRole('main').getByRole('link', { name: 'History', exact: true });
 const backLink = (page: Page) => page.getByRole('main').getByRole('link', { name: 'History' });
 
 /** Before the page opens. The reads are slow only once `slowReads` says so. */
@@ -202,6 +204,39 @@ test.describe('with motion', () => {
 		expectCalm(outwards);
 	});
 
+	test('History comes in from its button on Workout, and goes back there', async ({ page }) => {
+		await openHistory(page);
+		await tab(page, 'Workout').tap();
+		for (const way of ['link', 'tab'] as const) {
+			await expect(historyLink(page)).toBeVisible();
+			await page.waitForTimeout(MOST_MS);
+			const inwards = await watch(page, () => historyLink(page).tap());
+			await expect(page).toHaveURL('/history');
+			expect(cameFrom(inwards)).toBeGreaterThan(2);
+			expectCalm(inwards);
+
+			const back = way === 'link' ? page.getByRole('main') : page.getByRole('navigation');
+			const outwards = await watch(page, () =>
+				back.getByRole('link', { name: 'Workout', exact: true }).tap(),
+			);
+			await expect(page).toHaveURL('/');
+			expect(cameFrom(outwards)).toBeLessThan(-2);
+			expectCalm(outwards);
+		}
+	});
+
+	test('the History button is there at once when coming back to Workout', async ({ page }) => {
+		await prepareSlowReads(page);
+		await openHistory(page);
+		await tab(page, 'Workout').tap();
+		await historyLink(page).tap();
+		await expect(pastRow(page)).toBeVisible();
+		await slowReads(page, 1500);
+		await page.getByRole('main').getByRole('link', { name: 'Workout', exact: true }).tap();
+		await expect(page.getByRole('heading', { level: 1, name: 'Workout' })).toBeVisible();
+		expect(await historyLink(page).isVisible(), 'before the phone has answered').toBe(true);
+	});
+
 	test('a tab fades in without moving', async ({ page }) => {
 		await page.goto('/settings');
 		const frames = await watch(page, () => tab(page, 'Exercises').tap());
@@ -211,12 +246,14 @@ test.describe('with motion', () => {
 	});
 
 	test('a tap on a screen that is still coming in is answered', async ({ page }) => {
-		await page.goto('/settings');
-		await expect(tab(page, 'History')).toBeVisible();
-		const box = await tab(page, 'History').boundingBox();
-		if (!box) throw new Error('No History tab');
-		await tab(page, 'Exercises').tap();
-		await page.waitForFunction(() => location.pathname === '/exercises');
+		await page.goto('/');
+		await expect(historyLink(page)).toBeVisible();
+		const box = await historyLink(page).boundingBox();
+		if (!box) throw new Error('No History button');
+		await tab(page, 'Settings').tap();
+		await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+		await tab(page, 'Workout').tap();
+		await page.waitForFunction(() => document.querySelector('main a[href="/history"]'));
 		// Not through the locator, which would wait for the screen to be still.
 		const frames = await watch(page, () =>
 			page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2),
@@ -263,10 +300,10 @@ test.describe('with motion', () => {
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
 		// When it lands varies, so one try could miss it.
 		for (let time = 0; time < 4; time++) {
-			await tab(page, 'Settings').tap();
-			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+			await tab(page, 'Workout').tap();
+			await expect(historyLink(page)).toBeVisible();
 			await page.waitForTimeout(MOST_MS);
-			expectAsOne(await watch(page, () => tab(page, 'History').tap()));
+			expectAsOne(await watch(page, () => historyLink(page).tap()));
 		}
 	});
 
@@ -277,24 +314,26 @@ test.describe('with motion', () => {
 		});
 		await prepareSlowReads(page);
 		await openHistory(page);
-		await tab(page, 'Settings').tap();
+		await tab(page, 'Workout').tap();
+		await expect(historyLink(page)).toBeVisible();
 		await page.waitForTimeout(MOST_MS);
 		await slowReads(page, 40);
 		await page.evaluate(() => {
 			const link = Object.assign(document.createElement('a'), { href: '/history?again' });
 			document.body.append(link);
+			let clicked = false;
 			const look = () => {
-				if (location.pathname !== '/history') return requestAnimationFrame(look);
-				if (!location.search) link.click();
-				else {
-					history.back();
-					return;
+				if (location.search) return history.back();
+				// Once: a second click could land after going back, and open it again.
+				if (location.pathname === '/history' && !clicked) {
+					clicked = true;
+					link.click();
 				}
 				requestAnimationFrame(look);
 			};
 			look();
 		});
-		const frames = await watch(page, () => tab(page, 'History').tap());
+		const frames = await watch(page, () => historyLink(page).tap());
 		await expect(pastRow(page)).toBeVisible();
 		expect(new URL(page.url()).search).toBe('');
 		const [first, last] = [frames[0]?.parts.length ?? 0, frames.at(-1)?.parts.length ?? 0];
@@ -303,14 +342,15 @@ test.describe('with motion', () => {
 		expectCalm(frames);
 	});
 
-	test('a second tap on the same tab changes nothing', async ({ page }) => {
+	test('a second tap on the History button changes nothing', async ({ page }) => {
 		await prepareSlowReads(page);
 		await openHistory(page);
-		await tab(page, 'Settings').tap();
+		await tab(page, 'Workout').tap();
+		await expect(historyLink(page)).toBeVisible();
 		await page.waitForTimeout(MOST_MS);
 		await slowReads(page, 40);
-		const box = await tab(page, 'History').boundingBox();
-		if (!box) throw new Error('No History tab');
+		const box = await historyLink(page).boundingBox();
+		if (!box) throw new Error('No History button');
 		const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
 		const frames = await watch(page, async () => {
 			await page.touchscreen.tap(...at);

@@ -88,6 +88,7 @@ test('a new phone gets what was logged on the old one, also before it had an acc
 	const second = await context.newPage();
 	await signIn(second, await owner.newCode(id));
 	await expect(status(second)).toContainText('Everything is backed up');
+	await second.getByRole('link', { name: 'Workout', exact: true }).tap();
 	await second.getByRole('link', { name: 'History' }).tap();
 	await second.getByRole('link', { name: /Before the account/ }).tap();
 	await expect(second.getByRole('main')).toContainText('80');
@@ -219,6 +220,7 @@ test('the history says that workouts are on their way instead of that there are 
 	await second.getByRole('textbox', { name: 'Invite code' }).fill(await owner.newCode(id));
 	await second.getByRole('button', { name: 'Sign in', exact: true }).tap();
 	await expect(second.getByText('Ana', { exact: true })).toBeVisible();
+	await second.getByRole('link', { name: 'Workout', exact: true }).tap();
 	await second.getByRole('link', { name: 'History' }).tap();
 	await expect(second.getByText('Getting your workouts')).toBeVisible();
 	await expect(second.getByText('Finished workouts will show up here.')).toHaveCount(0);

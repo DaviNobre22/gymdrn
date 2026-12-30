@@ -21,7 +21,7 @@ type Running = {
 	first: Animation | undefined;
 };
 
-const TABS = new Set(['/', '/exercises', '/history', '/settings']);
+const TABS = new Set(['/', '/exercises', '/settings']);
 const SLIDE_PX = 16;
 
 let currentBack: Back | undefined;
