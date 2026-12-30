@@ -81,7 +81,8 @@ async function approveRequest(c: AppContext): Promise<Response> {
 		`UPDATE agent_requests
 		 SET status = CASE WHEN status = 'waiting' THEN 'approved' ELSE status END,
 		     approved_at = CASE WHEN status = 'waiting' THEN ? ELSE approved_at END
-		 WHERE id = ? AND user_id = ? AND expires_at > ? AND status IN ('waiting', 'approved', 'used')`,
+		 WHERE id = ? AND user_id = ?
+		   AND ((status = 'waiting' AND expires_at > ?) OR status IN ('approved', 'used'))`,
 	)
 		.bind(now, id, session.userId, now)
 		.run();
@@ -89,20 +90,26 @@ async function approveRequest(c: AppContext): Promise<Response> {
 	return c.body(null, 204);
 }
 
+/** Also undoes an approval: its answer may have been lost, so the person says no to what is already approved. */
 async function refuseRequest(c: AppContext): Promise<Response> {
 	const session = await requireSession(c);
 	if (session instanceof Response) return session;
 	const id = c.req.param('id');
 	if (!id) return apiError(c, 'missing', 404);
 	const now = Date.now();
-	const result = await c.env.DB.prepare(
+	const refuse = c.env.DB.prepare(
 		`UPDATE agent_requests
 		 SET status = 'refused', code_hash = NULL, code_expires_at = NULL
-		 WHERE id = ? AND user_id = ? AND expires_at > ? AND status IN ('waiting', 'refused')`,
-	)
-		.bind(id, session.userId, now)
-		.run();
-	if ((result.meta.changes ?? 0) !== 1) return apiError(c, 'missing', 404);
+		 WHERE id = ? AND user_id = ?
+		   AND ((status = 'waiting' AND expires_at > ?) OR status IN ('approved', 'used', 'refused'))`,
+	).bind(id, session.userId, now);
+	const endAgent = c.env.DB.prepare(
+		`DELETE FROM agents
+		 WHERE user_id = ?
+		   AND id = (SELECT agent_id FROM agent_requests WHERE id = ? AND user_id = ?)`,
+	).bind(session.userId, id, session.userId);
+	const [result] = await c.env.DB.batch([refuse, endAgent]);
+	if ((result?.meta.changes ?? 0) !== 1) return apiError(c, 'missing', 404);
 	return c.body(null, 204);
 }
 
@@ -117,8 +124,16 @@ async function listAgents(c: AppContext): Promise<Response> {
 			name: schema.agents.name,
 			createdAt: schema.agents.createdAt,
 			lastSeenAt: schema.agents.lastSeenAt,
+			requestId: schema.agentRequests.id,
 		})
 		.from(schema.agents)
+		.leftJoin(
+			schema.agentRequests,
+			and(
+				eq(schema.agentRequests.userId, session.userId),
+				eq(schema.agentRequests.agentId, schema.agents.id),
+			),
+		)
 		.where(and(eq(schema.agents.userId, session.userId), gt(schema.agents.lastSeenAt, cutoff)))
 		.orderBy(asc(schema.agents.createdAt), asc(schema.agents.id));
 	return c.json(rows);

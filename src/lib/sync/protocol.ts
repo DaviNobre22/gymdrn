@@ -133,6 +133,8 @@ export interface ConnectedAgent {
 	name: string;
 	createdAt: number;
 	lastSeenAt: number;
+	/** The request it came from, while the server still has it. Only in `GET /api/agents`. */
+	requestId?: string | null;
 }
 
 // Also: `POST /api/agents/requests/:id/approve`, `POST /api/agents/requests/:id/refuse`, and `DELETE /api/agents/:id`. All 204.
