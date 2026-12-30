@@ -118,3 +118,20 @@ export interface NewCode {
 }
 
 // Also: `DELETE /api/session` signs this phone out and `DELETE /api/phones/:id` ends another one. Both 204.
+
+/** `POST /api/agents/requests` with `{ number }`. */
+export interface AgentRequest {
+	id: string;
+	app: string;
+	expiresAt: number;
+}
+
+/** `GET /api/agents`. */
+export interface ConnectedAgent {
+	id: string;
+	name: string;
+	createdAt: number;
+	lastSeenAt: number;
+}
+
+// Also: `POST /api/agents/requests/:id/approve`, `POST /api/agents/requests/:id/refuse`, and `DELETE /api/agents/:id`. All 204.

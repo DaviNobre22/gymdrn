@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { type Env, registerAccountRoutes } from './accounts';
+import { registerAgentRoutes } from './agents';
 import { registerMcpRoutes } from './mcp';
+import { registerOAuthRoutes } from './oauth';
 import { registerSyncRoutes } from './sync';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -24,6 +26,8 @@ app.onError((err, c) => {
 
 app.get('/api/health', (c) => c.json({ ok: true }));
 registerAccountRoutes(app);
+registerAgentRoutes(app);
+registerOAuthRoutes(app);
 registerSyncRoutes(app);
 registerMcpRoutes(app);
 app.all('/api/*', (c) => c.notFound());
