@@ -41,13 +41,12 @@ export const exercises: typeof import('../en/exercises').exercises = {
 		failed: 'Não foi possível salvar. Nada foi perdido: tente de novo.',
 	},
 	clear: (name) => `Limpar ${name}`,
+	all: 'Todos',
 	groupNames: {
-		chest: 'Peito',
 		back: 'Costas',
-		shoulders: 'Ombros',
+		traps: 'Trapézio e pescoço',
 		arms: 'Braços',
 		legs: 'Pernas',
-		core: 'Abdômen',
 	},
 	muscleNames: {
 		abdominals: 'Abdômen',

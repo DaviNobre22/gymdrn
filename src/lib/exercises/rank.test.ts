@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { COMMON } from './common';
 import list from './data/list.json';
-import { GROUPS } from './groups';
+import { GROUP_SECTIONS, GROUPS } from './groups';
 import { rankUsed } from './rank';
 import { MUSCLES } from './types';
 
@@ -20,8 +20,12 @@ test('with a workout under way, what usually goes with it comes first and what i
 	expect(ranked).toEqual(['incline', 'triceps', 'squat', 'leg press', 'calves', 'bench']);
 });
 
-test('every muscle is in one group of the filter', () => {
-	expect(Object.values(GROUPS).flat().sort()).toEqual([...MUSCLES].sort());
+test('the filter offers every muscle once, and "all" is what its part has', () => {
+	const of = (groups: readonly (keyof typeof GROUPS)[]) => groups.flatMap((name) => GROUPS[name]);
+	expect(GROUP_SECTIONS.flatMap(({ groups }) => of(groups)).sort()).toEqual([...MUSCLES].sort());
+	for (const { all, groups } of GROUP_SECTIONS) {
+		if (all) expect([...GROUPS[all]].sort()).toEqual([...of(groups)].sort());
+	}
 });
 
 test('every common exercise is in the library, once', () => {

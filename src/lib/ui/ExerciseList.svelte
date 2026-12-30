@@ -1,7 +1,7 @@
 <script lang="ts">
 import { tick, untrack } from 'svelte';
 import { COMMON } from '#lib/exercises/common.ts';
-import { GROUP_NAMES, GROUPS, type Group } from '#lib/exercises/groups.ts';
+import { GROUP_SECTIONS, GROUPS, type Group } from '#lib/exercises/groups.ts';
 import type { ListState } from '#lib/exercises/list-state.ts';
 import { loadPicker, type PickerData, peekPicker } from '#lib/exercises/picker.ts';
 import { rankUsed } from '#lib/exercises/rank.ts';
@@ -41,12 +41,23 @@ const EQUIPMENT_ORDER: readonly Equipment[] = [
 ];
 /** The part of the muscle map that shows each group best. */
 const GROUP_VIEWS: Record<Group, string> = {
-	chest: '25 45 110 88',
-	back: '185 52 110 110',
-	shoulders: '25 40 110 88',
-	arms: '8 66 144 122',
-	legs: '34 165 92 148',
-	core: '25 92 110 88',
+	chest: '40 66 120 80',
+	back: '235 72 130 104',
+	shoulders: '32 62 136 90',
+	abdominals: '45 116 110 104',
+	'lower-back': '245 130 110 80',
+	traps: '240 46 120 100',
+	arms: '10 78 180 130',
+	biceps: '26 88 84 70',
+	triceps: '226 88 84 70',
+	forearms: '10 138 74 72',
+	legs: '45 190 110 220',
+	quadriceps: '48 200 104 108',
+	hamstrings: '248 222 104 88',
+	glutes: '248 178 104 70',
+	calves: '250 300 100 112',
+	adductors: '48 200 104 90',
+	abductors: '248 162 104 76',
 };
 
 let {
@@ -133,23 +144,34 @@ const sections = $derived.by(() => {
 let groupSheet = $state<{ open: (opener?: HTMLElement | null) => void } | undefined>(undefined);
 let equipmentSheet = $state<typeof groupSheet>(undefined);
 
-/** What each option would leave with the search and the other filter as they are. */
-function groupOptions() {
-	const found = search({ query, muscles: null, equipment: equipment || null });
-	return GROUP_NAMES.map((value) => {
-		const muscles: readonly string[] = GROUPS[value];
-		const count = found.filter(({ primary }) => primary.some((m) => muscles.includes(m))).length;
-		return { value, label: ex.groupNames[value], count };
-	});
+function groupName(value: Group): string {
+	return value in ex.groupNames
+		? ex.groupNames[value as keyof typeof ex.groupNames]
+		: muscleNames[value as keyof typeof muscleNames];
 }
 
-function equipmentOptions() {
+/** What each option would leave with the search and the other filter as they are. */
+function groupSections() {
+	const found = search({ query, muscles: null, equipment: equipment || null });
+	const option = (value: Group) => {
+		const muscles: readonly string[] = GROUPS[value];
+		const count = found.filter(({ primary }) => primary.some((m) => muscles.includes(m))).length;
+		return { value, label: groupName(value), count };
+	};
+	return GROUP_SECTIONS.map(({ all, groups }) => ({
+		all: all && option(all),
+		options: groups.map(option),
+	}));
+}
+
+function equipmentSections() {
 	const found = search({ query, muscles: group ? GROUPS[group] : null, equipment: null });
-	return EQUIPMENT_ORDER.map((value) => ({
+	const options = EQUIPMENT_ORDER.map((value) => ({
 		value,
 		label: equipmentNames[value],
 		count: found.filter((item) => item.equipment === value).length,
 	}));
+	return [{ options }];
 }
 
 function chooseGroup(next: Group | ''): void {
@@ -314,9 +336,7 @@ $effect(() => {
 			</div>
 
 			<div class="grid grid-cols-2 gap-2">
-				{@render filter(ex.muscle, group && ex.groupNames[group], groupSheet, () =>
-					chooseGroup(''),
-				)}
+				{@render filter(ex.muscle, group && groupName(group), groupSheet, () => chooseGroup(''))}
 				{@render filter(ex.equipment, equipment && equipmentNames[equipment], equipmentSheet, () =>
 					chooseEquipment(''),
 				)}
@@ -406,7 +426,7 @@ $effect(() => {
 	<FilterSheet
 		bind:this={groupSheet}
 		title={ex.muscle}
-		options={groupOptions}
+		sections={groupSections}
 		value={group}
 		onchoose={chooseGroup}
 	>
@@ -417,7 +437,7 @@ $effect(() => {
 	<FilterSheet
 		bind:this={equipmentSheet}
 		title={ex.equipment}
-		options={equipmentOptions}
+		sections={equipmentSections}
 		value={equipment}
 		onchoose={chooseEquipment}
 	>
