@@ -83,6 +83,28 @@ test('when an agent was last seen is written at most once an hour', async () => 
 	expect(await seen()).toBeGreaterThan(recent);
 });
 
+test('the first question of a new agent is written at once, but not its handshake', async () => {
+	const { userId } = await server.signIn((await server.invite(phone, 'Duda')).code);
+	const fresh = await server.connectAgent(userId);
+	const created = Date.now() - 60_000;
+	await server.DB.prepare('UPDATE agents SET created_at = ?1, last_seen_at = ?1 WHERE id = ?2')
+		.bind(created, fresh.id)
+		.run();
+	const seen = async () =>
+		(await server.DB.prepare('SELECT last_seen_at AS at FROM agents WHERE id = ?')
+			.bind(fresh.id)
+			.first('at')) as number;
+	const ask = () =>
+		post(legacy('tools/call', { name: 'list_routines', arguments: {} }).body, {}, fresh.token);
+	await post(legacy('tools/list').body, {}, fresh.token);
+	expect(await seen(), 'an app looks at the tools as soon as it connects').toBe(created);
+	expect((await ask()).status).toBe(200);
+	const first = await seen();
+	expect(first).toBeGreaterThan(created);
+	await ask();
+	expect(await seen(), 'then once an hour').toBe(first);
+});
+
 test('only POST is answered, even when opened as a page', async () => {
 	for (const method of ['GET', 'DELETE', 'PUT']) {
 		const response = await server.fetchApi('/mcp', {

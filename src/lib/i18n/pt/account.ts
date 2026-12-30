@@ -5,6 +5,20 @@ export const account: typeof import('../en/account').account = {
 		title: 'Importar do Hevy',
 		hint: 'Traga seus treinos antigos para cá',
 	},
+	agents: {
+		title: 'Agentes de IA',
+		hint: 'Conecte o Claude ou o ChatGPT',
+		lastUsed: (when) => `Agente de IA, último uso em ${when}`,
+		unused: 'Agente de IA, ainda não usado',
+		end: 'Desconectar',
+		endLabel: (agent) => `Desconectar o ${agent}`,
+		endTitle: (agent) => `Desconectar o ${agent}?`,
+		endText: (name) => `Ele deixa de ver os treinos de ${name} na hora.`,
+		withPhone: (count) =>
+			count === 1
+				? 'Desconectar também o agente de IA dessa pessoa'
+				: `Desconectar também os ${count} agentes de IA dessa pessoa`,
+	},
 	shortStatus: {
 		signedOut: 'Não conectado',
 		ended: 'Sessão encerrada pelo dono',

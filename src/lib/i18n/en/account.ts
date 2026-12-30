@@ -5,6 +5,18 @@ export const account = {
 		title: 'Import from Hevy',
 		hint: 'Bring your past workouts here',
 	},
+	agents: {
+		title: 'AI agents',
+		hint: 'Connect Claude or ChatGPT',
+		lastUsed: (when: string) => `AI agent, last used ${when}`,
+		unused: 'AI agent, not used yet',
+		end: 'Disconnect',
+		endLabel: (agent: string) => `Disconnect ${agent}`,
+		endTitle: (agent: string) => `Disconnect ${agent}?`,
+		endText: (name: string) => `It stops seeing the workouts of ${name} at once.`,
+		withPhone: (count: number) =>
+			count === 1 ? 'Also disconnect their AI agent' : `Also disconnect their ${count} AI agents`,
+	},
 	shortStatus: {
 		signedOut: 'Not signed in',
 		ended: 'Signed out by the owner',
