@@ -9,6 +9,7 @@ import {
 	connect,
 	exchange,
 	mcp,
+	numberOn,
 	ORIGIN,
 	openPage,
 	RESOURCE,
@@ -35,9 +36,12 @@ beforeAll(async () => {
 }, 30_000);
 beforeEach(async () => {
 	phone = await person();
+	// The limit for everybody together is tested by itself.
+	await server.DB.prepare('DELETE FROM attempts').run();
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
+	server.env.DB = server.DB;
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
@@ -255,7 +259,7 @@ test('the page keeps to itself', async () => {
 	expect(html).not.toContain('alert(1)');
 	expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
 	expect(response.headers.get('Cache-Control')).toBe('no-store');
-	expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+	expect(response.headers.get('Referrer-Policy')).toBe('same-origin');
 	expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
 	const policy = response.headers.get('Content-Security-Policy') ?? '';
 	for (const rule of [
@@ -317,6 +321,43 @@ test('a page loaded again shows the same number, and two pages do not mix', asyn
 	expect((await browser.status()).state).toBe('done');
 	stranger.cookies.clear();
 	expect(await stranger.status()).toEqual({ state: 'expired' });
+});
+
+test('a page loaded again after the approval still brings the code', async () => {
+	const browser = await openPage(server);
+	const app = appApi(server, phone);
+	await app.approve(browser.number);
+	const before = await count('agent_requests');
+	later(6 * MINUTE);
+	expect((await browser.load()).status).toBe(200);
+	expect(await count('agent_requests')).toBe(before);
+	const code = (await browser.location()).searchParams.get('code') ?? '';
+	expect((await browser.load()).status, 'also when the way back was lost').toBe(200);
+	const next = (await browser.location()).searchParams.get('code') ?? '';
+	expect(next).not.toBe(code);
+	expect((await exchange(server, browser, next)).status).toBe(200);
+
+	expect(numberOn(await (await browser.load()).text()), 'used, so it starts again').not.toBe(
+		browser.number,
+	);
+	const no = await openPage(server);
+	const { id } = (await (await app.look(no.number)).json()) as { id: string };
+	await app.answer(id, 'refuse');
+	expect(numberOn(await (await no.load()).text())).not.toBe(no.number);
+	expect(await no.status()).toEqual({ state: 'waiting' });
+});
+
+test('everybody together can open 60 pages in 15 minutes', async () => {
+	const waiting = await openPage(server);
+	for (let i = 1; i < 60; i++) expect((await openPage(server)).response.status).toBe(200);
+	const { response } = await openPage(server);
+	expect(response.status).toBe(429);
+	expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+	expect((await waiting.load()).status, 'an open one goes on').toBe(200);
+	await appApi(server, phone).approve(waiting.number);
+	expect((await waiting.status()).state).toBe('done');
+	later(16 * MINUTE);
+	expect((await openPage(server)).response.status).toBe(200);
 });
 
 test('one address can open 20 pages in 15 minutes, and another is not held back', async () => {
@@ -391,12 +432,11 @@ test('a number and an approval both run out', async () => {
 	expect((await app.look(old.number)).status).toBe(401);
 	expect((await app.answer(id, 'approve')).status).toBe(404);
 	expect(await old.status()).toEqual({ state: 'expired' });
-	expect(numberAgain(await (await old.load()).text())).not.toBe(old.number);
+	expect(numberOn(await (await old.load()).text())).not.toBe(old.number);
 	expect((await approved.status()).state, 'there is time to come back').toBe('done');
 	later(6 * MINUTE);
 	expect(await approved.status()).toEqual({ state: 'expired' });
 });
-const numberAgain = (html: string) => /\b(\d{3})\s(\d{3})\b/.exec(html)?.slice(1).join('');
 
 test('refusing and cancelling both tell the app no', async () => {
 	const app = appApi(server, phone);
@@ -556,6 +596,33 @@ test('an old refresh token is over once what it gave was used', async () => {
 	expect((await mcp(server, fourth.access_token)).status).toBe(200);
 });
 
+test('a renewal during a tool request keeps its way back', async () => {
+	const first = await connect(server, phone);
+	const second = await tokens(await renew(server, first.refresh_token));
+	const { DB } = server;
+	let during: Tokens | undefined;
+	server.env.DB = {
+		batch: DB.batch.bind(DB),
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (!/previous_refresh_hash = NULL/i.test(sql)) return statement;
+			return {
+				bind: (...values: unknown[]) => ({
+					async run() {
+						during ??= await tokens(await renew(server, second.refresh_token));
+						return statement.bind(...values).run();
+					},
+				}),
+			};
+		},
+	} as D1Database;
+	await mcp(server, second.access_token);
+	server.env.DB = DB;
+	expect(during).toBeDefined();
+	const again = await tokens(await renew(server, second.refresh_token));
+	expect(tokenPair(again)).toEqual(tokenPair(during as Tokens));
+});
+
 test('access lasts an hour, and the test token for the owner has no end', async () => {
 	const { access_token, refresh_token } = await connect(server, phone);
 	const { userId } = await server.signIn((await server.invite(owner)).code);
@@ -680,18 +747,20 @@ test('the version already live can still write an agent', async () => {
 
 test('no lookup reads a whole table', async () => {
 	const seen = new Set<string>();
-	const { DB } = server.env;
+	const { DB } = server;
 	const prepare = DB.prepare.bind(DB);
-	vi.spyOn(DB, 'prepare').mockImplementation((sql: string) => {
-		seen.add(sql);
-		return prepare(sql);
-	});
+	server.env.DB = {
+		prepare(sql: string) {
+			seen.add(sql);
+			return prepare(sql);
+		},
+		batch: DB.batch.bind(DB),
+	} as D1Database;
 	const got = await connect(server, phone);
 	const next = await tokens(await renew(server, got.refresh_token));
 	await mcp(server, next.access_token);
 	await appApi(server, phone).list();
 	await appApi(server, phone).end('x');
-	vi.restoreAllMocks();
 	expect(seen.size).toBeGreaterThan(5);
 	for (const sql of seen) {
 		if (!/^\s*(select|insert|update|delete)/i.test(sql)) continue;

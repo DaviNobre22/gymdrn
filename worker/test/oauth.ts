@@ -120,7 +120,7 @@ export async function browse(
 export type Browser = Awaited<ReturnType<typeof openPage>>;
 
 export function numberOn(html: string): string {
-	return /\b(\d{3})\s(\d{3})\b/.exec(html)?.slice(1).join('') ?? '';
+	return />(\d{3})\s(\d{3})</.exec(html)?.slice(1).join('') ?? '';
 }
 
 export function appApi(server: Server, token: string) {
