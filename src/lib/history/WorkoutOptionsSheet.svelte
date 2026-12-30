@@ -89,12 +89,7 @@ async function handleDelete(): Promise<void> {
 				</p>
 			{/if}
 			<div class="flex flex-col gap-2">
-				<Button
-					variant="danger"
-					disabled={busy}
-					onclick={handleDelete}
-					class="w-full border border-danger"
-				>
+				<Button variant="danger" disabled={busy} onclick={handleDelete} class="w-full">
 					{h.deleteConfirm}
 				</Button>
 				<Button variant="quiet" disabled={busy} onclick={() => sheet?.dismiss()} class="w-full">

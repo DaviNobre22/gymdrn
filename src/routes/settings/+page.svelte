@@ -120,7 +120,7 @@ const restOptions: readonly ChoiceOption<string>[] = LENGTHS.map((seconds) => ({
 			<button
 				type="button"
 				onclick={loadMessages}
-				class="pressable flex min-h-12 w-full items-center justify-between gap-2 rounded-card bg-surface px-4 py-3 text-start text-sm text-ink-2"
+				class="raised pressable flex min-h-12 w-full items-center justify-between gap-2 rounded-card px-4 py-3 text-start text-sm text-ink-2"
 			>
 				<span>{i18n.messages.shell.failed.title}</span>
 				<span class="font-[560] text-ink">{i18n.messages.shell.failed.retry}</span>

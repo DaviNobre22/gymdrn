@@ -146,7 +146,7 @@ export function focusOptions(): void {
 			aria-label={w.setOptions(setNumber)}
 			aria-haspopup="dialog"
 			onclick={() => onOptions(triggerEl)}
-			class="set-num pressable inline-flex size-12 items-center justify-center rounded-control border border-line bg-fill text-base font-bold text-ink select-none"
+			class="set-num raised pressable inline-flex size-12 items-center justify-center rounded-control text-base font-bold text-ink select-none"
 		>
 			{setNumber}
 		</button>
@@ -281,7 +281,6 @@ export function focusOptions(): void {
 }
 
 .set-row[aria-current] .set-num {
-	border-color: var(--color-primary);
 	background-color: var(--color-primary);
 	color: var(--color-on-primary);
 }
@@ -306,10 +305,6 @@ export function focusOptions(): void {
 }
 
 @media (hover: hover) and (pointer: fine) {
-	.set-row:not([aria-current]) .set-num:hover {
-		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
-	}
-
 	.set-row:not(.is-done) .done-btn:hover {
 		background-color: var(--color-fill);
 	}
