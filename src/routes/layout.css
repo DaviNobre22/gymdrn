@@ -9,7 +9,7 @@
 	font-display: swap;
 }
 
-/* The design system. Ink is what you press, a green outline is where you are, solid green is done. */
+/* The design system. Ink is what you press, a solid ink number is the set you are on, solid green is done. */
 @theme static {
 	/* Surfaces: the page, a flat group on it, a quiet control. */
 	--color-ground: light-dark(#f4f4f5, #0b0b0c);

@@ -252,29 +252,56 @@ export function focusOptions(): void {
 	margin: 0;
 	padding: 0.375rem 0;
 	min-width: 0;
-	outline: 2px solid transparent;
-	outline-offset: 2px;
-	transition:
-		background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
-		outline-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+	position: relative;
+	isolation: isolate;
 }
 
-.set-row.is-done {
+/* The band of a done set is larger than its controls: 6px on every side, so its corner is theirs + 6px. */
+.set-row::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0 -0.375rem;
+	border-radius: calc(var(--radius-control) + 0.375rem);
 	background-color: var(--color-accent-soft);
+	opacity: 0;
+	transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+	content: "";
 }
 
-.set-row.is-current {
-	outline-color: var(--color-accent);
+.set-row.is-done::before {
+	opacity: 1;
 }
 
-@media (forced-colors: active) {
-	.set-row:not(.is-current) {
-		outline: none;
-	}
+/* Done sets in a row share one band, over the gap between them (gap-1 in ExerciseBlock). */
+.set-row.is-done:has(+ :global(.is-done))::before {
+	bottom: -0.25rem;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+:global(.is-done) + .set-row.is-done::before {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+.set-row.is-current .set-num {
+	border-color: var(--color-primary);
+	background-color: var(--color-primary);
+	color: var(--color-on-primary);
 }
 
 .set-row.is-current .done-btn:not(.done-checked) {
 	border-color: var(--color-accent);
+	color: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+	.set-row.is-current .set-num {
+		border-color: Highlight;
+		background-color: Highlight;
+		color: HighlightText;
+		forced-color-adjust: none;
+	}
 }
 
 .done-checked {
@@ -284,7 +311,7 @@ export function focusOptions(): void {
 }
 
 @media (hover: hover) and (pointer: fine) {
-	.set-num:hover {
+	.set-row:not(.is-current) .set-num:hover {
 		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
 	}
 
