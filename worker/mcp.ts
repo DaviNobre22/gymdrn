@@ -157,19 +157,20 @@ async function reserveKey(
 	resetsAt: number,
 	amount: number,
 	limit: number,
-): Promise<boolean> {
-	const result = await db
+): Promise<number | null> {
+	const { results } = await db
 		.prepare(
 			`INSERT INTO attempts (key, count, resets_at)
 			 VALUES (?, ?, ?)
 			 ON CONFLICT(key) DO UPDATE SET
 			   count = CASE WHEN resets_at <= ? THEN ? ELSE count + ? END,
 			   resets_at = CASE WHEN resets_at <= ? THEN ? ELSE resets_at END
-			 WHERE resets_at <= ? OR count + ? <= ?`,
+			 WHERE resets_at <= ? OR count + ? <= ?
+			 RETURNING resets_at`,
 		)
 		.bind(key, amount, resetsAt, now, amount, amount, now, resetsAt, now, amount, limit)
-		.run();
-	return (result.meta.changes ?? 0) === 1;
+		.all<{ resets_at: number }>();
+	return results[0]?.resets_at ?? null;
 }
 
 async function settleKey(
@@ -188,7 +189,7 @@ async function reserveToolRows(
 	db: D1Database,
 	userId: string,
 	now: number,
-): Promise<{ userKey: string; allKey: string; resetsAt: number } | null> {
+): Promise<{ userKey: string; userResetsAt: number; allKey: string; allResetsAt: number } | null> {
 	const userKey = `agent-rows:${userId}`;
 	const allKey = 'agent-rows:all';
 	const resetsAt = nextUtcMidnight(now);
@@ -209,14 +210,16 @@ async function reserveToolRows(
 		return null;
 	}
 
-	if (!(await reserveKey(db, userKey, now, resetsAt, RESERVE_ROWS, USER_DAILY_ROWS))) {
+	const userResetsAt = await reserveKey(db, userKey, now, resetsAt, RESERVE_ROWS, USER_DAILY_ROWS);
+	if (userResetsAt === null) {
 		return null;
 	}
-	if (!(await reserveKey(db, allKey, now, resetsAt, RESERVE_ROWS, TOTAL_DAILY_ROWS))) {
-		await settleKey(db, userKey, resetsAt, -RESERVE_ROWS);
+	const allResetsAt = await reserveKey(db, allKey, now, resetsAt, RESERVE_ROWS, TOTAL_DAILY_ROWS);
+	if (allResetsAt === null) {
+		await settleKey(db, userKey, userResetsAt, -RESERVE_ROWS);
 		return null;
 	}
-	return { userKey, allKey, resetsAt };
+	return { userKey, userResetsAt, allKey, allResetsAt };
 }
 
 async function handleToolCall(
@@ -244,10 +247,14 @@ async function handleToolCall(
 	const outcome = await runTool(runner, db, userId, toolArgs);
 	const delta = Math.max(MIN_CALL_ROWS, outcome.rowsRead) - RESERVE_ROWS;
 	if (delta !== 0) {
-		await Promise.all([
-			settleKey(db, reservation.userKey, reservation.resetsAt, delta),
-			settleKey(db, reservation.allKey, reservation.resetsAt, delta),
-		]);
+		try {
+			await Promise.all([
+				settleKey(db, reservation.userKey, reservation.userResetsAt, delta),
+				settleKey(db, reservation.allKey, reservation.allResetsAt, delta),
+			]);
+		} catch (err) {
+			console.error(err instanceof Error ? (err.cause ?? err) : err);
+		}
 	}
 	return rpcResult(requestId, modern ? modernResult({ ...outcome.result }) : { ...outcome.result });
 }

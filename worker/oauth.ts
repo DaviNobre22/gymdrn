@@ -4,8 +4,8 @@ import type { Hono } from 'hono';
 import {
 	type AppContext,
 	addressKey,
-	checkAttemptLimit,
 	countAttempt,
+	countAttemptPair,
 	type Env,
 	IDLE_TTL_MS,
 	limitBody,
@@ -25,6 +25,7 @@ const ACCESS_TTL_SECONDS = ACCESS_TTL_MS / 1000;
 
 const AUTHORIZE_MAX_ATTEMPTS = 10;
 const AUTHORIZE_TOTAL_MAX_ATTEMPTS = 30;
+const RENEW_MAX_ATTEMPTS = 20;
 const MAX_STATE_LENGTH = 1000;
 const MAX_NUMBER_RETRIES = 5;
 const UINT32_NUMBER_LIMIT = 4_294_000_000;
@@ -307,18 +308,15 @@ async function handleAuthorize(c: AppContext): Promise<Response> {
 		}
 	}
 
-	const addrKey = `oauth:${addressKey(c.req.header('CF-Connecting-IP'))}`;
-	const [totalCheck, addrCheck] = await Promise.all([
-		checkAttemptLimit(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS),
-		checkAttemptLimit(c.env, addrKey, now, AUTHORIZE_MAX_ATTEMPTS),
-	]);
-	if (!totalCheck.allowed) return tooManyPage(lang, totalCheck.retryAfter);
-	if (!addrCheck.allowed) return tooManyPage(lang, addrCheck.retryAfter);
-
-	const totalLimit = await countAttempt(c.env, 'oauth:all', now, AUTHORIZE_TOTAL_MAX_ATTEMPTS);
-	if (!totalLimit.allowed) return tooManyPage(lang, totalLimit.retryAfter);
-
-	const limit = await countAttempt(c.env, addrKey, now, AUTHORIZE_MAX_ATTEMPTS);
+	const limit = await countAttemptPair(
+		c.env,
+		{ key: 'oauth:all', maxAttempts: AUTHORIZE_TOTAL_MAX_ATTEMPTS },
+		{
+			key: `oauth:${addressKey(c.req.header('CF-Connecting-IP'))}`,
+			maxAttempts: AUTHORIZE_MAX_ATTEMPTS,
+		},
+		now,
+	);
 	if (!limit.allowed) return tooManyPage(lang, limit.retryAfter);
 
 	await c.env.DB.prepare('DELETE FROM agent_requests WHERE expires_at <= ?')
@@ -596,6 +594,19 @@ const agentColumns = {
 	renewSalt: schema.agents.renewSalt,
 };
 
+async function limitRenewal(c: AppContext, userId: string, now: number): Promise<Response | null> {
+	const limit = await countAttempt(c.env, `renew:${userId}`, now, RENEW_MAX_ATTEMPTS);
+	if (limit.allowed) return null;
+	return new Response(JSON.stringify({ error: 'temporarily_unavailable' }), {
+		status: 429,
+		headers: {
+			'Content-Type': 'application/json; charset=UTF-8',
+			'Cache-Control': 'no-store',
+			'Retry-After': String(limit.retryAfter),
+		},
+	});
+}
+
 async function answerFromPrevious(
 	c: AppContext,
 	agent: AgentRow,
@@ -620,6 +631,9 @@ async function answerFromPrevious(
 		const { accessToken, refreshToken } = await deriveTokens(agent.renewSalt, oldToken);
 		return tokenAnswer(accessToken, Math.floor(remainingMs / 1000), refreshToken);
 	}
+
+	const refused = await limitRenewal(c, agent.userId, now);
+	if (refused) return refused;
 
 	const newSalt = makeSecret();
 	const { accessToken, refreshToken } = await deriveTokens(newSalt, oldToken);
@@ -688,6 +702,8 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 		if (byCurrent.clientId !== clientId || byCurrent.lastSeenAt <= cutoff) {
 			return oauthError('invalid_grant');
 		}
+		const refused = await limitRenewal(c, byCurrent.userId, now);
+		if (refused) return refused;
 		const newSalt = makeSecret();
 		const { accessToken, refreshToken } = await deriveTokens(newSalt, oldToken);
 		const [accessHash, refreshHash] = await Promise.all([

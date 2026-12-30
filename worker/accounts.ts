@@ -151,23 +151,6 @@ function retryAfterSeconds(resetsAt: number, now: number): number {
 	return Math.max(1, Math.ceil((resetsAt - now) / 1000));
 }
 
-export async function checkAttemptLimit(
-	env: Env,
-	key: string,
-	now: number,
-	maxAttempts: number,
-): Promise<AttemptResult> {
-	const db = drizzle(env.DB, { schema });
-	const [existing] = await db
-		.select({ count: schema.attempts.count, resetsAt: schema.attempts.resetsAt })
-		.from(schema.attempts)
-		.where(eq(schema.attempts.key, key));
-	if (existing && existing.resetsAt > now && existing.count >= maxAttempts) {
-		return { allowed: false, retryAfter: retryAfterSeconds(existing.resetsAt, now) };
-	}
-	return { allowed: true };
-}
-
 export async function countAttempt(
 	env: Env,
 	key: string,
@@ -202,6 +185,69 @@ export async function countAttempt(
 	}
 
 	await db.delete(schema.attempts).where(lte(schema.attempts.resetsAt, now));
+	return { allowed: true };
+}
+
+export async function countAttemptPair(
+	env: Env,
+	first: { key: string; maxAttempts: number },
+	second: { key: string; maxAttempts: number },
+	now: number,
+): Promise<AttemptResult> {
+	const resetsAt = now + ATTEMPT_WINDOW_MS;
+	const result = await env.DB.prepare(
+		`INSERT INTO attempts (key, count, resets_at)
+		 SELECT ?, 1, ?
+		 WHERE NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		   AND NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		 UNION
+		 SELECT ?, 1, ?
+		 WHERE NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		   AND NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
+		 ON CONFLICT(key) DO UPDATE SET
+		   count = CASE WHEN resets_at <= ? THEN 1 ELSE count + 1 END,
+		   resets_at = CASE WHEN resets_at <= ? THEN ? ELSE resets_at END`,
+	)
+		.bind(
+			first.key,
+			resetsAt,
+			first.key,
+			now,
+			first.maxAttempts,
+			second.key,
+			now,
+			second.maxAttempts,
+			second.key,
+			resetsAt,
+			first.key,
+			now,
+			first.maxAttempts,
+			second.key,
+			now,
+			second.maxAttempts,
+			now,
+			now,
+			resetsAt,
+		)
+		.run();
+
+	if ((result.meta.changes ?? 0) === 0) {
+		const { results } = await env.DB.prepare(
+			'SELECT key, count, resets_at FROM attempts WHERE key IN (?, ?)',
+		)
+			.bind(first.key, second.key)
+			.all<{ key: string; count: number; resets_at: number }>();
+		let retryAfter = 0;
+		for (const limit of [first, second]) {
+			const row = results.find((entry) => entry.key === limit.key);
+			if (row && row.resets_at > now && row.count >= limit.maxAttempts) {
+				retryAfter = Math.max(retryAfter, retryAfterSeconds(row.resets_at, now));
+			}
+		}
+		return { allowed: false, retryAfter: retryAfter || retryAfterSeconds(resetsAt, now) };
+	}
+
+	await env.DB.prepare('DELETE FROM attempts WHERE resets_at <= ?').bind(now).run();
 	return { allowed: true };
 }
 
