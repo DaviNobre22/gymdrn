@@ -192,15 +192,20 @@ export class RoutineEditor {
 	}
 
 	addExercise(exerciseId: string, kind: Kind, sets: RoutineSet[]): Promise<Result> {
-		const incoming = sets.map(plainSet);
+		return this.addExercises([{ exerciseId, kind, sets }]);
+	}
+
+	/** Adds them in this order, all or none. One that is there already stays where it is. */
+	addExercises(added: { exerciseId: string; kind: Kind; sets: RoutineSet[] }[]): Promise<Result> {
+		const incoming = added.map(({ exerciseId, kind, sets }): RoutineExercise => {
+			const empty = { kind, weight: null, reps: null, seconds: null };
+			return { exerciseId, sets: sets.length > 0 ? sets.map(plainSet) : [empty] };
+		});
 		return this.#mutate((current) => {
-			if (current.exercises.some((exercise) => exercise.exerciseId === exerciseId)) return null;
-			const nextSets: RoutineSet[] =
-				incoming.length > 0 ? incoming : [{ kind, weight: null, reps: null, seconds: null }];
-			return {
-				exercises: [...current.exercises, { exerciseId, sets: nextSets }],
-				nextUndo: null,
-			};
+			const here = new Set(current.exercises.map(({ exerciseId }) => exerciseId));
+			const fresh = incoming.filter(({ exerciseId }) => !here.has(exerciseId));
+			if (fresh.length === 0) return null;
+			return { exercises: [...current.exercises, ...fresh], nextUndo: null };
 		});
 	}
 

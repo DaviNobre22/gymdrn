@@ -12,6 +12,7 @@ import { COMMON } from '#lib/exercises/common.ts';
 import { GROUP_SECTIONS, GROUPS, type Group } from '#lib/exercises/groups.ts';
 import type { ListState } from '#lib/exercises/list-state.ts';
 import { loadPicker, type PickerData, peekPicker } from '#lib/exercises/picker.ts';
+import { picks } from '#lib/exercises/picks.svelte.ts';
 import { rankUsed } from '#lib/exercises/rank.ts';
 import { createSearch } from '#lib/exercises/search.ts';
 import type { Equipment, Exercise } from '#lib/exercises/types.ts';
@@ -21,6 +22,7 @@ import EquipmentIcon from '#lib/ui/EquipmentIcon.svelte';
 import FilterSheet from '#lib/ui/FilterSheet.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import MuscleMap from '#lib/ui/MuscleMap.svelte';
+import PickBar from '#lib/ui/PickBar.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import VirtualList from '#lib/ui/VirtualList.svelte';
@@ -85,7 +87,8 @@ let {
 	createQuery?: string;
 	/** What the workout or routine already has. */
 	current?: readonly string[];
-	onSelect?: (exercise: Exercise) => void;
+	/** One tapped, or the ones picked in the order they were. */
+	onSelect?: (exercises: readonly Exercise[]) => void;
 	selectError?: string;
 } = $props();
 
@@ -134,6 +137,8 @@ const filtered = $derived(
 );
 const trimmedQuery = $derived(query.trim());
 const chosen = $derived(new Set(current));
+const picked = $derived(new Map(picks.list.map(({ id }, index) => [id, index + 1])));
+const picking = $derived(picked.size > 0);
 const sections = $derived.by(() => {
 	if (trimmedQuery || group || equipment) return [{ title: '', items: filtered, start: 0 }];
 	// `filtered` has the used ones first, then the common ones, then the others.
@@ -388,15 +393,28 @@ $effect(() => {
 								{#if onSelect}
 									<button
 										type="button"
-										onclick={() => onSelect(item)}
+										disabled={picking && chosen.has(item.id)}
+										aria-pressed={picking && !chosen.has(item.id) ? picked.has(item.id) : undefined}
+										onclick={() => (picking ? picks.toggle(item) : onSelect([item]))}
 										class={[
-											'exercise-row pressable',
+											'exercise-row pressable picks',
 											index > 0 && 'divided',
-											chosen.has(item.id) && 'added',
+											chosen.has(item.id) ? 'added' : picking && 'picking',
 										]}
 									>
 										{@render content(item)}
 									</button>
+									{#if !chosen.has(item.id)}
+										<label class="exercise-pick" data-order={picked.get(item.id)}>
+											<input
+												type="checkbox"
+												class="absolute inset-0 opacity-0"
+												checked={picked.has(item.id)}
+												onchange={() => picks.toggle(item)}
+												aria-label={ex.pick(item[i18n.language])}
+											>
+										</label>
+									{/if}
 								{:else}
 									<a
 										href={`/exercises/${encodeURIComponent(item.id)}`}
@@ -450,6 +468,10 @@ $effect(() => {
 		{/snippet}
 	</FilterSheet>
 </Screen>
+
+{#if onSelect && picking}
+	<PickBar onAdd={onSelect} />
+{/if}
 
 <style>
 .chip-clear {
