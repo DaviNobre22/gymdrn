@@ -200,7 +200,8 @@ export async function countAttemptPair(
 	second: { key: string; maxAttempts: number },
 	now: number,
 ): Promise<AttemptResult> {
-	// Shared fixed windows keep an address from resetting before the global window does.
+	// Shared fixed windows keep an address from resetting before the global window does. Requests can
+	// be counted out of order, so the second also follows a window of the first that is already newer.
 	const resetsAt = (Math.floor(now / ATTEMPT_WINDOW_MS) + 1) * ATTEMPT_WINDOW_MS;
 	const result = await env.DB.prepare(
 		`INSERT INTO attempts (key, count, resets_at)
@@ -208,12 +209,12 @@ export async function countAttemptPair(
 		 WHERE NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
 		   AND NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
 		 UNION
-		 SELECT ?, 1, ?
+		 SELECT ?, 1, MAX(?, COALESCE((SELECT resets_at FROM attempts WHERE key = ?), 0))
 		 WHERE NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
 		   AND NOT EXISTS (SELECT 1 FROM attempts WHERE key = ? AND resets_at > ? AND count >= ?)
 		 ON CONFLICT(key) DO UPDATE SET
 		   count = CASE WHEN resets_at <= ? THEN 1 ELSE count + 1 END,
-		   resets_at = CASE WHEN resets_at <= ? THEN ? ELSE resets_at END`,
+		   resets_at = MAX(resets_at, excluded.resets_at)`,
 	)
 		.bind(
 			first.key,
@@ -227,14 +228,13 @@ export async function countAttemptPair(
 			second.key,
 			resetsAt,
 			first.key,
+			first.key,
 			now,
 			first.maxAttempts,
 			second.key,
 			now,
 			second.maxAttempts,
 			now,
-			now,
-			resetsAt,
 		)
 		.run();
 

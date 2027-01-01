@@ -27,7 +27,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **Custom exercises:** add the ones the library doesn't have.
 - **History and records:** past workouts, a progress chart per exercise, and personal records.
 - **Account and sync:** sign in with a one-time invite code to back up your data and use it on another phone.
-- **Your own AI agent:** connect the Claude or ChatGPT you already use, to look at your training and change your routines. It can never change past workouts. (Being built.)
+- **Your own AI agent:** connect the Claude or ChatGPT you already use, to look at your training and create or change your routines. Each change can be undone in the app, and it can never delete a routine or change past workouts.
 - **Nutrition:** write your diet once, tick each meal with one tap, and see the kcal and protein left for today. You type the numbers: there is no food database.
 - **Import from Hevy:** load the workouts file Hevy exports, to start with your past workouts.
 - **Portuguese and English**, light and dark themes, weights in kg.

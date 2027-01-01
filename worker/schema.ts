@@ -61,6 +61,7 @@ export const agents = sqliteTable(
 		refreshHash: text('refresh_hash').unique(),
 		previousRefreshHash: text('previous_refresh_hash'),
 		renewSalt: text('renew_salt'),
+		canWrite: integer('can_write', { mode: 'boolean' }).notNull().default(false),
 	},
 	(table) => [
 		index('agents_user_idx').on(table.userId),
@@ -87,6 +88,8 @@ export const agentRequests = sqliteTable(
 		createdAt: integer('created_at').notNull(),
 		expiresAt: integer('expires_at').notNull(),
 		approvedAt: integer('approved_at'),
+		/** Whether the person was told it can change routines when they said yes. */
+		canWrite: integer('can_write', { mode: 'boolean' }).notNull().default(false),
 	},
 	(table) => [
 		index('agent_requests_expires_idx').on(table.expiresAt),

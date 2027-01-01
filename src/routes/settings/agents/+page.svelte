@@ -323,13 +323,16 @@ $effect(() => {
 							<li>
 								<button
 									type="button"
-									class="exercise-row pressable opens min-h-16 rounded-card bg-surface py-3"
+									class="exercise-row pressable opens min-h-16 rounded-card bg-surface py-3!"
 									onclick={(event) => askDisconnect(agent, event.currentTarget as HTMLElement)}
 								>
 									<span class="truncate text-base leading-[1.15] font-[560] text-ink"
 										>{agent.name}</span
 									>
 									<span class="text-[13px] leading-4 text-ink-2">{subtitle(agent, text)}</span>
+									{#if agent.canWrite === false}
+										<span class="text-[13px] leading-4 text-ink-2">{text.readOnly}</span>
+									{/if}
 								</button>
 							</li>
 						{/each}

@@ -107,6 +107,8 @@
 											"!**/src/lib/exercises/types.ts",
 											"!**/src/lib/history/progress",
 											"!**/src/lib/history/progress.ts",
+											"!**/src/lib/sync/agent-change",
+											"!**/src/lib/sync/agent-change.ts",
 											"!**/src/lib/sync/merge",
 											"!**/src/lib/sync/merge.ts",
 											"!**/src/lib/sync/protocol",

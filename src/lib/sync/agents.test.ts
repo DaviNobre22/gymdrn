@@ -38,7 +38,7 @@ test('looks up a number, answers it and ends an agent', async () => {
 	await answerRequest(caller, 'r/1', 'refuse');
 	await endAgent(caller, 'a/1');
 	expect(caller.call.mock.calls).toEqual([
-		['POST', '/api/agents/requests/r%2F1/approve'],
+		['POST', '/api/agents/requests/r%2F1/approve', { canWrite: true }],
 		['POST', '/api/agents/requests/r%2F1/refuse'],
 		['DELETE', '/api/agents/a%2F1'],
 	]);

@@ -293,10 +293,16 @@ $effect(() => {
 							<span>{text.approval.workouts}</span>
 						</li>
 						<li class="flex items-start gap-3">
+							<span class="shrink-0" style="color: var(--color-accent); margin-top: 0.125rem;">
+								<Icon name="check" class="size-5" />
+							</span>
+							<span>{text.approval.changes}</span>
+						</li>
+						<li class="flex items-start gap-3">
 							<span class="shrink-0 text-ink-2" style="margin-top: 0.125rem;">
 								<Icon path={CROSS} class="size-5" />
 							</span>
-							<span>{text.approval.readOnly}</span>
+							<span>{text.approval.never}</span>
 						</li>
 					</ul>
 					<p class="text-sm text-ink-2">

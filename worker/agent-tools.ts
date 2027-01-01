@@ -40,9 +40,14 @@ export interface ToolDefinition {
 		required?: string[];
 		additionalProperties: false;
 	};
-	annotations: {
-		readOnlyHint: true;
-	};
+	annotations:
+		| { readOnlyHint: true }
+		| {
+				readOnlyHint: false;
+				destructiveHint: boolean;
+				idempotentHint: boolean;
+				openWorldHint: boolean;
+		  };
 }
 
 export interface ToolResult {
@@ -161,15 +166,18 @@ const ROUTINE_KEYS = new Set(['id']);
 const WORKOUT_KEYS = new Set(['limit', 'cursor']);
 const PROGRESS_KEYS = new Set(['exerciseId']);
 
-function toolOk(data: unknown): ToolResult {
+export function toolOk(data: unknown): ToolResult {
 	return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
 
-function toolError(message: string): ToolResult {
+export function toolError(message: string): ToolResult {
 	return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
-function findUnexpectedKey(args: Record<string, unknown>, allowed: Set<string>): string | null {
+export function findUnexpectedKey(
+	args: Record<string, unknown>,
+	allowed: Set<string>,
+): string | null {
 	for (const key of Object.keys(args)) {
 		if (!allowed.has(key)) return key;
 	}
@@ -229,7 +237,7 @@ interface ExerciseInfo {
 	kind: Kind | null;
 }
 
-type RowCounter = (rows: number) => void;
+export type RowCounter = (rows: number) => void;
 
 async function runAll<T>(statement: D1PreparedStatement, count: RowCounter): Promise<T[]> {
 	const result = await statement.all<T>();
@@ -276,6 +284,29 @@ async function resolveExercises(
 	}
 
 	return resolved;
+}
+
+export function libraryKind(id: string): Kind | undefined {
+	return LIBRARY_BY_ID.get(id)?.kind;
+}
+
+/** Up to 5 exercises that share the most words with `text`, for an agent that guessed an ID. */
+export function closestExercises(text: string): Exercise[] {
+	const words = text
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((word) => word.length > 2)
+		.slice(0, 10)
+		.map((word) => word.replace(/s$/, ''));
+	const scored = LIBRARY.map((exercise) => {
+		const name = `${exercise.en} ${exercise.pt}`.toLowerCase();
+		return { exercise, name, score: words.filter((word) => name.includes(word)).length };
+	});
+	return scored
+		.filter(({ score }) => score > 0)
+		.sort((a, b) => b.score - a.score || a.name.length - b.name.length)
+		.slice(0, 5)
+		.map(({ exercise }) => exercise);
 }
 
 function encodeCursor(finishedAt: number, id: string): string {
@@ -463,6 +494,16 @@ async function getRoutine(
 	}
 
 	const routine = (JSON.parse(row.data) as { data: SharedRoutine }).data;
+	return toolOk(await describeRoutine(db, userId, routine, count));
+}
+
+/** A routine as agents see it. */
+export async function describeRoutine(
+	db: D1Database,
+	userId: string,
+	routine: SharedRoutine,
+	count: RowCounter,
+) {
 	const names = await resolveExercises(
 		db,
 		userId,
@@ -470,7 +511,7 @@ async function getRoutine(
 		count,
 	);
 
-	return toolOk({
+	return {
 		id: routine.id,
 		name: routine.name,
 		updatedAt: iso(routine.updatedAt),
@@ -483,7 +524,7 @@ async function getRoutine(
 				sets: exercise.sets.map(formatSet),
 			};
 		}),
-	});
+	};
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60

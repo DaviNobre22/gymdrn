@@ -2,9 +2,11 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openDatabase } from '../db/database';
 import { type CustomExercise, type Database, OPEN, type WorkoutSet } from '../db/types';
+import { fromCustom } from '../exercises/library';
 import type { SyncDocument } from '../sync/protocol';
 import { applyDocument, type OutboxEntry, readDocument } from '../sync/records';
 import { type HevyFile, parseHevy } from './hevy';
+import { reviewRows, toMatches } from './review';
 import { checkImport, saveImport } from './save';
 import { hevyFile, type Row, row } from './test/hevy-file';
 
@@ -505,6 +507,26 @@ test('is not confused by exercises that changed places in Hevy', async () => {
 	);
 });
 
+test('an own exercise shown in the review is the one the import uses', async () => {
+	const look = async (...rows: Row[]) => {
+		const { exercises, matches: remembered } = await checkImport(db, file(...rows));
+		const own = (await db.list('customExercises')).map(fromCustom);
+		return reviewRows(exercises, remembered, new Map(), own);
+	};
+	const reps = sled({ weight_kg: '' });
+	const first = await look(reps);
+	expect(first).toMatchObject([{ kind: 'reps', exercise: null }]);
+	await saveImport(db, file(reps), toMatches(first));
+
+	const weighted = [reps, sled({ ...second })];
+	const later = await look(...weighted);
+	const [own] = await db.list('customExercises');
+	expect(later).toMatchObject([{ kind: 'weight', exercise: { id: own?.id, kind: 'reps' } }]);
+	await saveImport(db, file(...weighted), toMatches(later));
+	expect(await db.list('customExercises')).toEqual([own]);
+	expect(await db.doneSets(own?.id ?? '')).toHaveLength(2);
+});
+
 test('forgets a match with an exercise that was deleted', async () => {
 	const mine = {
 		id: 'mine',
@@ -534,7 +556,7 @@ test('says how an exercise is measured in the whole file, not only in what is ne
 	const timed = sled({ ...second, weight_kg: '', reps: '', duration_seconds: '60' });
 	await saveImport(db, file(sled()), matches);
 	const check = await checkImport(db, file(sled(), timed));
-	expect(check.exercises).toEqual([{ name: 'Sled (Machine)', kind: 'weight', sets: 1 }]);
+	expect(check.exercises).toMatchObject([{ name: 'Sled (Machine)', kind: 'weight', sets: 1 }]);
 });
 
 test('does not touch the workout under way or anything logged here', async () => {

@@ -47,6 +47,12 @@ export async function startServer() {
 		REST_ALERTS: restAlerts.namespace,
 		ASSETS: { fetch: async () => new Response('shell') } as unknown as Fetcher,
 	};
+	/** What the server still does after its answer, or after the client hung up. */
+	const waiting: Promise<unknown>[] = [];
+	const ctx = {
+		waitUntil: (promise: Promise<unknown>) => void waiting.push(promise),
+		passThroughOnException: () => {},
+	} as unknown as ExecutionContext;
 	let addresses = 0;
 	const nextAddress = () => `10.0.${addresses >> 8}.${addresses++ & 255}`;
 
@@ -62,6 +68,7 @@ export async function startServer() {
 			path,
 			{ method, headers, body: typeof body === 'string' ? body : JSON.stringify(body) },
 			env,
+			ctx,
 		);
 	}
 
@@ -69,7 +76,7 @@ export async function startServer() {
 	async function fetchApi(path: string, init: RequestInit = {}): Promise<Response> {
 		const headers = new Headers(init.headers as HeadersInit);
 		headers.set('CF-Connecting-IP', nextAddress());
-		return app.request(path, { ...init, headers }, env);
+		return app.request(path, { ...init, headers }, env, ctx);
 	}
 
 	async function signIn(code: string, phone = 'iPhone') {
@@ -109,15 +116,15 @@ export async function startServer() {
 	}
 
 	/** Straight in the database: the sign-in for agents is tested by itself. */
-	async function connectAgent(userId: string, name = 'Claude'): Promise<Agent> {
+	async function connectAgent(userId: string, name = 'Claude', canWrite = false): Promise<Agent> {
 		const id = crypto.randomUUID();
 		const token = newToken();
 		const now = Date.now();
 		await DB.prepare(
-			`INSERT INTO agents (id, user_id, name, token_hash, created_at, last_seen_at)
-			 VALUES (?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO agents (id, user_id, name, token_hash, created_at, last_seen_at, can_write)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		)
-			.bind(id, userId, name, await sha256Hex(token), now, now)
+			.bind(id, userId, name, await sha256Hex(token), now, now, canWrite ? 1 : 0)
 			.run();
 		return { id, token };
 	}
@@ -125,6 +132,8 @@ export async function startServer() {
 	return {
 		app,
 		env,
+		ctx,
+		waiting,
 		DB,
 		restAlerts,
 		call,

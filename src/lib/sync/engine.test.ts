@@ -31,6 +31,7 @@ interface TestServer {
 	signIn(code: string): Promise<{ token: string }>;
 	sync(token: string, documents?: SyncDocument[], cursor?: number): Promise<SyncResponse>;
 	call(method: string, path: string, more?: { token?: string }): Promise<Response>;
+	connectAgent(userId: string, name: string, canWrite: boolean): Promise<{ token: string }>;
 	fetchApi: Send;
 	DB: { prepare(sql: string): { run(): Promise<unknown> } };
 	stop(): Promise<void>;
@@ -1228,6 +1229,56 @@ test('after three agent changes one undo with no signal gives back the person’
 		expect(row && agentOf(row)).toBeUndefined();
 	}
 	expect(await editor.undoAgent()).toBe('failed');
+});
+
+/** Asks the real server for one tool, as an agent does. */
+async function useTool(token: string, name: string, args: unknown) {
+	const response = await server.fetchApi('/mcp', {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${token}` },
+		body: JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'tools/call',
+			params: { name, arguments: args },
+		}),
+	});
+	const { result } = (await response.json()) as {
+		result: { isError?: boolean; content: { text: string }[] };
+	};
+	expect(result.isError, result.content[0]?.text).toBeUndefined();
+	return JSON.parse(result.content[0]?.text ?? '') as { id: string; updatedAt: string };
+}
+
+test('what an agent makes and changes is on the phone at its next sync, as the agent’s', async () => {
+	const a = await signedIn();
+	// Saved by a phone whose clock is a day ahead.
+	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
+	const push = routine({ exercises: [bench(80)] });
+	await a.db.save({ routines: [push] });
+	await settle(a);
+	vi.useRealTimers();
+
+	const { token } = await server.connectAgent(ana, 'Claude', true);
+	const { updatedAt } = await useTool(token, 'get_routine', { id: push.id });
+	const sets = [{ weight: 90, reps: 5 }];
+	const exercises = [{ exerciseId: 'Barbell_Squat', sets }];
+	await useTool(token, 'update_routine', { id: push.id, basedOn: updatedAt, exercises });
+	const made = await useTool(token, 'create_routine', { name: 'Legs', exercises });
+	await settle(a);
+
+	const saved = [{ kind: 'weight', weight: 90, reps: 5, seconds: null }];
+	for (const id of [push.id, made.id]) {
+		const row = await a.db.get('routines', id);
+		expect(row?.exercises).toEqual([{ exerciseId: 'Barbell_Squat', sets: saved }]);
+		expect(row && agentOf(row)?.name).toBe('Claude');
+	}
+	expect(await names(a)).toEqual([push.name, 'Legs']);
+	for (const id of [push.id, made.id]) {
+		expect(await (await opened(a, id)).undoAgent()).toBe('saved');
+	}
+	expect(await names(a)).toEqual([push.name]);
+	expect(await a.db.get('routines', push.id)).toMatchObject(push);
 });
 
 test('undoing a routine the agent made removes it from every phone', async () => {

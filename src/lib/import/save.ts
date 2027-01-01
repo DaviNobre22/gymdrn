@@ -1,6 +1,7 @@
 import { newId } from '../db/database';
 import type { CustomExercise, Database, Kind, Workout, WorkoutSet } from '../db/types';
-import type { HevyExercise, HevyFile } from './hevy';
+import type { HevyFile } from './hevy';
+import type { FoundExercise } from './review';
 
 const BRACKETS_RE = /\(([^()]*)\)\s*$/;
 
@@ -67,7 +68,7 @@ export async function checkImport(
 	sets: number;
 	from: number | null;
 	to: number | null;
-	exercises: HevyExercise[];
+	exercises: FoundExercise[];
 	matches: Map<string, string>;
 }> {
 	if (file.workouts.length === 0) {
@@ -105,11 +106,12 @@ export async function checkImport(
 			}
 		}
 
-		const exercises: HevyExercise[] = [...setCounts.entries()]
+		const exercises: FoundExercise[] = [...setCounts.entries()]
 			.map(([name, sets]) => ({
 				name,
 				kind: kindByName.get(name) ?? 'weight',
 				sets,
+				ownId: `hevy-${hashByName.get(name)}`,
 			}))
 			.sort((a, b) => b.sets - a.sets || byCodeUnit(a.name, b.name));
 

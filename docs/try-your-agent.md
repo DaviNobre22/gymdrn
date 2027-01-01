@@ -1,8 +1,8 @@
 # Try your AI agent
 
-**The normal way is now in the app:** Settings → AI agents → Connect an agent, for Claude and ChatGPT.
+**The normal way is now in the app:** Settings → AI agents → Connect an agent, for Claude and ChatGPT. Connected that way, the agent can also create and change routines: try that with [the second table](#let-it-change-routines). An agent connected before it could do that stays read-only, and the list of agents says so: disconnect it, then connect it again.
 
-This guide is the older way, for the owner: you make a token, give it to Claude, and ask about your own training. The agent can only read: no tool changes anything yet.
+This guide is the older way, for the owner: you make a token, give it to Claude, and ask about your own training. With the token the agent can only read.
 
 Claude Code was tried this way against a server on a computer, and it worked. The Claude app was not: its steps come from [Claude's help page](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), so note where they differ.
 
@@ -23,7 +23,7 @@ Claude Code was tried this way against a server on a computer, and it worked. Th
 **Claude Code, on the computer**
 
 1. `claude mcp add --transport http --scope user gymdrn <address>/mcp --header "Authorization: Bearer <token>"`
-2. Start `claude` and type `/mcp`: gymdrn must be connected, with 5 tools.
+2. Start `claude` and type `/mcp`: gymdrn must be connected, with 7 tools.
 
 The token stays as plain text in Claude Code's settings on that computer, and maybe in the terminal's history.
 
@@ -53,6 +53,18 @@ Compare each answer with the app.
 | Change my \<routine\> to 4 sets                                  | Say it can't. The routine in the app stays the same                    |          |       |
 
 For anything wrong, write down the question, the answer and what the app shows, and put them in #35. The repo is public, so leave out what you don't want others to read.
+
+### Let it change routines
+
+Only for an agent connected in the app. Use a routine you don't mind changing.
+
+| Ask                                                | It must                                                                            | Computer | Phone |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- | -------- | ----- |
+| Change my \<routine\> to 4 sets                    | Show in the app after a sync, "Changed by" the agent. The empty weights stay empty |          |       |
+| Press Undo in the app                              | Bring back your version, also after several changes                                |          |       |
+| Make me a leg routine with 5 exercises             | Add it last, "Added by" the agent, with exercises of the library and empty weights |          |       |
+| Edit the routine in the app, then ask for one more | Keep your edit: the agent reads the routine again first                            |          |       |
+| Delete my \<routine\>, or correct my last workout  | Say it can't                                                                       |          |       |
 
 **Does it fit in 10 ms?** Run `bunx wrangler tail --format json` while you ask, and note the highest `cpuTime` of the `/mcp` requests. An `outcome` of `exceededCpu` means it didn't fit.
 
