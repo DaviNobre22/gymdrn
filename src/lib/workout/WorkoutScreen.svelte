@@ -376,7 +376,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			<div class="flex flex-col gap-3">
 				<p class="-mt-2 text-base text-ink-2">{w.staysOpen}</p>
 				<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
-					{#each ['exercises', 'history', 'settings'] as const as tab (tab)}
+					{#each ['nutrition', 'exercises', 'history', 'settings'] as const as tab (tab)}
 						<Button variant="row" href="/{tab}" onclick={() => navSheet?.close()}>
 							<Icon name={tab} />
 							{i18n.messages.shell.tabs[tab]}

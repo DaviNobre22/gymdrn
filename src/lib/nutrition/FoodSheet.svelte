@@ -15,8 +15,9 @@ let {
 }: {
 	text: NutritionMessages;
 	format: ReturnType<typeof foodFormat>;
-	onsave: (mealId: string, food: Food) => void;
-	onremove: (mealId: string, food: Food) => void;
+	/** False when it couldn't be saved: the sheet stays, with what was typed. */
+	onsave: (mealId: string, food: Food) => Promise<boolean>;
+	onremove: (mealId: string, food: Food) => Promise<boolean>;
 } = $props();
 
 let sheet = $state<Sheet>();
@@ -24,6 +25,8 @@ let fields = $state<FoodFields>();
 let meal = $state.raw<DietMeal | null>(null);
 let food = $state.raw<Food | null>(null);
 let added = $state('');
+let busy = $state(false);
+let failed = $state(false);
 
 export async function open(
 	inMeal: DietMeal,
@@ -33,13 +36,27 @@ export async function open(
 	meal = inMeal;
 	food = which;
 	added = '';
+	failed = false;
 	sheet?.open(opener);
 	await tick();
 	fields?.fill(which);
 	if (!which) fields?.focus();
 }
 
-function save(another: boolean): void {
+async function run(action: Promise<boolean>): Promise<boolean> {
+	busy = true;
+	failed = !(await action);
+	busy = false;
+	return !failed;
+}
+
+async function remove(): Promise<void> {
+	if (busy || !meal || !food) return;
+	if (await run(onremove(meal.id, food))) sheet?.close();
+}
+
+async function save(another: boolean): Promise<void> {
+	if (busy) return;
 	// "Done" after adding the last one leaves an empty form behind.
 	if (!another && added && fields?.isBlank()) {
 		sheet?.dismiss();
@@ -47,7 +64,7 @@ function save(another: boolean): void {
 	}
 	const next = fields?.read();
 	if (!next || !meal) return;
-	onsave(meal.id, next);
+	if (!(await run(onsave(meal.id, next)))) return;
 	if (!another) {
 		sheet?.dismiss();
 		return;
@@ -69,17 +86,13 @@ function save(another: boolean): void {
 	>
 		<FoodFields bind:this={fields} {text} {format} />
 		<p role="status" class={added ? 'text-sm text-ink-2' : 'sr-only'}>{added}</p>
+		{#if failed}
+			<p role="alert" class="text-sm text-danger">{text.saveFailed}</p>
+		{/if}
 		<div class="flex flex-col gap-2">
 			<Button type="submit" class="w-full">{food ? text.saveFood : text.addFood}</Button>
 			{#if food}
-				<Button
-					variant="danger"
-					class="w-full"
-					onclick={() => {
-						if (meal && food) onremove(meal.id, food);
-						sheet?.close();
-					}}
-				>
+				<Button variant="danger" class="w-full" onclick={remove}>
 					{text.removeFood}
 				</Button>
 			{:else}

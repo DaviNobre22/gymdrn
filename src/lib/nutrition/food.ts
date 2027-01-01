@@ -20,13 +20,13 @@ export interface DietMeal {
 }
 
 export function total(foods: readonly Food[]): Total {
-	return foods.reduce(
-		(sum, food) => ({ kcal: sum.kcal + food.kcal, protein: sum.protein + food.protein }),
-		{ kcal: 0, protein: 0 },
-	);
+	const sum = (key: keyof Total) => oneDecimal(foods.reduce((all, food) => all + food[key], 0));
+	return { kcal: sum('kcal'), protein: sum('protein') };
 }
 
-const oneDecimal = (value: number) => Math.round(value * 10) / 10;
+function oneDecimal(value: number): number {
+	return Math.round(value * 10) / 10;
+}
 
 /** The same food in another amount: kcal and protein follow in proportion. */
 export function inAmount(food: Food, amount: number): Food {

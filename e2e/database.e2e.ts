@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addDatabase, openPhone, seedFiveYears } from './support/database';
+import { addDatabase, HISTORY_END, openPhone, seedFiveYears } from './support/database';
 
 // The limits from README.md. Raising one is a product decision, not a fix.
 const MB = 1e6;
@@ -76,7 +76,9 @@ test('workouts, sets, routines and custom exercises survive a reload and closing
 	}
 });
 
-test('5 years of workouts stay under the storage and memory limits', async ({ baseURL }) => {
+test('5 years of workouts and days of food stay under the storage and memory limits', async ({
+	baseURL,
+}) => {
 	test.setTimeout(90_000);
 	const phone = await openPhone(baseURL);
 	try {
@@ -84,6 +86,8 @@ test('5 years of workouts stay under the storage and memory limits', async ({ ba
 		await first.page.goto('/');
 		await first.page.evaluate(() => navigator.serviceWorker.ready);
 		expect(await seedFiveYears(first.page)).toEqual({ workouts: 1040, sets: 26_000 });
+		const days = await first.page.evaluate((end) => gymdrnDatabase.seedDays(end), HISTORY_END);
+		expect(days).toBe(1825);
 		const usage = (page: typeof first.page) =>
 			page.evaluate(async () => (await navigator.storage.estimate()).usage ?? 0);
 		const seeded = await usage(first.page);

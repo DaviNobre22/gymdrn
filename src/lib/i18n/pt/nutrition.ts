@@ -64,4 +64,12 @@ export const nutrition: typeof import('../en/nutrition').nutrition = {
 	savedAsYouGo: 'Cada mudança é salva na hora.',
 	removeDiet: 'Remover dieta',
 	removedNews: (name) => `${name}: removido.`,
+	saveFailed: 'Não foi possível salvar. Tente de novo.',
+	aDay: (numbers) => `${numbers} por dia`,
+	changeDiet: 'Mudar dieta',
+	dietNews: 'Dieta removida.',
+	starters: ['Café da manhã', 'Almoço', 'Jantar'],
+	editFood: (food) => `Mudar ${food}`,
+	changedToday: 'Mudada só para hoje',
+	keepFood: 'Pronto',
 };

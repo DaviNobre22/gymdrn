@@ -80,7 +80,8 @@ export interface Tables {
 }
 
 export type Table = keyof Tables;
-export type Store = Table | 'outbox' | 'meta';
+/** `diets` and `days` are read and written by `nutrition/store.ts`, and aren't synced yet. */
+export type Store = Table | 'outbox' | 'meta' | 'diets' | 'days';
 export type Unstamped<T extends Stamps> = Omit<T, keyof Stamps>;
 export type Changes = { [K in Table]?: Unstamped<Tables[K]>[] };
 export type Removals = { [K in Table]?: string[] };

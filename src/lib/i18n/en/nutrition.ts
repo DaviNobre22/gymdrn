@@ -64,4 +64,12 @@ export const nutrition = {
 	savedAsYouGo: 'Every change is saved as you make it.',
 	removeDiet: 'Remove diet',
 	removedNews: (name: string) => `${name} removed.`,
+	saveFailed: 'Couldn’t save it. Try again.',
+	aDay: (numbers: string) => `${numbers} a day`,
+	changeDiet: 'Change diet',
+	dietNews: 'Diet removed.',
+	starters: ['Breakfast', 'Lunch', 'Dinner'],
+	editFood: (food: string) => `Change ${food}`,
+	changedToday: 'Changed for today',
+	keepFood: 'Done',
 };
