@@ -161,6 +161,7 @@ function roundToStep(value: number, step: number): number {
 }
 
 /** 5 years of finished workouts ending at `end`, oldest first: 4 a week, 25 sets each. For tests only. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 export function* fiveYears(options: { end: number; seed: number }): Generator<GeneratedWorkout> {
 	const { end, seed } = options;
 	const rng = createRng(seed);

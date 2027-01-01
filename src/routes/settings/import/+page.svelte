@@ -220,6 +220,12 @@ function openPicker(): void {
 	fileInput?.click();
 }
 
+function showFileError(kind: typeof errorKind): void {
+	parsedFile = null;
+	errorKind = kind;
+	view = 'error';
+}
+
 async function handleFileChange(event: Event): Promise<void> {
 	const input = event.currentTarget as HTMLInputElement;
 	const file = input.files?.[0];
@@ -233,9 +239,7 @@ async function handleFileChange(event: Event): Promise<void> {
 	activeRowName = null;
 
 	if (file.size > MAX_FILE_BYTES) {
-		parsedFile = null;
-		errorKind = 'not-hevy';
-		view = 'error';
+		showFileError('not-hevy');
 		return;
 	}
 
@@ -272,13 +276,7 @@ async function handleFileChange(event: Event): Promise<void> {
 		view = checked.workouts === 0 ? 'nothing-new' : 'review';
 	} catch (error) {
 		if (destroyed || seq !== fileSeq) return;
-		parsedFile = null;
-		if (error instanceof HevyError) {
-			errorKind = error.reason;
-		} else {
-			errorKind = 'open-failed';
-		}
-		view = 'error';
+		showFileError(error instanceof HevyError ? error.reason : 'open-failed');
 	}
 }
 

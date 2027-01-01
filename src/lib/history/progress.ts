@@ -68,6 +68,7 @@ function oneRepMaxOf(set: WorkoutSet): number | null {
 }
 
 /** Works out chart points and personal records from the live done sets of one exercise. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 export function progressOf(sets: readonly WorkoutSet[], kind: Kind): Progress | null {
 	const usable = sets.filter(isUsable);
 	if (usable.length === 0) return null;

@@ -270,6 +270,7 @@ function modernResult(result: Record<string, unknown>, cacheable = false): Recor
 	};
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function handleMcp(c: AppContext): Promise<Response> {
 	if (c.req.method !== 'POST') {
 		return new Response(null, {

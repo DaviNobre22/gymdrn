@@ -33,32 +33,14 @@ export function reviewRows(
 			return exercise && exercise.kind === item.kind ? exercise : null;
 		};
 
-		let suggestion: Exercise | null = null;
-		if (remembered.has(item.name)) {
-			const rememberedId = remembered.get(item.name);
-			const matched = valid(rememberedId);
-			if (matched) {
-				suggestion = matched;
-			} else if (rememberedId?.startsWith('hevy-') && !byId.has(rememberedId)) {
-				// Own exercise deleted since: stay own instead of matching automatically.
-				suggestion = null;
-			} else {
-				suggestion = valid(auto.get(item.name));
-			}
-		} else {
-			suggestion = valid(auto.get(item.name));
-		}
+		const rememberedId = remembered.get(item.name);
+		let suggestion = valid(rememberedId);
+		// Own exercise deleted since: stay own instead of matching automatically.
+		const deletedOwn = rememberedId?.startsWith('hevy-') && !byId.has(rememberedId);
+		if (!suggestion && !deletedOwn) suggestion = valid(auto.get(item.name));
 
-		let exercise: Exercise | null = suggestion;
-		if (picks.has(item.name)) {
-			const pickedId = picks.get(item.name);
-			if (pickedId === null) {
-				exercise = null;
-			} else {
-				const picked = valid(pickedId);
-				if (picked) exercise = picked;
-			}
-		}
+		const pickedId = picks.get(item.name);
+		const exercise = pickedId === null ? null : (valid(pickedId) ?? suggestion);
 
 		return {
 			name: item.name,

@@ -256,6 +256,7 @@ export async function readDocument(
  * Leaves a live open workout untouched. Counts what an open screen should notice in `received`.
  * Resolves with whether anything changed.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 export async function applyDocument(
 	tx: IDBPTransaction<unknown, Store[], 'readwrite'>,
 	incoming: SyncDocument,

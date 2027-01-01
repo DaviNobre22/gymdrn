@@ -38,42 +38,39 @@ let loadRequest = 0;
 
 async function loadSource(id: string): Promise<void> {
 	const request = ++loadRequest;
+	const isOld = () => request !== loadRequest;
 	sourceState = 'loading';
-	if (!id) {
-		sourceExercises = [];
-		try {
-			const draft = await readDraft();
-			if (request !== loadRequest) return;
-			if (draft) {
-				await goto('/routines/draft', { replaceState: true });
-				return;
-			}
-			sourceState = 'ready';
-		} catch {
-			if (request !== loadRequest) return;
-			sourceState = 'failed';
-		}
-		return;
-	}
 	try {
-		const db = await database();
-		const workout = await db.get('workouts', id);
-		if (request !== loadRequest) return;
-		if (!workout || workout.finishedAt === OPEN) {
-			sourceExercises = [];
-			sourceState = 'missing';
-			return;
-		}
-		const sets = await db.setsOf(id);
-		if (request !== loadRequest) return;
-		sourceExercises = exercisesFrom(workout.exerciseIds, sets);
-		name = workout.name;
-		sourceState = 'ready';
+		await (id ? loadWorkout(id, isOld) : loadDraft(isOld));
 	} catch {
-		if (request !== loadRequest) return;
+		if (isOld()) return;
 		sourceExercises = [];
 		sourceState = 'failed';
 	}
+}
+
+async function loadDraft(isOld: () => boolean): Promise<void> {
+	sourceExercises = [];
+	const draft = await readDraft();
+	if (isOld()) return;
+	if (draft) await goto('/routines/draft', { replaceState: true });
+	else sourceState = 'ready';
+}
+
+async function loadWorkout(id: string, isOld: () => boolean): Promise<void> {
+	const db = await database();
+	const workout = await db.get('workouts', id);
+	if (isOld()) return;
+	if (!workout || workout.finishedAt === OPEN) {
+		sourceExercises = [];
+		sourceState = 'missing';
+		return;
+	}
+	const sets = await db.setsOf(id);
+	if (isOld()) return;
+	sourceExercises = exercisesFrom(workout.exerciseIds, sets);
+	name = workout.name;
+	sourceState = 'ready';
 }
 
 $effect(() => {

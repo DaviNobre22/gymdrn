@@ -130,6 +130,7 @@ for (const { screen, workout } of cases) {
 			});
 		}
 
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 		test('the keyboard focus is never hidden', async ({ page }) => {
 			await page.setViewportSize({ width: 360, height: HEIGHT });
 			await open(page, screen, workout);

@@ -3,7 +3,7 @@ import { type Env, registerAccountRoutes } from './accounts';
 import { registerAgentRoutes } from './agents';
 import { registerMcpRoutes } from './mcp';
 import { registerOAuthRoutes } from './oauth';
-import { registerRestAlertRoutes } from './rest-alert';
+import { registerRestAlertRoutes } from './rest-alert-routes';
 import { registerSyncRoutes } from './sync';
 
 const app = new Hono<{ Bindings: Env }>();

@@ -101,6 +101,7 @@ export class SetState {
 	}
 
 	/** Takes the numbers to mark it done, or names the field that has none to take. */
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 	fill(fallback: SetNumbers): SetField | undefined {
 		const typed = this.typed();
 		if (this.kind === 'time') {

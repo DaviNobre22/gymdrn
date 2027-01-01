@@ -118,6 +118,7 @@ export function createSearch(
 		const otherActive: Exercise[] = [];
 		const otherLanguageMatches: Exercise[] = [];
 
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 		const groupOf = ({ exercise, active, other }: Entry): Exercise[] | null => {
 			if (terms.length === 0) return all;
 			const isActive = matchesAll(active, terms);

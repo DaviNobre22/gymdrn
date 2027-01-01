@@ -91,6 +91,7 @@ function clearProblem(): void {
 	invalidField = null;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 async function handleSubmit(event: SubmitEvent): Promise<void> {
 	event.preventDefault();
 	if (busy || !target) return;

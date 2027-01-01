@@ -106,6 +106,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 		}
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 	async function runLoop(): Promise<void> {
 		if (!active) return;
 		if (running) {

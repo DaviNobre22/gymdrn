@@ -729,6 +729,7 @@ test('the current set follows the one done last, wherever it is', async () => {
 // Any order of actions, some while a write is held or failing. The seed is in the test's name.
 test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 	'whatever happens, the phone ends with what the screen shows (%i)',
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 	async (seed) => {
 		let state = seed + 1;
 		const random = (below: number) => {
@@ -787,12 +788,12 @@ test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 				() => {
 					bad = random(2) === 0;
 				},
-				() => (held ? release() : hold()),
+				() => (held !== undefined ? release() : hold()),
 			);
 			actions[random(actions.length)]?.();
 			if (random(3) === 0) await turn();
 			if (random(8) === 0) {
-				if (held) release();
+				if (held !== undefined) release();
 				await settled();
 				const rows = new Map((await saved()).sets.map((row) => [row.id, row]));
 				for (const shownSet of shown().sets) {
@@ -803,7 +804,7 @@ test.each(Array.from({ length: 40 }, (_, seed) => seed))(
 				}
 			}
 		}
-		if (held) release();
+		if (held !== undefined) release();
 		await Promise.all(adding);
 		await settled();
 		bad = false;
