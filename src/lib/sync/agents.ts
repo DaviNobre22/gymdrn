@@ -73,6 +73,8 @@ export async function answerRequest(
 	const result = await caller.call(
 		'POST',
 		`/api/agents/requests/${encodeURIComponent(id)}/${answer}`,
+		// What the approval screen says it can do.
+		...(answer === 'approve' ? [{ canWrite: true }] : []),
 	);
 	if (!result.ok) return result;
 	return { ok: true, data: undefined };

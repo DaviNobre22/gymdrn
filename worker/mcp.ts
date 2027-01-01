@@ -9,8 +9,11 @@ import {
 	LAST_SEEN_INTERVAL_MS,
 	readToken,
 } from './accounts';
+import { findWriteTool, ROUTINE_TOOLS, runWriteTool } from './agent-routines';
+import type { WritingAgent } from './agent-save';
 import { findTool, runTool, TOOLS } from './agent-tools';
 import { sha256Hex } from './codes';
+import { nextUtcMidnight, reserveKey } from './daily-limit';
 import * as schema from './schema';
 
 const MODERN_VERSION = '2026-07-28';
@@ -30,8 +33,9 @@ const MIN_CALL_ROWS = 500;
 const DAILY_LIMIT_MESSAGE =
 	'The daily limit for AI agents is used up. It starts again at 00:00 UTC. The gymdrn app itself still works.';
 const SERVER_INFO = { name: 'gymdrn', version: '0.0.1' };
+const ALL_TOOLS = [...TOOLS, ...ROUTINE_TOOLS];
 const INSTRUCTIONS =
-	'Read-only access to the user’s gymdrn workout tracker: exercise library (English and Portuguese), routines, past workouts, and per-exercise progress and personal records. Weights are in kg, set durations in seconds, and timestamps are ISO 8601 UTC. In routines, a null weight means "same as last time".';
+	'The user’s gymdrn workout tracker: exercise library (English and Portuguese), routines, past workouts, and per-exercise progress and personal records. You can create and change routines if the user approved that; changes are saved at once and the user can undo them in the app. Past workouts can only be read. Weights are in kg, set durations in seconds, and timestamps are ISO 8601 UTC. In routines, a null weight means "same as last time".';
 
 const decoder = new TextDecoder();
 const strictDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -103,14 +107,19 @@ async function readBody(req: Request, maxBytes: number): Promise<string | null> 
 	return decoder.decode(bytes);
 }
 
-async function authenticateAgent(c: AppContext): Promise<{
-	id: string;
-	userId: string;
-	tokenHash: string;
-	createdAt: number;
-	lastSeenAt: number;
-	previousRefreshHash: string | null;
-} | null> {
+interface CallingAgent extends WritingAgent {
+	canWrite: boolean;
+}
+
+async function authenticateAgent(c: AppContext): Promise<
+	| (CallingAgent & {
+			tokenHash: string;
+			createdAt: number;
+			lastSeenAt: number;
+			previousRefreshHash: string | null;
+	  })
+	| null
+> {
 	const token = readToken(c.req.header('Authorization'));
 	if (!token) return null;
 	const tokenHash = await sha256Hex(token);
@@ -119,6 +128,8 @@ async function authenticateAgent(c: AppContext): Promise<{
 		.select({
 			id: schema.agents.id,
 			userId: schema.agents.userId,
+			name: schema.agents.name,
+			canWrite: schema.agents.canWrite,
 			tokenHash: schema.agents.tokenHash,
 			createdAt: schema.agents.createdAt,
 			lastSeenAt: schema.agents.lastSeenAt,
@@ -146,33 +157,6 @@ function decodeHeaderValue(value: string | undefined): string | null {
 	} catch {
 		return null;
 	}
-}
-
-function nextUtcMidnight(now: number): number {
-	return new Date(now).setUTCHours(24, 0, 0, 0);
-}
-
-async function reserveKey(
-	db: D1Database,
-	key: string,
-	now: number,
-	resetsAt: number,
-	amount: number,
-	limit: number,
-): Promise<number | null> {
-	const { results } = await db
-		.prepare(
-			`INSERT INTO attempts (key, count, resets_at)
-			 VALUES (?, ?, ?)
-			 ON CONFLICT(key) DO UPDATE SET
-			   count = CASE WHEN resets_at <= ? THEN ? ELSE count + ? END,
-			   resets_at = CASE WHEN resets_at <= ? THEN ? ELSE resets_at END
-			 WHERE resets_at <= ? OR count + ? <= ?
-			 RETURNING resets_at`,
-		)
-		.bind(key, amount, resetsAt, now, amount, amount, now, resetsAt, now, amount, limit)
-		.all<{ resets_at: number }>();
-	return results[0]?.resets_at ?? null;
 }
 
 async function settleKey(
@@ -224,17 +208,26 @@ async function reserveToolRows(
 	return { userKey, userResetsAt, allKey, allResetsAt };
 }
 
+/** Only a tool that writes gets to know which agent is asking. */
+function toolRun(db: D1Database, agent: CallingAgent, name: unknown) {
+	if (typeof name !== 'string') return null;
+	const writer = findWriteTool(name);
+	if (writer) return (args: unknown) => runWriteTool(writer, db, agent, args);
+	const reader = findTool(name);
+	return reader && ((args: unknown) => runTool(reader, db, agent.userId, args));
+}
+
 async function handleToolCall(
 	db: D1Database,
-	userId: string,
+	agent: CallingAgent,
 	requestId: JsonRpcId,
 	params: Record<string, unknown>,
 	modern: boolean,
 	now: number,
 ): Promise<Response> {
-	const toolName = Object.hasOwn(params, 'name') ? params.name : undefined;
-	const runner = typeof toolName === 'string' ? findTool(toolName) : null;
-	if (!runner) {
+	const { userId } = agent;
+	const run = toolRun(db, agent, Object.hasOwn(params, 'name') ? params.name : undefined);
+	if (!run) {
 		return rpcError(requestId, -32602, 'Unknown tool', 200);
 	}
 	const reservation = await reserveToolRows(db, userId, now);
@@ -246,7 +239,7 @@ async function handleToolCall(
 		return rpcResult(requestId, modern ? modernResult({ ...refused }) : { ...refused });
 	}
 	const toolArgs = Object.hasOwn(params, 'arguments') ? params.arguments : undefined;
-	const outcome = await runTool(runner, db, userId, toolArgs);
+	const outcome = await run(toolArgs);
 	const delta = Math.max(MIN_CALL_ROWS, outcome.rowsRead) - RESERVE_ROWS;
 	if (delta !== 0) {
 		try {
@@ -259,6 +252,12 @@ async function handleToolCall(
 		}
 	}
 	return rpcResult(requestId, modern ? modernResult({ ...outcome.result }) : { ...outcome.result });
+}
+
+/** Goes on when the client hangs up, or the rows it reserved would count as read all day. */
+function finishCall(c: AppContext, call: Promise<Response>): Promise<Response> {
+	c.executionCtx.waitUntil(call.catch(() => {}));
+	return call;
 }
 
 function modernResult(result: Record<string, unknown>, cacheable = false): Record<string, unknown> {
@@ -403,10 +402,10 @@ async function handleMcp(c: AppContext): Promise<Response> {
 				);
 			}
 			if (method === 'tools/list') {
-				return rpcResult(requestId, modernResult({ tools: TOOLS }, true));
+				return rpcResult(requestId, modernResult({ tools: ALL_TOOLS }, true));
 			}
 			if (method === 'tools/call') {
-				return await handleToolCall(c.env.DB, agent.userId, requestId, params, true, now);
+				return await finishCall(c, handleToolCall(c.env.DB, agent, requestId, params, true, now));
 			}
 			return rpcError(requestId, -32601, 'Method not found', 404);
 		}
@@ -434,10 +433,10 @@ async function handleMcp(c: AppContext): Promise<Response> {
 			return rpcResult(requestId, {});
 		}
 		if (method === 'tools/list') {
-			return rpcResult(requestId, { tools: TOOLS });
+			return rpcResult(requestId, { tools: ALL_TOOLS });
 		}
 		if (method === 'tools/call') {
-			return await handleToolCall(c.env.DB, agent.userId, requestId, params, false, now);
+			return await finishCall(c, handleToolCall(c.env.DB, agent, requestId, params, false, now));
 		}
 		return rpcError(requestId, -32601, 'Method not found', 200);
 	} catch (err) {

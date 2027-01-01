@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { Hono } from 'hono';
 import {
@@ -540,12 +540,10 @@ async function exchangeCode(
 	const createAgent = c.env.DB.prepare(
 		`INSERT INTO agents (
 			id, user_id, name, token_hash, created_at, last_seen_at,
-			client_id, token_expires_at, refresh_hash, previous_refresh_hash, renew_salt
+			client_id, token_expires_at, refresh_hash, previous_refresh_hash, renew_salt, can_write
 		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL
-		WHERE EXISTS (
-			SELECT 1 FROM agent_requests WHERE id = ? AND agent_id = ? AND user_id = ?
-		)`,
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, can_write
+		FROM agent_requests WHERE id = ? AND agent_id = ? AND user_id = ?`,
 	).bind(
 		agentId,
 		req.userId,
@@ -597,9 +595,29 @@ const agentColumns = {
 	renewSalt: schema.agents.renewSalt,
 };
 
-async function limitRenewal(c: AppContext, userId: string, now: number): Promise<Response | null> {
-	const limit = await countAttempt(c.env, `renew:${userId}`, now, RENEW_MAX_ATTEMPTS);
+async function latestOf(c: AppContext, agent: AgentRow): Promise<AgentRow | undefined> {
+	const db = drizzle(c.env.DB, { schema });
+	const [latest] = await db
+		.select(agentColumns)
+		.from(schema.agents)
+		.where(and(eq(schema.agents.id, agent.id), eq(schema.agents.userId, agent.userId)));
+	return latest;
+}
+
+async function limitRenewal(
+	c: AppContext,
+	agent: AgentRow,
+	oldToken: string,
+	clientId: string,
+	now: number,
+	cutoff: number,
+): Promise<Response | null> {
+	const limit = await countAttempt(c.env, `renew:${agent.userId}`, now, RENEW_MAX_ATTEMPTS);
 	if (limit.allowed) return null;
+	// The same request, sent twice, may have just got the last one.
+	const latest = await latestOf(c, agent);
+	const replay = latest && (await replayFromSalt(latest, oldToken, clientId, now, cutoff));
+	if (replay) return replay;
 	return new Response(JSON.stringify({ error: 'temporarily_unavailable' }), {
 		status: 429,
 		headers: {
@@ -656,7 +674,7 @@ async function answerFromPrevious(
 	const replay = await replayFromSalt(agent, oldToken, clientId, now, cutoff);
 	if (replay) return replay;
 
-	const refused = await limitRenewal(c, agent.userId, now);
+	const refused = await limitRenewal(c, agent, oldToken, clientId, now, cutoff);
 	if (refused) return refused;
 
 	const newSalt = makeSecret();
@@ -687,11 +705,7 @@ async function answerFromPrevious(
 		return tokenAnswer(accessToken, ACCESS_TTL_SECONDS, refreshToken);
 	}
 
-	const db = drizzle(c.env.DB, { schema });
-	const [latest] = await db
-		.select(agentColumns)
-		.from(schema.agents)
-		.where(and(eq(schema.agents.id, agent.id), eq(schema.agents.userId, agent.userId)));
+	const latest = await latestOf(c, agent);
 	if (!latest) return oauthError('invalid_grant');
 	return (
 		(await replayFromSalt(latest, oldToken, clientId, now, cutoff)) ?? oauthError('invalid_grant')
@@ -708,16 +722,19 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 	const cutoff = now - IDLE_TTL_MS;
 	const db = drizzle(c.env.DB, { schema });
 
-	const [byCurrent] = await db
+	const [agent] = await db
 		.select(agentColumns)
 		.from(schema.agents)
-		.where(eq(schema.agents.refreshHash, oldHash));
+		.where(
+			or(eq(schema.agents.refreshHash, oldHash), eq(schema.agents.previousRefreshHash, oldHash)),
+		);
+	if (!agent) return oauthError('invalid_grant');
 
-	if (byCurrent) {
-		if (byCurrent.clientId !== clientId || byCurrent.lastSeenAt <= cutoff) {
+	if (agent.refreshHash === oldHash) {
+		if (agent.clientId !== clientId || agent.lastSeenAt <= cutoff) {
 			return oauthError('invalid_grant');
 		}
-		const refused = await limitRenewal(c, byCurrent.userId, now);
+		const refused = await limitRenewal(c, agent, oldToken, clientId, now, cutoff);
 		if (refused) return refused;
 		const newSalt = makeSecret();
 		const { accessToken, refreshToken } = await deriveTokens(newSalt, oldToken);
@@ -736,8 +753,8 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 				refreshHash,
 				oldHash,
 				newSalt,
-				byCurrent.id,
-				byCurrent.userId,
+				agent.id,
+				agent.userId,
 				oldHash,
 				cutoff,
 			)
@@ -748,10 +765,7 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 		}
 
 		// Lost the race: either another renewal won or the agent was ended.
-		const [latest] = await db
-			.select(agentColumns)
-			.from(schema.agents)
-			.where(and(eq(schema.agents.id, byCurrent.id), eq(schema.agents.userId, byCurrent.userId)));
+		const latest = await latestOf(c, agent);
 		if (!latest) return oauthError('invalid_grant');
 		// The winner may already have used the new tokens, which clears previous_refresh_hash.
 		const replay = await replayFromSalt(latest, oldToken, clientId, now, cutoff);
@@ -759,12 +773,7 @@ async function renewToken(c: AppContext, params: URLSearchParams, now: number): 
 		return answerFromPrevious(c, latest, oldToken, oldHash, clientId, now, cutoff);
 	}
 
-	const [byPrevious] = await db
-		.select(agentColumns)
-		.from(schema.agents)
-		.where(eq(schema.agents.previousRefreshHash, oldHash));
-	if (!byPrevious) return oauthError('invalid_grant');
-	return answerFromPrevious(c, byPrevious, oldToken, oldHash, clientId, now, cutoff);
+	return answerFromPrevious(c, agent, oldToken, oldHash, clientId, now, cutoff);
 }
 
 async function handleToken(c: AppContext): Promise<Response> {

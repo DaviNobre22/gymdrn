@@ -151,6 +151,8 @@ export interface ConnectedAgent {
 	lastSeenAt: number;
 	/** The request it came from, while the server still has it. Only in `GET /api/agents`. */
 	requestId?: string | null;
+	/** False when the person approved it for reading only. Only in `GET /api/agents`. */
+	canWrite?: boolean;
 }
 
-// Also: `POST /api/agents/requests/:id/approve`, `POST /api/agents/requests/:id/refuse`, and `DELETE /api/agents/:id`. All 204.
+// Also: `POST /api/agents/requests/:id/approve` with `{ canWrite }`, `POST /api/agents/requests/:id/refuse`, and `DELETE /api/agents/:id`. All 204.

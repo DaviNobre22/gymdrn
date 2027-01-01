@@ -2,12 +2,13 @@ export const agents = {
 	title: 'AI agents',
 	back: 'Settings',
 	empty:
-		'Connect Claude or ChatGPT and ask about your training. It sees your routines and workouts.',
+		'Connect Claude or ChatGPT and ask about your training, or for a new routine. It sees your routines and workouts.',
 	connect: 'Connect an agent',
 	hint: 'Tap an agent to disconnect it.',
 	connected: (day: string) => `Connected ${day}`,
 	used: (day: string) => `Last used ${day}`,
 	unused: 'Not used yet',
+	readOnly: 'Can only read. To let it change your routines, connect it again.',
 	signIn: 'Agents see what is backed up, so turn on backup and sync first.',
 	signInLink: 'Backup and sync',
 	loadFailed: 'Couldn’t load your agents.',
@@ -27,12 +28,13 @@ export const agents = {
 	next: 'Continue',
 	checking: 'Checking…',
 	warning:
-		'Only type a number from a page you opened yourself just now. If somebody sent it to you, don’t use it: they would see your workouts.',
+		'Only type a number from a page you opened yourself just now. If somebody sent it to you, don’t use it: they would see your workouts and could change your routines.',
 	approval: {
 		title: (app: string) => `${app} wants to connect`,
 		routines: 'See your routines',
 		workouts: 'See your past workouts and records',
-		readOnly: 'It can’t change anything',
+		changes: 'Create and change your routines, without asking first. You can undo it in the app',
+		never: 'It can’t delete routines or change your workouts',
 		privacy: (app: string, maker: string) =>
 			`What it reads goes to ${app}, made by ${maker}. You can disconnect it at any time.`,
 		approve: 'Approve',

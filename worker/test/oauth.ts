@@ -79,6 +79,7 @@ export async function browse(
 				},
 			},
 			server.env,
+			server.ctx,
 		);
 		for (const cookie of response.headers.getSetCookie()) {
 			const [pair = ''] = cookie.split(';');
@@ -128,8 +129,8 @@ export function appApi(server: Server, token: string) {
 		server.call(method, path, { token, body });
 	return {
 		look: (number: string) => call('POST', '/api/agents/requests', { number }),
-		answer: (id: string, answer: 'approve' | 'refuse') =>
-			call('POST', `/api/agents/requests/${id}/${answer}`),
+		answer: (id: string, answer: 'approve' | 'refuse', body?: unknown) =>
+			call('POST', `/api/agents/requests/${id}/${answer}`, body),
 		list: async () => {
 			const response = await call('GET', '/api/agents');
 			expect(response.status).toBe(200);
@@ -138,14 +139,15 @@ export function appApi(server: Server, token: string) {
 				name: string;
 				createdAt: number;
 				lastSeenAt: number;
+				canWrite: boolean;
 			}[];
 		},
 		end: (id: string) => call('DELETE', `/api/agents/${id}`),
-		async approve(number: string) {
+		async approve(number: string, body?: unknown) {
 			const response = await call('POST', '/api/agents/requests', { number });
 			expect(response.status).toBe(200);
 			const { id } = (await response.json()) as { id: string };
-			expect((await call('POST', `/api/agents/requests/${id}/approve`)).status).toBe(204);
+			expect((await call('POST', `/api/agents/requests/${id}/approve`, body)).status).toBe(204);
 			return id;
 		},
 	};
@@ -163,6 +165,7 @@ export const token = (server: Server, body: Record<string, string>, address = '1
 			body: new URLSearchParams(body).toString(),
 		},
 		server.env,
+		server.ctx,
 	);
 
 export const exchange = (
@@ -188,9 +191,14 @@ export const renew = (
 ) => token(server, { grant_type: 'refresh_token', refresh_token, client_id, ...more });
 
 /** From nothing to an agent that works. */
-export async function connect(server: Server, phone: string, app = CLAUDE): Promise<Tokens> {
+export async function connect(
+	server: Server,
+	phone: string,
+	app = CLAUDE,
+	approval?: unknown,
+): Promise<Tokens> {
 	const browser = await openPage(server, app);
-	await appApi(server, phone).approve(browser.number);
+	await appApi(server, phone).approve(browser.number, approval);
 	const code = (await browser.location()).searchParams.get('code') ?? '';
 	const response = await exchange(server, browser, code);
 	expect(response.status).toBe(200);
@@ -215,5 +223,6 @@ export async function mcp(
 			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
 		},
 		server.env,
+		server.ctx,
 	);
 }

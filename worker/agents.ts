@@ -76,15 +76,19 @@ async function approveRequest(c: AppContext): Promise<Response> {
 	if (session instanceof Response) return session;
 	const id = c.req.param('id');
 	if (!id) return apiError(c, 'missing', 404);
+	// An app from before agents could write sends nothing, because its screen said they can't.
+	const body = await readJson(c);
+	const canWrite = body.ok && isPlainObject(body.value) && body.value.canWrite === true;
 	const now = Date.now();
 	const result = await c.env.DB.prepare(
 		`UPDATE agent_requests
 		 SET status = CASE WHEN status = 'waiting' THEN 'approved' ELSE status END,
+		     can_write = CASE WHEN status = 'waiting' THEN ? ELSE can_write END,
 		     approved_at = CASE WHEN status = 'waiting' THEN ? ELSE approved_at END
 		 WHERE id = ? AND user_id = ?
 		   AND ((status = 'waiting' AND expires_at > ?) OR status IN ('approved', 'used'))`,
 	)
-		.bind(now, id, session.userId, now)
+		.bind(canWrite ? 1 : 0, now, id, session.userId, now)
 		.run();
 	if ((result.meta.changes ?? 0) !== 1) return apiError(c, 'missing', 404);
 	return c.body(null, 204);
@@ -124,6 +128,7 @@ async function listAgents(c: AppContext): Promise<Response> {
 			name: schema.agents.name,
 			createdAt: schema.agents.createdAt,
 			lastSeenAt: schema.agents.lastSeenAt,
+			canWrite: schema.agents.canWrite,
 			requestId: schema.agentRequests.id,
 		})
 		.from(schema.agents)
@@ -157,7 +162,7 @@ async function deleteAgent(c: AppContext): Promise<Response> {
 
 export function registerAgentRoutes(app: Hono<{ Bindings: Env }>): void {
 	app.post('/api/agents/requests', limitBody(SMALL_BODY_BYTES), lookUpRequest);
-	app.post('/api/agents/requests/:id/approve', approveRequest);
+	app.post('/api/agents/requests/:id/approve', limitBody(SMALL_BODY_BYTES), approveRequest);
 	app.post('/api/agents/requests/:id/refuse', refuseRequest);
 	app.get('/api/agents', listAgents);
 	app.delete('/api/agents/:id', deleteAgent);
