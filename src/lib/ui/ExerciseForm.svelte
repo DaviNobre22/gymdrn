@@ -36,9 +36,9 @@ let {
 	onSaved?: (exercise: Unstamped<CustomExercise>) => Promise<boolean>;
 } = $props();
 
-const form = $derived(i18n.messages.exercises.form);
-const muscleNames = $derived(i18n.messages.exercises.muscleNames);
-const equipmentNames = $derived(i18n.messages.exercises.equipmentNames);
+const form = $derived(i18n.exercises.form);
+const muscleNames = $derived(i18n.exercises.muscleNames);
+const equipmentNames = $derived(i18n.exercises.equipmentNames);
 
 const collator = $derived(new Intl.Collator(i18n.language, { sensitivity: 'base' }));
 const sortedMuscles = $derived(

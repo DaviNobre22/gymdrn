@@ -568,7 +568,7 @@ test('the Dock and the tab bar take turns, and the workout is never lost', async
 	});
 	await resting(page);
 	await expect(tabs(page)).toHaveCount(0);
-	for (const name of ['Exercises', 'History', 'Settings']) {
+	for (const name of ['Nutrition', 'Exercises', 'History', 'Settings']) {
 		const opener = page.getByRole('button', { name: 'Go to another screen' });
 		await opener.tap();
 		const sheet = page.getByRole('dialog', { name: 'Go to' });

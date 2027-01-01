@@ -19,7 +19,7 @@ const CHART =
 let { data }: PageProps = $props();
 
 const exercise = $derived(data.exercise);
-const ex = $derived(i18n.messages.exercises);
+const ex = $derived(i18n.exercises);
 const title = $derived(exercise[i18n.language]);
 const equipmentLabel = $derived(exercise.equipment ? ex.equipmentNames[exercise.equipment] : null);
 const metaLine = $derived(

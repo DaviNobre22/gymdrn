@@ -26,7 +26,7 @@ const backHref = $derived(
 			: '/exercises',
 );
 const backLabel = $derived(
-	routineId || addToWorkout ? i18n.messages.workout.addExerciseTitle : i18n.messages.exercises.back,
+	routineId || addToWorkout ? i18n.messages.workout.addExerciseTitle : i18n.exercises.back,
 );
 
 let draftState = $state<'loading' | 'failed' | 'missing' | 'ready'>('loading');
@@ -99,7 +99,7 @@ async function handleRoutineSaved(record: Unstamped<CustomExercise>): Promise<bo
 </script>
 
 {#if isDraft && draftState !== 'ready'}
-	<Screen title={i18n.messages.exercises.form.newTitle} back={{ href: backHref, label: backLabel }}>
+	<Screen title={i18n.exercises.form.newTitle} back={{ href: backHref, label: backLabel }}>
 		{#if draftState === 'failed'}
 			<DraftLoadFailed onRetry={checkDraft} />
 		{:else}
@@ -111,7 +111,7 @@ async function handleRoutineSaved(record: Unstamped<CustomExercise>): Promise<bo
 	</Screen>
 {:else}
 	<ExerciseForm
-		title={i18n.messages.exercises.form.newTitle}
+		title={i18n.exercises.form.newTitle}
 		{backHref}
 		{backLabel}
 		initial={{

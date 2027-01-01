@@ -10,6 +10,7 @@ onMount(() => takePlace(navEl));
 
 const baseTabs: { href: string; icon: IconName; label: () => string }[] = [
 	{ href: '/', icon: 'workout', label: () => i18n.messages.shell.tabs.workout },
+	{ href: '/nutrition', icon: 'nutrition', label: () => i18n.messages.shell.tabs.nutrition },
 	{ href: '/exercises', icon: 'exercises', label: () => i18n.messages.shell.tabs.exercises },
 	{ href: '/settings', icon: 'settings', label: () => i18n.messages.shell.tabs.settings },
 ];

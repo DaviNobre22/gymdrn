@@ -33,7 +33,7 @@ let {
 	picture: Snippet<[T]>;
 } = $props();
 
-const messages = $derived(i18n.messages.exercises);
+const messages = $derived(i18n.exercises);
 let sheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 // Counted when it opens, not for every letter typed in the search.
 let shown = $state.raw<readonly FilterSection<T>[]>([]);

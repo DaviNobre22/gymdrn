@@ -25,6 +25,7 @@ import MuscleMap from '#lib/ui/MuscleMap.svelte';
 import PickBar from '#lib/ui/PickBar.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
+import { SEARCH } from '#lib/ui/search-icon.ts';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 
@@ -124,7 +125,7 @@ export function applyState(state: ListState): void {
 	pendingScrollY = state.scrollY;
 }
 
-const ex = $derived(i18n.messages.exercises);
+const ex = $derived(i18n.exercises);
 const muscleNames = $derived(ex.muscleNames);
 const equipmentNames = $derived(ex.equipmentNames);
 const search = $derived(createSearch(data?.exercises ?? [], i18n.language, [...used, ...COMMON]));
@@ -341,7 +342,7 @@ $effect(() => {
 					spellcheck="false"
 					class="field pl-11"
 				>
-				<Icon name="search" class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
+				<Icon path={SEARCH} class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
 			</div>
 
 			<div class="grid grid-cols-2 gap-2">

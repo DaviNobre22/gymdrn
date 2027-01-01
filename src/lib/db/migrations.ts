@@ -42,4 +42,7 @@ export const MIGRATIONS: readonly Migration[] = [
 		}
 		await Promise.all(writes);
 	},
+	(db) => {
+		for (const name of ['diets', 'days']) db.createObjectStore(name, { keyPath: 'id' });
+	},
 ];

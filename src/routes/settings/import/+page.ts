@@ -6,6 +6,7 @@ export const load: PageLoad = async ({ parent }) => {
 	await parent();
 	let messages: ImportMessages | null = null;
 	try {
+		await i18n.loadExercises();
 		messages = await loadImportMessages(i18n.language);
 	} catch {
 		messages = null;
