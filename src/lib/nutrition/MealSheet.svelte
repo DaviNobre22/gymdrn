@@ -94,7 +94,7 @@ function submit(event: SubmitEvent): void {
 		{:else}
 			<p class="-mt-2 text-sm text-ink-2">{format.numbers(foods)}</p>
 			{#if foods.length}
-				<ul class="-mx-2 divide-y divide-line">
+				<ul class="-ml-2 divide-y divide-line">
 					{#each foods as food (food.id)}
 						<li class="flex items-center gap-1">
 							<button
