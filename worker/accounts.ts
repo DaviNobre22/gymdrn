@@ -92,19 +92,24 @@ function requireOwner(session: Session | Response, c: AppContext): Session | Res
 	return session;
 }
 
+/** The two IPv6 groups that hold an IPv4 address. */
+function ipv4Groups(address: string): string | null {
+	const octets = address.split('.').map(Number);
+	if (octets.length !== 4) return null;
+	if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+	const [a = 0, b = 0, c = 0, d = 0] = octets;
+	return `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+}
+
 function expandIpv6(address: string): string[] | null {
 	let cleaned = address.toLowerCase();
 	const zone = cleaned.indexOf('%');
 	if (zone !== -1) cleaned = cleaned.slice(0, zone);
 	const lastColon = cleaned.lastIndexOf(':');
 	if (lastColon !== -1 && cleaned.includes('.')) {
-		const ipv4 = cleaned.slice(lastColon + 1).split('.');
-		if (ipv4.length !== 4) return null;
-		const octets = ipv4.map(Number);
-		if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-		const a = (((octets[0] ?? 0) << 8) | (octets[1] ?? 0)).toString(16);
-		const b = (((octets[2] ?? 0) << 8) | (octets[3] ?? 0)).toString(16);
-		cleaned = `${cleaned.slice(0, lastColon + 1)}${a}:${b}`;
+		const groups = ipv4Groups(cleaned.slice(lastColon + 1));
+		if (groups === null) return null;
+		cleaned = `${cleaned.slice(0, lastColon + 1)}${groups}`;
 	}
 	const halves = cleaned.split('::');
 	if (halves.length > 2) return null;
@@ -274,6 +279,7 @@ async function matchingRepeat(
 	return Boolean(session);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function signIn(c: AppContext): Promise<Response> {
 	const parsedJson = await readJson(c);
 	if (!parsedJson.ok) return apiError(c, 'invalid', 400);

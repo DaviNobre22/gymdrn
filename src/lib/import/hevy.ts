@@ -164,6 +164,7 @@ function parseNumber(raw: string): number | null {
 	return value;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 function readCsvRow(text: string, startIndex: number): { row: string[]; next: number } {
 	const len = text.length;
 	let i = startIndex;
@@ -278,6 +279,7 @@ const KNOWN_COLUMNS = new Set([
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Reads a Hevy workouts CSV export. Refuses the whole file on any bad row. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 export function parseHevy(text: string): HevyFile {
 	const raw = text.startsWith('\uFEFF') ? text.slice(1) : text;
 	if (!raw.trim()) throw new HevyError('not-hevy', 'Empty file');

@@ -118,6 +118,7 @@ interface Merged {
  * Works on text while nothing differs: most uploads are new documents or repeats, and there are
  * 10 ms for all of them.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 function prepareMerge(
 	storedRows: StoredRow[],
 	validItems: ValidItem[],
@@ -167,6 +168,7 @@ function prepareMerge(
 	return { changed, results };
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function handleSync(c: AppContext): Promise<Response> {
 	const session = await requireSession(c);
 	if (session instanceof Response) return session;

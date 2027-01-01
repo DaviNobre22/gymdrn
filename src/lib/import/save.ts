@@ -81,6 +81,7 @@ export async function checkImport(
 		nameByShortHash.set(hash.slice(0, 16), name);
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 	return db.transact(['workouts', 'sets', 'customExercises'], 'readonly', undefined, async (tx) => {
 		const saved = (await tx
 			.objectStore('workouts')
@@ -179,6 +180,7 @@ export async function saveImport(
 		['workouts', 'sets', 'customExercises', 'outbox'],
 		'readwrite',
 		{ durability: 'strict' },
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 		async (tx, done) => {
 			const workoutsStore = tx.objectStore('workouts');
 			const existingKeys = await Promise.all(

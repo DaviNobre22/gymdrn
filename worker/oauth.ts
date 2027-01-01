@@ -129,6 +129,7 @@ function stripQuery(value: string): string {
 	return value.slice(0, end).slice(0, 200);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 export function knownApp(clientId: string, redirectUri: string): string | null {
 	if (!clientId || !redirectUri) return null;
 
@@ -233,6 +234,7 @@ function tokenAnswer(accessToken: string, expiresIn: number, refreshToken: strin
 	});
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function handleAuthorize(c: AppContext): Promise<Response> {
 	const lang = pageLang(c.req.header('Accept-Language'));
 	const origin = new URL(c.req.url).origin;
@@ -385,6 +387,7 @@ async function authorizeRequest(c: AppContext) {
 	return row;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function handleAuthorizeStatus(c: AppContext): Promise<Response> {
 	const origin = new URL(c.req.url).origin;
 	const originHeader = c.req.header('Origin');
@@ -695,6 +698,7 @@ async function answerFromPrevious(
 	);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function renewToken(c: AppContext, params: URLSearchParams, now: number): Promise<Response> {
 	const oldToken = params.get('refresh_token');
 	const clientId = params.get('client_id');

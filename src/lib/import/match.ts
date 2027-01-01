@@ -81,6 +81,7 @@ function addCandidate(map: Map<string, Set<string>>, key: string, id: string): v
 }
 
 /** Hevy name to exercise id. Names without a sure match are absent. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 export function matchExercises(
 	found: readonly HevyExercise[],
 	exercises: readonly Exercise[],

@@ -485,6 +485,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 	for (const { path, opener, ask, confirm } of QUESTIONS) {
 		test(`"${ask}" turns the sheet into its question smoothly (${reducedMotion})`, async ({
 			page,
+			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 		}) => {
 			await page.emulateMedia({ reducedMotion });
 			await seed(page);

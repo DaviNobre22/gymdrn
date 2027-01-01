@@ -53,6 +53,7 @@ function watchSwap(shapes: HTMLDivElement) {
 		});
 	}
 
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 	const observer = new MutationObserver((records) => {
 		if (shapes.isConnected) return;
 		observer.disconnect();

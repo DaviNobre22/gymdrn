@@ -313,6 +313,20 @@ function decodeCursor(raw: string): { finishedAt: number; id: string } | null {
 	}
 }
 
+/** The argument if it is one of the allowed words, null if it is missing, or the refusal. */
+function readChoice<T extends string>(
+	args: Record<string, unknown>,
+	key: string,
+	allowed: readonly T[],
+): T | null | ToolResult {
+	const value = Object.hasOwn(args, key) ? args[key] : undefined;
+	if (value === undefined) return null;
+	return (
+		allowed.find((one) => one === value) ??
+		toolError(`"${key}" must be one of: ${allowed.join(', ')}.`)
+	);
+}
+
 async function searchExercises(
 	db: D1Database,
 	userId: string,
@@ -332,21 +346,10 @@ async function searchExercises(
 		query = args.query;
 	}
 
-	let muscle: Muscle | null = null;
-	if (Object.hasOwn(args, 'muscle') && args.muscle !== undefined) {
-		if (typeof args.muscle !== 'string' || !MUSCLE_SET.has(args.muscle)) {
-			return toolError(`"muscle" must be one of: ${MUSCLES.join(', ')}.`);
-		}
-		muscle = args.muscle as Muscle;
-	}
-
-	let equipment: Equipment | null = null;
-	if (Object.hasOwn(args, 'equipment') && args.equipment !== undefined) {
-		if (typeof args.equipment !== 'string' || !EQUIPMENT_SET.has(args.equipment)) {
-			return toolError(`"equipment" must be one of: ${EQUIPMENT.join(', ')}.`);
-		}
-		equipment = args.equipment as Equipment;
-	}
+	const muscle = readChoice(args, 'muscle', MUSCLES);
+	if (typeof muscle === 'object' && muscle !== null) return muscle;
+	const equipment = readChoice(args, 'equipment', EQUIPMENT);
+	if (typeof equipment === 'object' && equipment !== null) return equipment;
 
 	const results = await runAll<CustomExerciseRow>(
 		db
@@ -483,6 +486,7 @@ async function getRoutine(
 	});
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #60
 async function listWorkouts(
 	db: D1Database,
 	userId: string,
