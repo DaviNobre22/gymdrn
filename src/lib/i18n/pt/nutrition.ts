@@ -6,7 +6,7 @@ export const nutrition: typeof import('../en/nutrition').nutrition = {
 	proteinName: 'proteína',
 	gramsOf: (target, unit) => `de ${target} g de ${unit}`,
 	food: 'Alimentação',
-	workoutDone: (name) => `${name} concluído`,
+	workoutDone: (name) => `${name}: treino concluído`,
 	workoutDoneText: 'Treino de hoje concluído',
 	workoutOpen: 'Treino em andamento',
 	continueWorkout: 'Continuar treino',

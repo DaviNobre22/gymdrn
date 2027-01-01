@@ -352,7 +352,7 @@ test.describe('with motion', () => {
 				const message = document.querySelector('main .message.open > *');
 				const opacity = Number(message && getComputedStyle(message).opacity);
 				const there = location.pathname === '/history' && opacity > 0.05 && opacity < 0.7;
-				if (there) document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
+				if (there) (document.querySelector('nav a[href="/nutrition"]') as HTMLElement).click();
 				else requestAnimationFrame(look);
 			};
 			requestAnimationFrame(look);

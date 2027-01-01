@@ -1063,86 +1063,88 @@ for (const colorScheme of ['light', 'dark'] as const) {
 	}
 }
 
-test('with 5 years of workouts it opens in under 1 second and a start answers in under 100 ms, on a slow CPU', async ({
-	page,
-	context,
-}) => {
-	test.setTimeout(90_000);
-	await page.goto('/workout');
-	await page.evaluate(() => navigator.serviceWorker.ready);
-	await seedFiveYears(page);
-	await addRoutines(
+for (const path of ['/', '/workout']) {
+	test(`with 5 years of workouts ${path} opens in under 1 second and a start answers in under 100 ms, on a slow CPU`, async ({
 		page,
-		Array.from({ length: 8 }, (_, index) => ({
-			...{ id: `r${index}`, name: `Routine ${index}` },
-			plan: ROUTINE_IDS.map((id): Plan[number] => [id, 'reps', 8, 8, 8, 8]),
-		})),
-	);
-	const cdp = await context.newCDPSession(page);
-	await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
-	// Best of three: a busy machine only ever makes a run slower.
-	const opened: number[] = [];
-	for (let run = 0; run < 3; run++) {
-		await page.reload({ waitUntil: 'commit' });
-		opened.push(
-			await page.evaluate(
-				() =>
-					new Promise<number>((done) => {
-						const look = () => {
-							const found = [...document.querySelectorAll('main button')].some((element) =>
-								element.textContent?.includes('Start Routine 0'),
-							);
-							if (found) done(performance.now());
-							else requestAnimationFrame(look);
-						};
-						look();
-					}),
-			),
+		context,
+	}) => {
+		test.setTimeout(90_000);
+		await page.goto(path);
+		await page.evaluate(() => navigator.serviceWorker.ready);
+		await seedFiveYears(page);
+		await addRoutines(
+			page,
+			Array.from({ length: 8 }, (_, index) => ({
+				...{ id: `r${index}`, name: `Routine ${index}` },
+				plan: ROUTINE_IDS.map((id): Plan[number] => [id, 'reps', 8, 8, 8, 8]),
+			})),
 		);
-	}
-	console.log(`start screen: ${opened.map((ms) => ms.toFixed(0)).join(', ')} ms`);
-	expect(Math.min(...opened)).toBeLessThan(OPEN_MS);
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
+		// Best of three: a busy machine only ever makes a run slower.
+		const opened: number[] = [];
+		for (let run = 0; run < 3; run++) {
+			await page.reload({ waitUntil: 'commit' });
+			opened.push(
+				await page.evaluate(
+					() =>
+						new Promise<number>((done) => {
+							const look = () => {
+								const found = [...document.querySelectorAll('main button')].some((element) =>
+									element.textContent?.includes('Start Routine 0'),
+								);
+								if (found) done(performance.now());
+								else requestAnimationFrame(look);
+							};
+							look();
+						}),
+				),
+			);
+		}
+		console.log(`start screen ${path}: ${opened.map((ms) => ms.toFixed(0)).join(', ')} ms`);
+		expect(Math.min(...opened)).toBeLessThan(OPEN_MS);
 
-	const answers: number[] = [];
-	const starts: number[] = [];
-	for (let run = 0; run < 3; run++) {
-		await page.reload();
-		await expect(button(page, 'Start Routine 0')).toBeVisible();
-		await button(page, 'Start Routine 0').evaluate((element) => {
-			window.tapped = new Promise((done) => {
-				element.addEventListener(
-					'click',
-					({ timeStamp }) => {
-						let answered = 0;
-						const look = () => {
-							const now = performance.now() - timeStamp;
-							if (!answered && element.getAttribute('aria-disabled') === 'true') answered = now;
-							if (document.querySelector('fieldset input')) done({ answered, started: now });
-							else requestAnimationFrame(look);
-						};
-						requestAnimationFrame(look);
-					},
-					{ capture: true, once: true },
-				);
+		const answers: number[] = [];
+		const starts: number[] = [];
+		for (let run = 0; run < 3; run++) {
+			await page.goto(path);
+			await expect(button(page, 'Start Routine 0')).toBeVisible();
+			await button(page, 'Start Routine 0').evaluate((element) => {
+				window.tapped = new Promise((done) => {
+					element.addEventListener(
+						'click',
+						({ timeStamp }) => {
+							let answered = 0;
+							const look = () => {
+								const now = performance.now() - timeStamp;
+								if (!answered && element.getAttribute('aria-disabled') === 'true') answered = now;
+								if (document.querySelector('fieldset input')) done({ answered, started: now });
+								else requestAnimationFrame(look);
+							};
+							requestAnimationFrame(look);
+						},
+						{ capture: true, once: true },
+					);
+				});
 			});
-		});
-		await button(page, 'Start Routine 0').tap();
-		const { answered, started } = await page.evaluate(() => window.tapped);
-		expect(answered).toBeGreaterThan(0);
-		answers.push(answered);
-		starts.push(started);
-		await expect(main(page).getByRole('group', { name: /^Set \d+$/ })).toHaveCount(24);
-		await addDatabase(page);
-		await page.evaluate(async () => {
-			const db = await gymdrnDatabase.openDatabase();
-			const open = await db.openWorkout();
-			if (open) await db.save({}, { workouts: [open.id] });
-			db.close();
-		});
-	}
-	const middle = (all: number[]) => [...all].sort((a, b) => a - b)[1] ?? Number.POSITIVE_INFINITY;
-	const text = (all: number[]) => all.map((ms) => ms.toFixed(0)).join(', ');
-	console.log(`start answered: ${text(answers)} ms, workout shown: ${text(starts)} ms`);
-	expect(middle(answers)).toBeLessThan(TAP_MS);
-	expect(middle(starts)).toBeLessThan(STARTED_MS);
-});
+			await button(page, 'Start Routine 0').tap();
+			const { answered, started } = await page.evaluate(() => window.tapped);
+			expect(answered).toBeGreaterThan(0);
+			answers.push(answered);
+			starts.push(started);
+			await expect(main(page).getByRole('group', { name: /^Set \d+$/ })).toHaveCount(24);
+			await addDatabase(page);
+			await page.evaluate(async () => {
+				const db = await gymdrnDatabase.openDatabase();
+				const open = await db.openWorkout();
+				if (open) await db.save({}, { workouts: [open.id] });
+				db.close();
+			});
+		}
+		const middle = (all: number[]) => [...all].sort((a, b) => a - b)[1] ?? Number.POSITIVE_INFINITY;
+		const text = (all: number[]) => all.map((ms) => ms.toFixed(0)).join(', ');
+		console.log(`start answered ${path}: ${text(answers)} ms, workout shown: ${text(starts)} ms`);
+		expect(middle(answers)).toBeLessThan(TAP_MS);
+		expect(middle(starts)).toBeLessThan(STARTED_MS);
+	});
+}

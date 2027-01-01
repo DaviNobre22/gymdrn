@@ -52,6 +52,7 @@ $effect(() => {
 async function load(): Promise<void> {
 	if (starting) return;
 	const mine = ++request;
+	now = Date.now();
 	const before = next?.id;
 	try {
 		const db = await database();
@@ -67,7 +68,6 @@ async function load(): Promise<void> {
 		routines = list;
 		finished = past;
 		draftName = draft?.name ?? '';
-		now = Date.now();
 		if (view === 'ready' && next?.id !== before) movedAt = performance.now();
 		view = 'ready';
 	} catch {
@@ -106,8 +106,10 @@ async function start(id?: string): Promise<void> {
 		showStarting = true;
 	}, STARTING_DELAY_MS);
 	const ok = await workoutStore.start(id);
-	if (ok) {
-		markRoutineStarted();
+	// Saved but not read back: that screen says so and can try again.
+	const isSaved = ok || workoutStore.status === 'failed';
+	if (isSaved) {
+		if (ok) markRoutineStarted();
 		await goto('/workout');
 	} else {
 		workoutStore.dismissProblem();
@@ -117,7 +119,7 @@ async function start(id?: string): Promise<void> {
 	showStarting = false;
 	starting = false;
 	// The routine may be gone.
-	if (!ok) await load();
+	if (!isSaved) await load();
 }
 </script>
 

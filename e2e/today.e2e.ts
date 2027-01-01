@@ -1,6 +1,6 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
-import { addDatabase, seedFiveYears } from './support/database';
+import { addDatabase } from './support/database';
 import { tooWide } from './support/layout';
 import { seed } from './support/places';
 
@@ -13,8 +13,6 @@ const gauge = (page: Page) => main(page).locator('p').filter({ hasText: 'kcal le
 const back = (page: Page) =>
 	page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
-const MID_RANGE_PHONE = 4;
-const START_MS = 350;
 const MEALS = ['Breakfast', 'Lunch'].map((name, at) => ({
 	...{ id: name, name },
 	foods: [
@@ -270,59 +268,48 @@ test('a start that fails says so, and the next one works', async ({ page }) => {
 	await expect(page.getByRole('region', { name: 'Barbell Squat' })).toBeVisible();
 });
 
-test('Start opens the workout as fast as on Workout, with 5 years of data', async ({
+test('a start that was saved but not read back opens the workout, which says so', async ({
 	page,
-	context,
 }) => {
-	test.setTimeout(90_000);
 	await seed(page, { open: false });
-	await seedFiveYears(page);
-	await page.evaluate(() => navigator.serviceWorker.ready);
-	const cdp = await context.newCDPSession(page);
-	const times: Record<string, number[]> = { '/': [], '/workout': [] };
-	for (let run = 0; run < 5; run++) {
-		for (const path of ['/workout', '/']) {
-			await page.goto(path);
-			await expect(button(page, 'Start Pull')).toBeVisible();
-			await page.waitForTimeout(1000);
-			await cdp.send('Emulation.setCPUThrottlingRate', { rate: MID_RANGE_PHONE });
-			const ms = await page.evaluate(async () => {
-				const start = [...document.querySelectorAll('button')].find(
-					(b) => b.textContent?.trim() === 'Start Pull',
-				);
-				const from = performance.now();
-				start?.click();
-				while (!document.querySelector('main:not([hidden]) fieldset')) {
-					await new Promise(requestAnimationFrame);
-				}
-				return performance.now() - from;
-			});
-			await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-			times[path]?.push(ms);
-			await page.evaluate(async () => {
-				const open = indexedDB.open('gymdrn');
-				await new Promise((done) => {
-					open.onsuccess = done;
-				});
-				const tx = open.result.transaction('workouts', 'readwrite');
-				const store = tx.objectStore('workouts');
-				store.getAll().onsuccess = ({ target }) => {
-					for (const row of (target as IDBRequest<{ id: string; finishedAt: number }[]>).result) {
-						if (row.finishedAt === 0) store.delete(row.id);
-					}
-				};
-				await new Promise((done) => {
-					tx.oncomplete = done;
-				});
-				open.result.close();
-			});
-		}
-	}
-	const middle = (path: string) => times[path]?.sort((a, b) => a - b)[2] ?? Infinity;
-	console.log(
-		`start: ${middle('/').toFixed(0)} ms on Today, ${middle('/workout').toFixed(0)} ms on Workout`,
-	);
-	expect(middle('/')).toBeLessThan(START_MS);
+	await page.goto('/');
+	await expect(button(page, 'Start Pull')).toBeVisible();
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		const { getAll } = IDBIndex.prototype;
+		let wrote = false;
+		IDBObjectStore.prototype.put = function (...args) {
+			wrote ||= this.name === 'sets';
+			return put.apply(this, args);
+		};
+		IDBIndex.prototype.getAll = function (...args) {
+			if (wrote && this.objectStore.name === 'sets' && !('fixed' in globalThis))
+				throw new Error('broken');
+			return getAll.apply(this, args);
+		};
+	});
+	await button(page, 'Start Pull').tap();
+	await expect(page).toHaveURL('/workout');
+	await expect(main(page).getByRole('alert')).toBeVisible();
+	await page.evaluate(() => Object.assign(globalThis, { fixed: true }));
+	await button(page, 'Try again').tap();
+	await expect(page.getByRole('region', { name: 'Barbell Squat' })).toBeVisible();
+});
+
+test.describe('on a first visit', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('Start works after the signal is lost', async ({ page, context }) => {
+		await seed(page, { open: false });
+		await page.goto('/');
+		await expect(button(page, 'Start Pull')).toBeVisible();
+		// The code of the workout comes 3 seconds after opening.
+		await page.waitForTimeout(3500);
+		await page.waitForLoadState('networkidle');
+		await context.setOffline(true);
+		await button(page, 'Start Pull').tap();
+		await expect(page.getByRole('region', { name: 'Barbell Squat' })).toBeVisible();
+	});
 });
 
 for (const language of ['en', 'pt']) {

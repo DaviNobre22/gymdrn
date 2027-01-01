@@ -361,6 +361,14 @@ for (const { to, content, open, ms } of [
 	});
 }
 
+/** Leaves as a tap on a link would. Settings has no grey shapes of its own, and every tab does. */
+const toSettings = (page: Page) =>
+	page.evaluate(() => {
+		const link = Object.assign(document.createElement('a'), { href: '/settings' });
+		document.body.append(link);
+		link.click();
+	});
+
 for (const loaded of [true, false]) {
 	test(`grey shapes are forgotten once gone, ${loaded ? 'replaced' : 'left'}`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -383,8 +391,8 @@ for (const loaded of [true, false]) {
 			await openSlowly(page, '/history', content, loaded ? 250 : 5000);
 			await expect(page.locator('main [data-skeleton]')).toBeVisible();
 			if (loaded) await expect(page.locator(content)).toBeVisible();
-			await page.locator('nav a[href="/nutrition"]').tap();
-			await expect(page.getByRole('heading', { level: 1, name: 'Nutrition' })).toBeVisible();
+			await toSettings(page);
+			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 		}
 		await page.waitForTimeout(MOST_MS);
 		const devtools = await page.context().newCDPSession(page);
@@ -408,9 +416,7 @@ test('grey shapes go with their screen when it is left', async ({ page }) => {
 	await seed(page, { open: false });
 	await openSlowly(page, '/history', 'main h1', 3000);
 	await expect(page.locator('[data-skeleton]')).toBeVisible();
-	const frames = await framesOf(page, lookAtLoading, () =>
-		page.locator('nav a[href="/nutrition"]').tap(),
-	);
+	const frames = await framesOf(page, lookAtLoading, () => toSettings(page));
 	const after = frames.filter(({ path }) => path === '/settings');
 	expect(after.length).toBeGreaterThan(5);
 	// From the second frame: the address can change just before the screen does.

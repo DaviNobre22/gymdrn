@@ -761,7 +761,7 @@ test('all messages fade out where they are when their screen is left', async ({ 
 					top: element.getBoundingClientRect().top,
 				}));
 		const frames = [look()];
-		document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
+		(document.querySelector('nav a[href="/nutrition"]') as HTMLElement).click();
 		const start = performance.now();
 		while (performance.now() - start < 700) {
 			await new Promise(requestAnimationFrame);

@@ -239,7 +239,7 @@ test.describe('with motion', () => {
 	});
 
 	test('a tab fades in without moving', async ({ page }) => {
-		await page.goto('/settings');
+		await page.goto('/workout');
 		const frames = await watch(page, () => tab(page, 'Nutrition').tap());
 		expect(faded(frames)).toBe(true);
 		expect(cameFrom(frames)).toBe(0);

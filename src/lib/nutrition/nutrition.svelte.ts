@@ -21,8 +21,6 @@ let news = $state.raw<News | null>(null);
 let queue: Promise<unknown> = Promise.resolve();
 
 const meals = $derived(mealsOf(diet, day));
-const hasDiet = $derived(!!diet?.meals.some((meal) => meal.foods.length));
-const next = $derived(hasDiet ? meals.find((meal) => !meal.eaten && meal.foods.length) : undefined);
 const timer = messageTimer(() => {
 	news = null;
 });
@@ -111,11 +109,14 @@ export const nutrition = {
 		return meals;
 	},
 	get hasDiet() {
-		return hasDiet;
+		return !!diet?.meals.some((meal) => meal.foods.length);
 	},
-	/** The next meal to eat. It has its own card, which needs a diet. */
+	/**
+	 * The next meal to eat. It has its own card, which needs a diet. Not a `$derived` here: one that
+	 * stops reading `meals` left the screens with the old ones.
+	 */
 	get next() {
-		return next;
+		return this.hasDiet ? meals.find((meal) => !meal.eaten && meal.foods.length) : undefined;
 	},
 	get news() {
 		return news;
