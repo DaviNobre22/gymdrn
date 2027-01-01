@@ -667,3 +667,344 @@ test('the upgrade to sync keeps everything and puts it all in the outbox', async
 		].sort(),
 	);
 });
+
+const TABLES = ['workouts', 'sets', 'routines', 'customExercises', 'outbox'];
+const allRows = () => Promise.all(TABLES.map(raw));
+
+/** Makes the phone refuse every write to `table` with `error`, once `after` of them went through. */
+function failPuts(table: string, error = 'QuotaExceededError', after = 0) {
+	const put = IDBObjectStore.prototype.put;
+	let puts = 0;
+	return vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+		this: IDBObjectStore,
+		...args
+	) {
+		if (this.name === table && ++puts > after) throw new DOMException('failed', error);
+		return put.apply(this, args);
+	});
+}
+
+test('nothing is saved, and nobody is told it was, when any table refuses its write', async () => {
+	const w = workout();
+	const saved = vi.fn();
+	db.onSaved = saved;
+	for (const table of TABLES) {
+		const spy = failPuts(table);
+		const save = db.save({
+			workouts: [w],
+			sets: [set(w.id)],
+			routines: [routine()],
+			customExercises: [custom()],
+		});
+		await expect(save, table).rejects.toMatchObject({ name: 'QuotaExceededError' });
+		spy.mockRestore();
+		expect(await allRows(), table).toEqual([[], [], [], [], []]);
+	}
+	expect(saved).not.toHaveBeenCalled();
+});
+
+test('a removal that fails halfway removes nothing', async () => {
+	const w = workout();
+	const [r, c] = [routine(), custom()];
+	await db.save({
+		workouts: [w],
+		sets: [set(w.id), set(w.id)],
+		routines: [r],
+		customExercises: [c],
+	});
+	const before = await allRows();
+	// `sets` fails on the second of the sets that go with the workout.
+	for (const [table, after] of TABLES.map((name) => [name, name === 'sets' ? 1 : 0] as const)) {
+		const spy = failPuts(table, 'QuotaExceededError', after);
+		const save = db.save({}, { workouts: [w.id], routines: [r.id], customExercises: [c.id] });
+		await expect(save, table).rejects.toMatchObject({ name: 'QuotaExceededError' });
+		spy.mockRestore();
+		expect(await allRows(), table).toEqual(before);
+	}
+});
+
+test('a workout that fails to come back with its sets stays removed', async () => {
+	const w = workout();
+	await db.save({ workouts: [w], sets: [set(w.id), set(w.id)] });
+	await db.save({}, { workouts: [w.id] });
+	const before = await allRows();
+	failPuts('sets', 'QuotaExceededError', 1);
+	await expect(db.save({ workouts: [w] })).rejects.toMatchObject({ name: 'QuotaExceededError' });
+	vi.restoreAllMocks();
+	expect(await allRows()).toEqual(before);
+	await db.save({ workouts: [w] });
+	expect(await db.setsOf(w.id)).toHaveLength(2);
+});
+
+test('a write that only moves the time of the workout it saw fails whole too', async () => {
+	const open = workout({ finishedAt: OPEN });
+	await db.save({ workouts: [open] });
+	const seen = await db.openWorkout();
+	if (!seen) throw new Error('No open workout');
+	const before = await allRows();
+	failPuts('workouts');
+	await expect(db.save({ sets: [set(open.id)] }, {}, seen)).rejects.toMatchObject({
+		name: 'QuotaExceededError',
+	});
+	vi.restoreAllMocks();
+	expect(await allRows()).toEqual(before);
+});
+
+test('a write based on a workout or routine that is gone or came anew is refused whole', async () => {
+	const open = workout({ finishedAt: OPEN });
+	const r = routine();
+	const stale = { name: 'StaleError' };
+	const nothing = { id: 'nobody', updatedAt: 1 };
+	await expect(db.save({ routines: [r] }, {}, nothing)).rejects.toMatchObject(stale);
+
+	await db.save({ workouts: [open], routines: [r] });
+	const seen = await db.openWorkout();
+	const plan = await db.get('routines', r.id);
+	if (!seen || !plan) throw new Error('Not saved');
+	// Sync can bring a change that has the same time.
+	for (const wrong of [{ received: 1 }, { updatedAt: seen.updatedAt - 1 }]) {
+		const save = db.save({ sets: [set(open.id)] }, {}, { ...seen, ...wrong });
+		await expect(save).rejects.toMatchObject(stale);
+	}
+	await db.save({}, { workouts: [open.id], routines: [r.id] });
+	const before = await allRows();
+	const [gone] = await raw<Workout>('workouts');
+	const [goneRoutine] = await raw<Routine>('routines');
+	if (!gone || !goneRoutine) throw new Error('Not kept');
+	await expect(db.save({ workouts: [open] }, {}, gone)).rejects.toMatchObject(stale);
+	await expect(
+		db.save({ routines: [r] }, {}, { ...goneRoutine, table: 'routines' }),
+	).rejects.toMatchObject(stale);
+	expect(await allRows()).toEqual(before);
+});
+
+test('a write based on a workout says the time it gave it, also when it writes or removes it', async () => {
+	const open = workout({ finishedAt: OPEN });
+	await db.save({ workouts: [open] });
+	const first = await db.openWorkout();
+	if (!first) throw new Error('No open workout');
+	const second = await db.save({ workouts: [{ ...open, name: 'Push B' }] }, {}, first);
+	const then = await db.openWorkout();
+	expect(then).toMatchObject({ name: 'Push B', updatedAt: second });
+	if (!then) throw new Error('No open workout');
+	const third = await db.save({}, { workouts: [open.id] }, then);
+	expect(await raw('workouts')).toMatchObject([{ updatedAt: third, deletedAt: third }]);
+});
+
+test('a write based on a routine keeps its place in the list and moves nothing else', async () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: 5000 });
+	const r = routine({ order: 1 });
+	await db.save({ routines: [r] });
+	const seen = await db.get('routines', r.id);
+	if (!seen) throw new Error('No routine');
+	vi.setSystemTime(6000);
+	const edited = { ...r, name: 'Pull', order: 9 };
+	await db.save({ routines: [edited] }, {}, { ...seen, table: 'routines' });
+	expect(await db.get('routines', r.id)).toMatchObject({
+		name: 'Pull',
+		order: 1,
+		orderedAt: 5000,
+		updatedAt: 6000,
+	});
+	vi.setSystemTime(7000);
+	await db.save({ routines: [{ ...edited, order: 2 }] });
+	expect(await db.get('routines', r.id)).toMatchObject({ order: 2, orderedAt: 7000 });
+});
+
+test('only a new name moves the time of the name', async () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: 5000 });
+	const w = workout();
+	await db.save({ workouts: [w] });
+	vi.setSystemTime(6000);
+	await db.save({ workouts: [{ ...w, startedAt: 1100 }] });
+	expect(await db.get('workouts', w.id)).toMatchObject({ namedAt: 5000, updatedAt: 6000 });
+	vi.setSystemTime(7000);
+	await db.save({ workouts: [{ ...w, name: 'Push B' }] });
+	expect(await db.get('workouts', w.id)).toMatchObject({ namedAt: 7000, updatedAt: 7000 });
+});
+
+test('a set removed in the same write as its workout does not come back with it', async () => {
+	const w = workout();
+	const [alone, kept] = [set(w.id), set(w.id)];
+	await db.save({ workouts: [w], sets: [alone, kept] });
+	await db.save({}, { workouts: [w.id], sets: [alone.id] });
+	await db.save({ workouts: [w] });
+	expect((await db.setsOf(w.id)).map(({ id }) => id)).toEqual([kept.id]);
+});
+
+test('a workout that comes back takes the sets as they are in the same write', async () => {
+	const w = workout();
+	const [edited, dropped, kept] = [set(w.id), set(w.id), set(w.id)];
+	await db.save({ workouts: [w], sets: [edited, dropped, kept] });
+	await db.save({}, { workouts: [w.id] });
+	await db.save({ workouts: [w], sets: [{ ...edited, reps: 12 }] }, { sets: [dropped.id] });
+	const reps = new Map((await db.setsOf(w.id)).map((row) => [row.id, row.reps]));
+	expect(reps).toEqual(
+		new Map([
+			[edited.id, 12],
+			[kept.id, 8],
+		]),
+	);
+});
+
+test('the same record twice in one write keeps the last, with a later time', async () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: 5000 });
+	const w = workout();
+	await db.save({ workouts: [w, { ...w, name: 'Push B' }] });
+	expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push B', updatedAt: 5001 });
+});
+
+test('a phone that keeps refusing its connection fails the call, and the next one works', async () => {
+	const w = workout();
+	await db.save({ workouts: [w] });
+	const real = IDBDatabase.prototype.transaction;
+	for (const [first, then] of [
+		['InvalidStateError', 'InvalidStateError'],
+		['InvalidStateError', 'UnknownError'],
+		['UnknownError', undefined],
+		['NotFoundError', undefined],
+	]) {
+		const errors = [first, then];
+		const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+			this: IDBDatabase,
+			...args
+		) {
+			const error = errors.shift();
+			if (error) throw new DOMException('closing', error);
+			return real.apply(this, args);
+		});
+		await expect(db.save({ workouts: [{ ...w, name: 'Push B' }] })).rejects.toMatchObject({
+			name: then ?? first,
+		});
+		spy.mockRestore();
+		expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push A' });
+	}
+	await db.save({ workouts: [{ ...w, name: 'Push C' }] });
+	expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push C' });
+});
+
+test('a lost connection is replaced by a new one, and any other failure keeps it', async () => {
+	const w = workout();
+	await db.save({ workouts: [w] });
+	const opened = vi.spyOn(indexedDB, 'open');
+	const fail = (...errors: string[]) => {
+		const real = IDBDatabase.prototype.transaction;
+		const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+			this: IDBDatabase,
+			...args
+		) {
+			const error = errors.shift();
+			if (error) throw new DOMException('lost', error);
+			return real.apply(this, args);
+		});
+		return expect(db.get('workouts', w.id))
+			.rejects.toThrow('lost')
+			.then(() => spy.mockRestore());
+	};
+	await fail('NotFoundError');
+	await db.get('workouts', w.id);
+	expect(opened).toHaveBeenCalledTimes(0);
+	await fail('UnknownError');
+	await db.get('workouts', w.id);
+	expect(opened).toHaveBeenCalledTimes(1);
+	// Once for the second try, and once more because that one was lost too.
+	await fail('InvalidStateError', 'UnknownError');
+	await db.get('workouts', w.id);
+	expect(opened).toHaveBeenCalledTimes(3);
+});
+
+test('closing while it connects again leaves no connection behind', async () => {
+	const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+	await db.openWorkout();
+	(spy.mock.contexts[0] as IDBDatabase).close();
+	const call = db.openWorkout();
+	db.close();
+	await expect(call).rejects.toThrow();
+	// A connection left open would block this.
+	await new Promise<void>((done, fail) => {
+		const request = indexedDB.deleteDatabase(name);
+		request.onsuccess = () => done();
+		request.onblocked = () => fail(new Error('Still open'));
+	});
+});
+
+/** A phone that stopped at `version`, with one of everything that version had. */
+async function oldPhone(version: number) {
+	db.close();
+	name = `v${version}-${name}`;
+	const stamps = { updatedAt: 5000, deletedAt: null };
+	const open = { ...workout({ finishedAt: OPEN }), ...stamps };
+	const gone = { ...workout(), updatedAt: 6000, deletedAt: 6000 };
+	const rows: Record<string, unknown[]> = {
+		workouts: [open, gone],
+		sets: [
+			{ ...set(open.id), ...stamps },
+			{ ...set(open.id, { order: 1, doneAt: null }), ...stamps },
+			{ ...set(gone.id), updatedAt: 5000, deletedAt: 6000, withWorkout: true },
+		],
+		routines: [{ ...routine(), ...stamps }],
+		customExercises: [{ ...custom(), ...stamps }],
+	};
+	if (version >= 2) {
+		rows.outbox = [{ kind: 'workouts', id: open.id, change: 'not sent yet' }];
+		rows.meta = [{ key: 'account', value: 'mine' }];
+	}
+	if (version >= 3) {
+		rows.diets = [{ id: 'diet' }];
+		rows.days = [{ id: '2026-12-31' }];
+	}
+	const old = await openDatabase(name, MIGRATIONS.slice(0, version));
+	const tables = Object.keys(rows) as Parameters<typeof old.transact>[0];
+	await old.transact(tables, 'readwrite', undefined, async (tx, done) => {
+		for (const table of tables) {
+			for (const row of rows[table] ?? []) await tx.objectStore(table).put(row);
+		}
+		await done;
+	});
+	old.close();
+	const before = new Map<string, unknown[]>();
+	for (const table of tables) before.set(table, await raw(table));
+	return { open, before };
+}
+
+test.each(MIGRATIONS.map((_, index) => index + 1))(
+	'a phone on version %i comes to the newest with everything it had, and keeps working',
+	async (version) => {
+		const { open, before } = await oldPhone(version);
+		db = await openDatabase(name);
+		for (const [table, rows] of before) expect(await raw(table), table).toEqual(rows);
+		expect(await db.openWorkout()).toMatchObject({ id: open.id });
+		expect(await db.setsOf(open.id)).toHaveLength(2);
+		await db.save({ sets: [set(open.id, { order: 2 })] });
+		expect(await db.setsOf(open.id)).toHaveLength(3);
+		expect(await waiting()).toContain(`workouts ${open.id}`);
+		expect(await raw('diets')).toEqual(before.get('diets') ?? []);
+	},
+);
+
+test.each(MIGRATIONS.slice(1).map((_, index) => index + 1))(
+	'a phone on version %i that is full during the upgrade loses nothing and can try again',
+	async (version) => {
+		const { open, before } = await oldPhone(version);
+		const create = IDBDatabase.prototype.createObjectStore;
+		const last = vi.spyOn(IDBDatabase.prototype, 'createObjectStore').mockImplementation(function (
+			this: IDBDatabase,
+			...args
+		) {
+			if (args[0] === 'days') throw new DOMException('full', 'QuotaExceededError');
+			return create.apply(this, args);
+		});
+		await expect(openDatabase(name)).rejects.toMatchObject({ name: 'QuotaExceededError' });
+		last.mockRestore();
+		if (version === 1) {
+			failPuts('outbox');
+			await expect(openDatabase(name)).rejects.toMatchObject({ name: 'QuotaExceededError' });
+			vi.restoreAllMocks();
+		}
+		db = await openDatabase(name, MIGRATIONS.slice(0, version));
+		for (const [table, rows] of before) expect(await raw(table), table).toEqual(rows);
+		db.close();
+		db = await openDatabase(name);
+		expect(await db.setsOf(open.id)).toHaveLength(2);
+	},
+);

@@ -76,3 +76,10 @@ test('sets are done, belong to the workout, and cover the three types', () => {
 	expect(exercises.size).toBeGreaterThanOrEqual(20);
 	expect(exercises.size).toBeLessThanOrEqual(60);
 });
+
+test('the data stays the same, so that speed numbers can be compared over time', async () => {
+	const bytes = new TextEncoder().encode(JSON.stringify(data()));
+	const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+	const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+	expect(hex).toBe('537f992f568c933c3ea0377d143db208d021b9f2cc23ea0cfa4bc85069359cba');
+});
