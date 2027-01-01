@@ -15,9 +15,11 @@ const partly = (opacities: number[]) =>
 /** What the first two sets of the open workout look like. */
 const lookAtSets = () => {
 	const [first, second] = [...document.querySelectorAll('main fieldset')].map((row) => {
-		const { backgroundColor, outlineColor } = getComputedStyle(row);
+		const number = row.querySelector('button');
 		return {
-			...{ backgroundColor, outlineColor, top: row.getBoundingClientRect().top + scrollY },
+			band: getComputedStyle(row, '::before').opacity,
+			number: number ? getComputedStyle(number).backgroundColor : '',
+			top: row.getBoundingClientRect().top + scrollY,
 			done: row.querySelector('[aria-pressed]')?.getAttribute('aria-pressed') === 'true',
 		};
 	});
@@ -34,18 +36,16 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 		await still(page);
 		for (const marking of [true, false]) {
 			const frames = await framesOf(page, lookAtSets, () => done.tap(), 700);
-			const plain = frames[0]?.first?.backgroundColor;
+			const plain = frames[0]?.first?.band;
 			const change = frames.findIndex(({ first }) => first?.done === marking);
 			expect(change).toBeGreaterThan(0);
 			for (const { first } of frames.slice(0, change)) {
-				expect(first?.backgroundColor, 'not before it is saved').toBe(plain);
+				expect(first?.band, 'not before it is saved').toBe(plain);
 			}
-			expect(frames.at(-1)?.first?.backgroundColor).not.toBe(plain);
-			expect(
-				between(frames.map(({ first }) => first?.backgroundColor ?? '')).length,
-			).toBeGreaterThan(0);
-			const outlines = frames.map(({ second }) => second?.outlineColor ?? '');
-			expect(between(outlines).length, 'the outline of the next set').toBeGreaterThan(0);
+			expect(frames.at(-1)?.first?.band).not.toBe(plain);
+			expect(between(frames.map(({ first }) => first?.band ?? '')).length).toBeGreaterThan(0);
+			const numbers = frames.map(({ second }) => second?.number ?? '');
+			expect(between(numbers).length, 'the number of the next set').toBeGreaterThan(0);
 			const start = frames[change]?.at ?? 0;
 			const last = frames.at(-1);
 			for (const { at, first, second } of frames) {
@@ -56,20 +56,113 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 	});
 }
 
-test('with forced colours only the current set has an outline', async ({ page }) => {
-	await page.emulateMedia({ forcedColors: 'active' });
+for (const media of [
+	{ colorScheme: 'light' },
+	{ colorScheme: 'dark' },
+	{ forcedColors: 'active' },
+] as const) {
+	const [look] = Object.values(media);
+	test(`the current set has a number of its own colour, and no box (${look})`, async ({ page }) => {
+		await page.emulateMedia(media);
+		await seed(page);
+		await page.goto('/');
+		await expect(page.locator('main fieldset').first()).toBeVisible();
+		await still(page);
+		const rows = await page.locator('main fieldset').evaluateAll((all) =>
+			all.map((row) => {
+				const number = row.querySelector('button');
+				const { outlineStyle, borderStyle, borderWidth, boxShadow } = getComputedStyle(row);
+				return {
+					current: row.getAttribute('aria-current') === 'step',
+					color: number ? getComputedStyle(number).backgroundColor : '',
+					boxed:
+						outlineStyle !== 'none' ||
+						(borderStyle !== 'none' && borderWidth !== '0px') ||
+						boxShadow !== 'none',
+				};
+			}),
+		);
+		expect(rows.filter(({ boxed }) => boxed)).toEqual([]);
+		const current = rows.filter((row) => row.current);
+		expect(current).toHaveLength(1);
+		expect(rows.filter(({ color }) => color === current[0]?.color)).toHaveLength(1);
+	});
+}
+
+/** The green band behind each done set of the first exercise, and its distance to what the row holds. */
+const bandsOfDoneSets = () => {
+	const probe = document.body.appendChild(document.createElement('i'));
+	probe.style.backgroundColor = 'var(--color-accent-soft)';
+	const green = getComputedStyle(probe).backgroundColor;
+	probe.remove();
+	return [...document.querySelectorAll('main section:first-of-type fieldset')]
+		.filter((row) => row.querySelector('[aria-pressed="true"]'))
+		.map((row) => {
+			const box = row.getBoundingClientRect();
+			const band = getComputedStyle(row, '::before');
+			const held = [...row.querySelectorAll(':scope > :not(legend)')].map((part) =>
+				part.getBoundingClientRect(),
+			);
+			const px = Number.parseFloat;
+			const top = box.top + px(band.top);
+			const bottom = box.bottom - px(band.bottom);
+			return {
+				look: { opacity: band.opacity, green: band.backgroundColor === green },
+				...{ top, bottom },
+				above: Math.min(...held.map((part) => part.top)) - top,
+				below: bottom - Math.max(...held.map((part) => part.bottom)),
+				left: Math.min(...held.map((part) => part.left)) - (box.left + px(band.left)),
+				right: box.right - px(band.right) - Math.max(...held.map((part) => part.right)),
+				corners: [band.borderTopLeftRadius, band.borderBottomLeftRadius].map(px),
+			};
+		});
+};
+
+test('done sets share one green band, larger than their controls', async ({ page }) => {
 	await seed(page);
 	await page.goto('/');
-	await expect(page.locator('main fieldset').first()).toBeVisible();
-	const outlined = await page.locator('main fieldset').evaluateAll(
-		(rows) =>
-			rows.filter((row) => {
-				const { outlineStyle, outlineWidth } = getComputedStyle(row);
-				return outlineStyle !== 'none' && outlineWidth !== '0px';
-			}).length,
-	);
-	expect(outlined).toBe(1);
+	const exercise = page.locator('main section').first();
+	const done = exercise.getByRole('button', { name: 'Done', exact: true });
+	await expect(done.first()).toBeVisible();
+	for (const index of [0, 1]) {
+		await done.nth(index).tap();
+		await expect(done.nth(index)).toHaveAttribute('aria-pressed', 'true');
+	}
+	await still(page);
+	const [first, second, ...others] = await page.evaluate(bandsOfDoneSets);
+	expect(others).toEqual([]);
+	const look = { opacity: '1', green: true };
+	expect(first).toMatchObject({ look, left: 6, right: 6, above: 6, corners: [18, 0] });
+	expect(second).toMatchObject({ look, left: 6, right: 6, below: 6, corners: [0, 18] });
+	expect(first?.bottom).toBe(second?.top);
 });
+
+/** The lower end of the first set's band, where the second one joins it. */
+const lookAtJoin = () => {
+	const row = document.querySelector('main fieldset');
+	if (!row) return { bottom: '', corner: '' };
+	const { bottom, borderBottomLeftRadius } = getComputedStyle(row, '::before');
+	return { bottom, corner: borderBottomLeftRadius };
+};
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+	test(`the bands of two sets join and part smoothly (${reducedMotion})`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion });
+		await seed(page);
+		await page.goto('/');
+		const done = page.getByRole('main').getByRole('button', { name: 'Done', exact: true });
+		await done.first().tap();
+		await expect(done.first()).toHaveAttribute('aria-pressed', 'true');
+		await still(page);
+		for (const joined of [true, false]) {
+			const frames = await framesOf(page, lookAtJoin, () => done.nth(1).tap(), 700);
+			const end = joined ? { bottom: '-4px', corner: '0px' } : { bottom: '0px', corner: '18px' };
+			expect(frames.at(-1)).toMatchObject(end);
+			expect(between(frames.map(({ bottom }) => bottom)).length).toBeGreaterThan(0);
+			expect(between(frames.map(({ corner }) => corner)).length).toBeGreaterThan(0);
+		}
+	});
+}
 
 /** Before the page opens. The reads are slow only once `data-slow` says so. */
 async function prepareSlowReads(page: Page) {
@@ -124,7 +217,7 @@ const lookAtLoading = () => {
 const LOADING = [
 	{
 		name: 'the history',
-		from: '/settings',
+		from: '/',
 		to: '/history',
 		content: 'main a[href="/history/past"]',
 	},
@@ -284,18 +377,13 @@ for (const loaded of [true, false]) {
 		});
 		await prepareSlowReads(page);
 		await seed(page, { open: false });
-		await page.evaluate(
-			(ms) => {
-				document.documentElement.dataset.slow = ms;
-			},
-			loaded ? '250' : '5000',
-		);
-		const tab = (name: string) => page.locator(`nav a[href="/${name}"]`);
+		const content = 'main a[href="/history/past"]';
 		for (let visit = 0; visit < 4; visit++) {
-			await tab('history').tap();
+			// Not through Workout, which has grey shapes of its own.
+			await openSlowly(page, '/history', content, loaded ? 250 : 5000);
 			await expect(page.locator('main [data-skeleton]')).toBeVisible();
-			if (loaded) await expect(page.locator('main a[href="/history/past"]')).toBeVisible();
-			await tab('settings').tap();
+			if (loaded) await expect(page.locator(content)).toBeVisible();
+			await page.locator('nav a[href="/settings"]').tap();
 			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 		}
 		await page.waitForTimeout(MOST_MS);
@@ -340,6 +428,7 @@ test('grey shapes that are still coming in leave from where they are', async ({ 
 	});
 	await prepareSlowReads(page);
 	await seed(page, { open: false });
+	await page.goto('/');
 	const link = page.locator('a[href="/history"]').first();
 	await expect(link).toBeVisible();
 	await page.evaluate(() => {

@@ -4,9 +4,11 @@ import { scan } from './support/accessibility';
 const TABS = [
 	{ path: '/', en: 'Workout', pt: 'Treino' },
 	{ path: '/exercises', en: 'Exercises', pt: 'Exercícios' },
-	{ path: '/history', en: 'History', pt: 'Histórico' },
 	{ path: '/settings', en: 'Settings', pt: 'Ajustes' },
 ];
+/** Opens from a button on Workout, and Workout stays the open tab. */
+const HISTORY = { path: '/history', en: 'History', pt: 'Histórico' };
+const SCREENS = [...TABS, HISTORY];
 const LIGHT_BAR = /^#f/i;
 const DARK_BAR = /^#[01]/i;
 
@@ -68,6 +70,23 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 		await navigated();
 	}
 
+	await nav.getByRole('link', { name: 'Workout', exact: true }).tap();
+	await title(page, 'Workout');
+	await navigated();
+	const main = page.getByRole('main');
+	const history = main.getByRole('link', { name: 'History', exact: true });
+	for (const open of [() => history.tap(), () => history.press('Enter')]) {
+		await open();
+		await title(page, 'History');
+		expect(new URL(page.url()).pathname).toBe('/history');
+		await expect(page).toHaveTitle('History · gymdrn');
+		await expect(nav.locator('[aria-current="page"]')).toHaveText('Workout');
+		await navigated();
+		await main.getByRole('link', { name: 'Workout', exact: true }).tap();
+		await title(page, 'Workout');
+		await navigated();
+	}
+
 	await page.goto('/any/deep/address');
 	await title(page, 'Page not found');
 	await page.getByRole('main').getByRole('link', { name: 'Go to workout' }).tap();
@@ -77,7 +96,7 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 for (const colorScheme of ['light', 'dark'] as const) {
 	test(`every screen is accessible in the ${colorScheme} theme`, async ({ page }) => {
 		await page.emulateMedia({ colorScheme });
-		for (const path of [...TABS.map((tab) => tab.path), '/any/deep/address']) {
+		for (const path of [...SCREENS.map((screen) => screen.path), '/any/deep/address']) {
 			await page.goto(path);
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
@@ -213,10 +232,10 @@ test.describe('before the app code runs', () => {
 				await title(page, own === 'pt' ? 'Treino' : 'Workout');
 				await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${own}`));
 				const code = (await Promise.all(bodies)).join('\n');
-				for (const tab of TABS.slice(1)) {
+				for (const screen of SCREENS.slice(1)) {
 					// As a whole text: the database has a table called customExercises.
-					expect(code).toMatch(new RegExp(`["'\`]${tab[own]}["'\`]`));
-					expect(code).not.toMatch(new RegExp(`["'\`]${tab[other]}["'\`]`));
+					expect(code).toMatch(new RegExp(`["'\`]${screen[own]}["'\`]`));
+					expect(code).not.toMatch(new RegExp(`["'\`]${screen[other]}["'\`]`));
 				}
 			});
 		});
@@ -310,7 +329,7 @@ test.describe('iPhone-sized screen', () => {
 		const cdp = await context.newCDPSession(page);
 		const insets = { top: 59, left: 20, bottom: 34, right: 20 };
 		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
-		for (const { path } of TABS) {
+		for (const { path } of SCREENS) {
 			await page.goto(path);
 			await expect(page.getByRole('navigation')).toBeVisible();
 			const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
@@ -345,6 +364,62 @@ test.describe('iPhone-sized screen', () => {
 			expect(overflow).toBe(0);
 		}
 	});
+
+	// An installed app on iOS 26 or later gets a blur over its top, down into the header, unless
+	// WebKit finds a solid bar fixed there: over 10 px tall and nearly as wide as the screen.
+	test('a solid strip behind the status bar keeps the iPhone blur away', async ({
+		page,
+		context,
+	}) => {
+		const cdp = await context.newCDPSession(page);
+		const insets = { top: 59, bottom: 34 };
+		await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+		const strip = () =>
+			page.evaluate(() => {
+				let element = document.elementFromPoint(innerWidth / 2, 4);
+				while (element && getComputedStyle(element).position !== 'fixed') {
+					element = element.parentElement;
+				}
+				if (!element) return null;
+				const { backgroundColor, backdropFilter, opacity } = getComputedStyle(element);
+				const { top, width, height } = element.getBoundingClientRect();
+				const solid =
+					backgroundColor === getComputedStyle(document.body).backgroundColor &&
+					backdropFilter === 'none' &&
+					opacity === '1';
+				return { top, width, height, solid };
+			});
+		const whole = (height: number) => ({ top: 0, width: 390, height, solid: true });
+		const clear = async (height: number, path: string) => {
+			expect(await strip(), path).toEqual(whole(height));
+			const parts = await page.locator('main > header :is(a, button, h1)').all();
+			expect(parts.length, path).toBeGreaterThan(0);
+			for (const part of parts) {
+				expect((await part.boundingBox())?.y, path).toBeGreaterThanOrEqual(height + 8);
+			}
+		};
+		const inner = ['/settings/account', '/exercises/new', '/routines/new', '/exercises/Pullups'];
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			for (const path of [...SCREENS.map((screen) => screen.path), ...inner]) {
+				await page.goto(path);
+				await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+				await clear(insets.top, path);
+				// The least it is in an installed iPhone app. Chrome skips that rule: tokens.test.ts reads it.
+				await page.evaluate(() =>
+					document.documentElement.style.setProperty('--top-strip', '12px'),
+				);
+				await clear(12, `${path}, no safe area`);
+				await page.evaluate(() => {
+					document.documentElement.style.removeProperty('--top-strip');
+					document.body.style.minHeight = '3000px';
+					scrollTo(0, 500);
+				});
+				expect(await page.evaluate(() => scrollY), path).toBe(500);
+				expect(await strip(), `${path}, scrolled`).toEqual(whole(insets.top));
+			}
+		}
+	});
 });
 
 test('the tab bar keeps its size where the browser shows a scrollbar', async ({ baseURL }) => {
@@ -360,22 +435,39 @@ test('the tab bar keeps its size where the browser shows a scrollbar', async ({ 
 			viewport: { width: 390, height: 844 },
 		});
 		const sizes: unknown[] = [];
-		for (const { path } of TABS) {
+		for (const { path } of SCREENS) {
 			await page.goto(path);
 			await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px }' });
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 			if (path === '/exercises') {
-				await expect(page.getByRole('listitem').getByText('Ab Roller')).toBeVisible();
+				await expect(
+					page.getByRole('listitem').getByText('Barbell Squat', { exact: true }),
+				).toBeVisible();
 				const taken = await page.evaluate(() => innerWidth - document.body.clientWidth);
 				expect(taken).toBeGreaterThan(0);
 			}
 			const { x, width } = (await page.getByRole('navigation').boundingBox()) ?? {};
 			sizes.push({ x, width });
 		}
-		expect(sizes).toEqual(TABS.map(() => sizes[0]));
+		expect(sizes).toEqual(SCREENS.map(() => sizes[0]));
 	} finally {
 		await browser.close();
 	}
+});
+
+test('a button keeps its strong edge when the phone asks for more contrast, pressed or not', async ({
+	page,
+}) => {
+	await page.goto('/');
+	await page.emulateMedia({ contrast: 'more' });
+	const start = page.getByRole('button', { name: 'Start workout' });
+	const edge = () => start.evaluate((element) => getComputedStyle(element).boxShadow);
+	const strong = await edge();
+	expect(strong).toMatch(/ 0px 0px 0px 1px$/);
+	await start.evaluate((element) => element.setAttribute('aria-disabled', 'true'));
+	expect(await edge()).toBe(strong);
+	await page.emulateMedia({ contrast: 'no-preference' });
+	expect(await edge()).not.toBe(strong);
 });
 
 test('the tab bar is glass, and solid when the phone asks for more contrast or less transparency', async ({
@@ -426,7 +518,7 @@ test('reduced motion turns movement off', async ({ page }) => {
 	await title(page, 'Settings');
 	expect(await moving(page)).toBeGreaterThan(0);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	for (const { path } of TABS) {
+	for (const { path } of SCREENS) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await expect(page.getByRole('navigation')).toBeVisible();

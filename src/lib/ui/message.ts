@@ -78,7 +78,7 @@ export function rescueFocus(box: HTMLElement): void {
 		if (!lost || !box.isConnected) return;
 		const next =
 			document.querySelector<HTMLElement>('.problem.open :is(button,a)') ??
-			document.querySelector<HTMLElement>('h1');
+			document.querySelector<HTMLElement>('main:not([hidden]) h1');
 		next?.focus({ preventScroll: true });
 	});
 }

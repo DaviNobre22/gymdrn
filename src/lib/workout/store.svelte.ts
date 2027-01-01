@@ -332,9 +332,14 @@ function takeOut(exerciseId: string, added: SetState[]): void {
 	}
 }
 
+let namedFrom: readonly Exercise[] | null = null;
+
 async function refreshExercises(preserveExisting = true): Promise<void> {
 	const { loadExercises } = await import('#lib/exercises/library.ts');
 	const list = await loadExercises();
+	// The same array while nothing changed: then every name on screen is already right.
+	if (list === namedFrom) return;
+	namedFrom = list;
 	const map: Record<string, Exercise> = preserveExisting ? { ...exercisesById } : {};
 	for (const item of list) map[item.id] = item;
 	exercisesById = map;
@@ -352,6 +357,9 @@ function fallbackValues(exerciseId: string, index: number): SetNumbers {
 	};
 }
 
+/** After a screen has slid in. */
+const REFRESH_MS = 250;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let lastRefresh = 0;
 
 /** Updates "Last" numbers after edits in history without touching typed values or pending writes. */
@@ -441,7 +449,7 @@ export const workoutStore = {
 		return currentSet();
 	},
 
-	/** The exercise just added, told once: the screen brings it into view. */
+	/** The first exercise just added, told once: the screen brings it into view. */
 	takeAdded(): string | null {
 		const id = addedId;
 		addedId = null;
@@ -472,8 +480,13 @@ export const workoutStore = {
 
 	load(): Promise<void> {
 		if (status === 'open') {
-			void refreshExercises(false).catch(() => {});
-			if (workout) void refreshLastSets(workout);
+			// Everything is on screen already, and a new screen must not wait behind these reads.
+			clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(() => {
+				if (status !== 'open' || !workout) return;
+				void refreshExercises(false).catch(() => {});
+				void refreshLastSets(workout);
+			}, REFRESH_MS);
 			return Promise.resolve();
 		}
 		if (loadPromise !== null) return loadPromise;
@@ -573,60 +586,72 @@ export const workoutStore = {
 		}
 	},
 
-	async addExercise(exercise: Exercise): Promise<boolean> {
+	/** Adds them in this order, all or none. One that is there already stays where it is. */
+	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
+	async addExercise(...exercises: Exercise[]): Promise<boolean> {
 		if (status !== 'open' && status !== 'none') await this.load();
 		// Replaced, not changed, if the workout has to be read again from the phone.
 		const shown = workout;
 		if (!shown) return false;
 
-		let last: WorkoutSet[] = [];
-		if (!hasExercise(exercise.id)) {
-			try {
-				const db = await database();
-				[last] = await Promise.all([db.lastSets(exercise.id), refreshExercises(true)]);
-			} catch {
-				return false;
-			}
+		let last: [Exercise, WorkoutSet[]][];
+		try {
+			const db = await database();
+			last = await Promise.all(
+				exercises.map(
+					async (exercise): Promise<[Exercise, WorkoutSet[]]> => [
+						exercise,
+						hasExercise(exercise.id) ? [] : await db.lastSets(exercise.id),
+					],
+				),
+			);
+		} catch {
+			return false;
 		}
 		if (workout !== shown) return false;
-		exercisesById = { ...exercisesById, [exercise.id]: exercise };
-		if (hasExercise(exercise.id)) {
-			// Its own add may still be under way, and fail.
-			await write();
-			if (workout !== shown || !hasExercise(exercise.id)) return false;
-			addedId = exercise.id;
-			return true;
-		}
 
-		const added = Array.from(
-			{ length: Math.max(1, last.length) },
-			(_, order) =>
-				new SetState({
-					id: newId(),
-					workoutId: shown.id,
-					exerciseId: exercise.id,
-					order,
-					kind: exercise.kind,
-					weight: null,
-					reps: null,
-					seconds: null,
-					doneAt: null,
-				}),
-		);
-		lastSetsByExercise = { ...lastSetsByExercise, [exercise.id]: last };
-		setsByExercise[exercise.id] = added;
-		workout.exerciseIds = [...workout.exerciseIds, exercise.id];
-		workoutRev++;
+		const added: SetState[] = [];
+		for (const [{ id: exerciseId, kind }, before] of last) {
+			if (hasExercise(exerciseId)) continue;
+			const sets = Array.from(
+				{ length: Math.max(1, before.length) },
+				(_, order) =>
+					new SetState({
+						id: newId(),
+						workoutId: shown.id,
+						exerciseId,
+						order,
+						kind,
+						weight: null,
+						reps: null,
+						seconds: null,
+						doneAt: null,
+					}),
+			);
+			lastSetsByExercise = { ...lastSetsByExercise, [exerciseId]: before };
+			setsByExercise[exerciseId] = sets;
+			workout.exerciseIds = [...workout.exerciseIds, exerciseId];
+			added.push(...sets);
+		}
+		exercisesById = { ...exercisesById, ...Object.fromEntries(exercises.map((e) => [e.id, e])) };
+		if (added.length > 0) workoutRev++;
 		for (const entry of added) mark(entry);
 
 		await write();
 		// Asked of the sets themselves: a later change may have failed after this one was saved.
-		if (added.some((entry) => entry.savedRev > 0)) {
-			addedId = exercise.id;
-			return true;
+		// With nothing new, its own add may still have been under way, and failed.
+		const ok =
+			added.length > 0
+				? added.some((entry) => entry.savedRev > 0)
+				: workout === shown && exercises.every(({ id }) => hasExercise(id));
+		if (ok) addedId = exercises[0]?.id ?? null;
+		else if (workout === shown) {
+			for (const { id } of exercises) {
+				const mine = added.filter((entry) => entry.exerciseId === id);
+				if (mine.length > 0) takeOut(id, mine);
+			}
 		}
-		if (workout === shown) takeOut(exercise.id, added);
-		return false;
+		return ok;
 	},
 
 	addSet(exerciseId: string): void {

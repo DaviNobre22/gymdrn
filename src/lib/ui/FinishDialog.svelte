@@ -56,6 +56,10 @@ export function open(trigger?: HTMLElement | null): void {
 	sheet?.open(trigger);
 }
 
+export function close(): void {
+	sheet?.close();
+}
+
 function askDiscard(): void {
 	discardError = false;
 	doneWhenAsked = doneCount;
@@ -107,12 +111,7 @@ async function confirmDiscard(): Promise<void> {
 			{#if discardError}
 				{@render problem(w.discardFailed)}
 			{/if}
-			<Button
-				variant="danger"
-				disabled={busy}
-				onclick={confirmDiscard}
-				class="w-full border border-danger"
-			>
+			<Button variant="danger" disabled={busy} onclick={confirmDiscard} class="w-full">
 				{w.discardConfirm}
 			</Button>
 			<Button variant="quiet" disabled={busy} onclick={() => sheet?.dismiss()} class="w-full">

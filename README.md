@@ -20,7 +20,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 
 - **Log a workout:** add exercises and sets, and mark each set as done. A set is weight and reps, reps only, or time, depending on the exercise.
 - **Last time's numbers:** each set shows what you did in the previous workout.
-- **Rest timer:** starts when you finish a set.
+- **Rest timer:** starts when you finish a set. It can send a notification when the rest ends, also with the phone locked.
 - **Routines:** save a workout such as "Push A" and start it with one tap.
 - **Exercise library:** almost 900 exercises with instructions and a map of the muscles worked. Search and filter by muscle and equipment.
 - **Custom exercises:** add the ones the library doesn't have.
@@ -51,7 +51,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
   - first visit is usable in under 2.5 seconds on 4G
   - opening, exercise search and marking a set done take at most half of Hevy's time on the same phone
 - **Size and memory:**
-  - app code on first load: 90.9 KB compressed
+  - app code on first load: 91.8 KB compressed
   - total first download: 1 MB
   - storage on the phone: 5 MB when installed, 25 MB after 5 years of workouts
   - memory used by our code and data: 20 MB with 5 years of workouts, with no growth during a 90-minute workout
@@ -60,7 +60,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **Future app:** the store app will package this same code instead of being rewritten.
 - **Cost:** free hosting and database plans only during the trial.
 - **Content:** only exercise text and artwork we have the right to use.
-- **Rest alerts:** an iPhone may not play the rest timer alert while the screen is locked. The store app is expected to solve this.
+- **Rest alerts:** with the phone locked or another app open, the alert is a notification from our server, so it needs signal and being signed in. A web app can't show a countdown on the locked screen or in the iPhone's Dynamic Island: that waits for the store app.
 
 ## Why this stack
 

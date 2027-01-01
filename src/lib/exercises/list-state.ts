@@ -1,8 +1,9 @@
-import type { Equipment, Muscle } from './types';
+import type { Group } from './groups';
+import type { Equipment } from './types';
 
 export interface ListState {
 	query: string;
-	muscle: Muscle | '';
+	group: Group | '';
 	equipment: Equipment | '';
 	scrollY: number;
 }

@@ -401,13 +401,8 @@ test('with routines, the next one comes first, then two big buttons, then the ot
 	const order = await place(others.getByRole('link', { name: 'Change order', exact: true }));
 	expect(Math.abs(heading.y + heading.height / 2 - (order.y + order.height / 2))).toBeLessThan(2);
 	expect(order.x).toBeGreaterThan(heading.right);
-	// Its text ends where the card below it ends.
-	const words = await others.getByRole('link', { name: 'Change order' }).evaluate((element) => {
-		const range = document.createRange();
-		range.selectNodeContents(element);
-		return range.getBoundingClientRect().right;
-	});
-	expect(Math.abs(words - next.right)).toBeLessThanOrEqual(2);
+	// It has an edge you can see, and that ends where the card below it ends.
+	expect(Math.abs(order.right - next.right)).toBeLessThanOrEqual(1);
 	await button(page, 'Start empty workout').tap();
 	await expect(button(page, 'Finish')).toBeVisible();
 });
@@ -466,6 +461,30 @@ test('the shape shown while the routines load is where they will be', async ({ p
 	for (const side of ['x', 'y', 'width', 'height'] as const) {
 		expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
 	}
+});
+
+test('an exercise moved off the screen comes back clear of the status bar', async ({
+	page,
+	context,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const cdp = await context.newCDPSession(page);
+	const insets = { top: 59, bottom: 34 };
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
+	await page.goto('/routines/push');
+	const plank = button(page, 'Options for Plank');
+	await expect(plank).toBeVisible();
+	await plank.evaluate((element) => {
+		// Safari doesn't keep a moved element in place by itself.
+		document.documentElement.style.overflowAnchor = 'none';
+		document.body.style.minHeight = '3000px';
+		scrollTo(0, element.getBoundingClientRect().top + scrollY - 70);
+	});
+	await plank.tap();
+	await press(page, 'Move up');
+	await expect(plank).toBeFocused();
+	await expect.poll(async () => Math.round((await plank.boundingBox())?.y ?? 0)).toBe(59 + 8);
 });
 
 test('exercises are moved, removed and brought back without dragging', async ({ page }) => {
@@ -798,12 +817,12 @@ test('the focus stays on what it was on when routines come and go on another pho
 		await expect(none).toBeFocused();
 	}
 	// Anywhere else it is left alone.
-	const tab = page.getByRole('navigation').getByRole('link', { name: 'History' });
-	await tab.focus();
+	const history = main(page).getByRole('link', { name: 'History', exact: true });
+	await history.focus();
 	await add();
 	await arrive();
 	await expect(startEmpty).toBeVisible();
-	await expect(tab).toBeFocused();
+	await expect(history).toBeFocused();
 });
 
 test('a change that could not be saved says so, and works again', async ({ page }) => {

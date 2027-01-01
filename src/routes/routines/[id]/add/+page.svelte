@@ -1,17 +1,16 @@
 <script lang="ts">
-import { database } from '#lib/db/index.ts';
+import { picks } from '#lib/exercises/picks.svelte.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import { addToRoutine } from '#lib/routines/add.ts';
 import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
 import { RoutineEditor } from '#lib/routines/editor.svelte.ts';
-import { markRoutineAdded } from '#lib/routines/list-state.ts';
-import { setsLikeLast } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import ExerciseList from '#lib/ui/ExerciseList.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
-import { goto } from '$app/navigation';
+import { goto, onNavigate } from '$app/navigation';
 import { page } from '$app/state';
 
 const w = $derived(i18n.messages.workout);
@@ -31,30 +30,39 @@ $effect(() => {
 	void instance.load();
 });
 
+// Making an exercise that is missing is part of picking. After the change of screen, so that
+// the tab bar doesn't show in between.
+onNavigate(({ to }) => {
+	if (to?.url.pathname !== '/exercises/new') return () => picks.clear();
+});
+
+// What could not be added is no longer what is picked.
+$effect(() => {
+	picks.list;
+	selectError = '';
+});
+
 $effect(() => {
 	if (isDraft && editor?.status === 'missing') {
 		void goto('/', { replaceState: true });
 	}
 });
 
-async function handleSelect(exercise: Exercise): Promise<void> {
+async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 	const current = editor;
 	if (!current || selecting) return;
 	selecting = true;
 	selectError = '';
+	const failed = exercises.length > 1 ? i18n.messages.exercises.addPickedFailed : w.addFailed;
 	try {
-		const db = await database();
-		const last = await db.lastSets(exercise.id);
-		const sets = setsLikeLast(exercise.id, last);
-		const result = await current.addExercise(exercise.id, exercise.kind, sets);
+		const result = await addToRoutine(current, exercises);
 		if (result === 'saved') {
-			markRoutineAdded(exercise.id);
 			await goto(`/routines/${encodeURIComponent(routineId)}`, { replaceState: true });
 		} else if (result !== 'changed' || current.status !== 'missing') {
-			selectError = w.addFailed;
+			selectError = failed;
 		}
 	} catch {
-		selectError = w.addFailed;
+		selectError = failed;
 	} finally {
 		selecting = false;
 	}
@@ -105,6 +113,7 @@ async function handleSelect(exercise: Exercise): Promise<void> {
 			label: editor.routine?.name || r.title,
 		}}
 		createQuery={`routine=${encodeURIComponent(routineId)}`}
+		current={editor.routine?.exercises.map(({ exerciseId }) => exerciseId) ?? []}
 		onSelect={handleSelect}
 		{selectError}
 	/>

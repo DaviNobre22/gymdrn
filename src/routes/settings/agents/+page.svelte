@@ -367,7 +367,7 @@ $effect(() => {
 							variant="danger"
 							disabled={endBusy}
 							onclick={() => void confirmDisconnect()}
-							class="w-full border border-danger"
+							class="w-full"
 						>
 							{text.disconnectSheet.confirm}
 						</Button>

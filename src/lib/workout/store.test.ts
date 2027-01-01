@@ -196,6 +196,27 @@ test('an exercise added after a change that failed is kept', async () => {
 	expect(await kept()).toEqual(shown());
 });
 
+test('several exercises are added in one go, in the order given, and shown from the first', async () => {
+	await store.addExercise(exercise('squat'));
+	const writes = vi.spyOn(phone.database as Database, 'save');
+	expect(await store.addExercise(exercise('row'), exercise('squat'), exercise('bench'))).toBe(true);
+	expect(writes).toHaveBeenCalledTimes(1);
+	expect(store.takeAdded()).toBe('row');
+	expect((await saved()).workout?.exerciseIds).toEqual(['squat', 'row', 'bench']);
+	expect(await kept()).toEqual(shown());
+});
+
+test('several exercises that could not be saved are all taken out, and can be tried again', async () => {
+	await store.addExercise(exercise('squat'));
+	failing = () => true;
+	expect(await store.addExercise(exercise('row'), exercise('bench'))).toBe(false);
+	expect(store.workout?.exerciseIds).toEqual(['squat']);
+	failing = () => false;
+	expect(await store.addExercise(exercise('row'), exercise('bench'))).toBe(true);
+	expect((await saved()).workout?.exerciseIds).toEqual(['squat', 'row', 'bench']);
+	expect(await kept()).toEqual(shown());
+});
+
 test('changes made while an exercise is being added are kept, and so is the exercise', async () => {
 	await store.addExercise(exercise('squat'));
 	await store.addExercise(exercise('bench'));

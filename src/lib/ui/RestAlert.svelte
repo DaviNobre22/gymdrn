@@ -104,7 +104,7 @@ let boxEl: HTMLElement;
 // Keep focused elements clear of the toast message; page room stays until the screen is left.
 $effect(() => {
 	if (!showToast) return;
-	return observeSpace(boxEl, document.querySelector('main'), 'rest');
+	return observeSpace(boxEl, document.querySelector('main:not([hidden])'), 'rest');
 });
 </script>
 

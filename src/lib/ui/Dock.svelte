@@ -251,9 +251,6 @@ function handleSetDone(): void {
 
 <style>
 .dock {
-	/* Buttons on glass use glass-fill so there is never glass inside glass. */
-	--color-fill: var(--color-glass-fill);
-	--color-fill-press: var(--color-glass-fill);
 	right: max(0.75rem, env(safe-area-inset-right));
 	bottom: var(--tab-bar-gap);
 	left: max(0.75rem, env(safe-area-inset-left));

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount, type Snippet } from 'svelte';
+import { type Snippet, untrack } from 'svelte';
 import { enter } from './enter.ts';
 import Icon from './Icon.svelte';
 
@@ -7,32 +7,45 @@ let {
 	title,
 	back,
 	action,
+	hidden = false,
 	children,
 }: {
 	title: string;
 	back?: { href: string; label: string };
 	action?: Snippet;
+	/** Kept while another screen is in its place. It arrives again when it comes back. */
+	hidden?: boolean;
 	children?: Snippet;
 } = $props();
 
 let mainEl: HTMLElement;
 
-onMount(() => enter(mainEl, () => back?.href));
+$effect(() => {
+	if (hidden) {
+		// The room kept for a message lasts until the screen is left.
+		mainEl.removeAttribute('style');
+		return;
+	}
+	return untrack(() => enter(mainEl, () => back?.href));
+});
 </script>
 
 <svelte:head>
-	<title>{title} · gymdrn</title>
+	{#if !hidden}
+		<title>{title} · gymdrn</title>
+	{/if}
 </svelte:head>
 
 <main
 	bind:this={mainEl}
+	{hidden}
 	class={['screen mx-auto flex w-full max-w-2xl flex-col gap-6', back && 'has-back']}
 >
-	<header class="flex flex-col gap-1">
+	<header class="flex flex-col gap-3">
 		{#if back}
 			<a
 				href={back.href}
-				class="pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-3 text-base font-medium text-primary select-none"
+				class="raised pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-4 pl-2 text-base font-[560] text-ink select-none"
 			>
 				<Icon name="back" class="size-5 shrink-0" />
 				<span class="truncate">{back.label}</span>
@@ -55,7 +68,7 @@ onMount(() => enter(mainEl, () => back?.href));
 
 <style>
 .screen {
-	padding-top: calc(env(safe-area-inset-top) + 1rem);
+	padding-top: calc(var(--top-strip) + 1rem);
 	padding-right: calc(env(safe-area-inset-right) + 1rem);
 	padding-bottom: calc(
 		var(--tab-bar-space) +
@@ -67,8 +80,12 @@ onMount(() => enter(mainEl, () => back?.href));
 	padding-left: calc(env(safe-area-inset-left) + 1rem);
 }
 
+.screen[hidden] {
+	display: none;
+}
+
 .screen.has-back {
-	padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+	padding-top: calc(var(--top-strip) + 0.5rem);
 }
 
 .title {

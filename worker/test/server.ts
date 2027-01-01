@@ -9,6 +9,7 @@ import type {
 import { ownerCode, sha256Hex } from '../codes';
 import app from '../index';
 import type { Agent } from './agent';
+import { fakeRestAlerts } from './phones';
 
 declare global {
 	interface ImportMeta {
@@ -16,7 +17,7 @@ declare global {
 	}
 }
 
-type Env = { ASSETS: Fetcher; DB: D1Database };
+type Env = { ASSETS: Fetcher; DB: D1Database; REST_ALERTS: DurableObjectNamespace };
 
 interface Call {
 	token?: string;
@@ -40,8 +41,10 @@ export async function startServer() {
 			await DB.prepare(statement).run();
 		}
 	}
+	const restAlerts = fakeRestAlerts();
 	const env: Env = {
 		DB,
+		REST_ALERTS: restAlerts.namespace,
 		ASSETS: { fetch: async () => new Response('shell') } as unknown as Fetcher,
 	};
 	let addresses = 0;
@@ -123,6 +126,7 @@ export async function startServer() {
 		app,
 		env,
 		DB,
+		restAlerts,
 		call,
 		fetchApi,
 		signIn,

@@ -123,9 +123,7 @@ export function focusOptions(): void {
 <fieldset
 	bind:this={rowEl}
 	aria-current={current ? 'step' : undefined}
-	class="set-row flex flex-col gap-1 rounded-control {isDone ? 'is-done' : ''} {current
-		? 'is-current'
-		: ''}"
+	class="set-row flex flex-col gap-1 {isDone ? 'is-done' : ''}"
 >
 	<legend class="sr-only">{w.set(setNumber)}</legend>
 
@@ -148,7 +146,7 @@ export function focusOptions(): void {
 			aria-label={w.setOptions(setNumber)}
 			aria-haspopup="dialog"
 			onclick={() => onOptions(triggerEl)}
-			class="set-num pressable inline-flex size-12 items-center justify-center rounded-control border border-line bg-fill text-base font-bold text-ink select-none"
+			class="set-num raised pressable inline-flex size-12 items-center justify-center rounded-control text-base font-bold text-ink select-none"
 		>
 			{setNumber}
 		</button>
@@ -233,9 +231,7 @@ export function focusOptions(): void {
 			aria-pressed={isDone}
 			aria-label={w.done}
 			onclick={handleToggleDone}
-			class="done-btn pressable inline-flex size-12 shrink-0 items-center justify-center rounded-control border-2 select-none {isDone
-				? 'done-checked'
-				: 'border-line-control bg-surface text-ink-2'}"
+			class="done-btn pressable inline-flex size-12 shrink-0 items-center justify-center rounded-control border-2 border-line-control bg-surface text-ink-2 select-none"
 		>
 			<Icon name="check" class="size-6" />
 		</button>
@@ -248,47 +244,68 @@ export function focusOptions(): void {
 
 <style>
 .set-row {
-	border: 0;
-	margin: 0;
 	padding: 0.375rem 0;
 	min-width: 0;
-	outline: 2px solid transparent;
-	outline-offset: 2px;
-	transition:
-		background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
-		outline-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+	position: relative;
+	isolation: isolate;
 }
 
-.set-row.is-done {
+/* The band of a done set is 6px larger than what the row holds, on every side, so its corner is the controls' + 6px. */
+.set-row::before {
+	position: absolute;
+	z-index: -1;
+	inset: 0 -0.375rem;
+	border-radius: 1.125rem;
 	background-color: var(--color-accent-soft);
+	opacity: 0;
+	transition-duration: 160ms;
+	transition-property: opacity, bottom, border-radius;
+	transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+	content: "";
 }
 
-.set-row.is-current {
-	outline-color: var(--color-accent);
+.set-row.is-done::before {
+	opacity: 1;
+}
+
+/* Done sets in a row share one band, over the gap between them (gap-1 in ExerciseBlock). */
+.set-row.is-done:has(+ :global(.is-done))::before {
+	bottom: -0.25rem;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+:global(.is-done) + .set-row.is-done::before {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+.set-row[aria-current] .set-num {
+	background-color: var(--color-primary);
+	color: var(--color-on-primary);
+}
+
+.set-row[aria-current] .done-btn {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
 }
 
 @media (forced-colors: active) {
-	.set-row:not(.is-current) {
-		outline: none;
+	.set-row[aria-current] .set-num {
+		background-color: Highlight;
+		color: HighlightText;
+		forced-color-adjust: none;
 	}
 }
 
-.set-row.is-current .done-btn:not(.done-checked) {
-	border-color: var(--color-accent);
-}
-
-.done-checked {
+.set-row.is-done .done-btn {
 	background-color: var(--color-accent);
 	border-color: var(--color-accent);
 	color: var(--color-on-accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
-	.set-num:hover {
-		background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-fill));
-	}
-
-	.done-btn:not(.done-checked):hover {
+	.set-row:not(.is-done) .done-btn:hover {
 		background-color: var(--color-fill);
 	}
 }

@@ -11,14 +11,14 @@ onMount(() => takePlace(navEl));
 const baseTabs: { href: string; icon: IconName; label: () => string }[] = [
 	{ href: '/', icon: 'workout', label: () => i18n.messages.shell.tabs.workout },
 	{ href: '/exercises', icon: 'exercises', label: () => i18n.messages.shell.tabs.exercises },
-	{ href: '/history', icon: 'history', label: () => i18n.messages.shell.tabs.history },
 	{ href: '/settings', icon: 'settings', label: () => i18n.messages.shell.tabs.settings },
 ];
 
 function isCurrent(href: string): boolean {
 	const path = page.url.pathname;
-	if (href === '/') return path === '/' || path === '/routines' || path.startsWith('/routines/');
-	return path === href || path.startsWith(`${href}/`);
+	const within = (screen: string) => path === screen || path.startsWith(`${screen}/`);
+	if (href === '/') return path === '/' || within('/routines') || within('/history');
+	return within(href);
 }
 
 const tabs = $derived(

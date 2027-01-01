@@ -25,7 +25,7 @@ import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
-import { goto } from '$app/navigation';
+import { goto, preloadCode } from '$app/navigation';
 import { page } from '$app/state';
 
 const STARTING_DELAY_MS = 150;
@@ -153,6 +153,11 @@ $effect(() => {
 		undoTimer.stop();
 		clearStartingTimer();
 	};
+});
+
+onMount(() => {
+	// Its code reads the list too, so the next tap finds it ready.
+	void preloadCode('/routines/[id]/add').catch(() => {});
 });
 
 $effect(() => {
@@ -512,7 +517,7 @@ async function handleStart(): Promise<void> {
 {/snippet}
 
 {#snippet dismissAction()}
-	<Button variant="plain" onclick={() => (pageError = null)}>{w.dismiss}</Button>
+	<Button variant="quiet" class="dismiss" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 {/snippet}
 
 <Screen {title} back={isDraft ? undefined : { href: '/', label: w.back }}>
@@ -644,9 +649,9 @@ async function handleStart(): Promise<void> {
 							</div>
 
 							<Button
-								variant="plain"
+								variant="quiet"
 								onclick={() => handleAddSet(group.exerciseId)}
-								class="mt-1 w-full"
+								class="mt-2 w-full"
 							>
 								<Icon name="plus" />
 								{w.addSet}
@@ -695,29 +700,15 @@ async function handleStart(): Promise<void> {
 	/>
 	<Sheet bind:this={exerciseOptionsSheet} title={optionsFor?.name ?? ''}>
 		<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
-			<Button
-				variant="plain"
-				disabled={optionsFor?.isFirst}
-				onclick={() => handleMoveExercise(-1)}
-				class="min-h-14! justify-start! gap-3! rounded-none!"
-			>
+			<Button variant="row" disabled={optionsFor?.isFirst} onclick={() => handleMoveExercise(-1)}>
 				<Icon name="arrow-up" />
 				{w.moveUp}
 			</Button>
-			<Button
-				variant="plain"
-				disabled={optionsFor?.isLast}
-				onclick={() => handleMoveExercise(1)}
-				class="min-h-14! justify-start! gap-3! rounded-none!"
-			>
+			<Button variant="row" disabled={optionsFor?.isLast} onclick={() => handleMoveExercise(1)}>
 				<Icon name="arrow-down" />
 				{w.moveDown}
 			</Button>
-			<Button
-				variant="danger"
-				onclick={handleRemoveExercise}
-				class="min-h-14! justify-start! gap-3! rounded-none!"
-			>
+			<Button variant="danger-row" onclick={handleRemoveExercise}>
 				<Icon name="trash" />
 				{w.removeExercise}
 			</Button>

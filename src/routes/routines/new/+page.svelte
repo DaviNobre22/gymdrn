@@ -185,7 +185,7 @@ const facts = $derived(
 				<div class="flex flex-col gap-2">
 					<Button type="submit" disabled={saving} class="min-h-14 w-full text-lg">{r.next}</Button>
 					<Button
-						variant="plain"
+						variant="quiet"
 						disabled={saving}
 						onclick={() => goto('/', { replaceState: true })}
 						class="w-full"
