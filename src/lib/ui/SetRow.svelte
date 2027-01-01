@@ -146,7 +146,7 @@ export function focusOptions(): void {
 			aria-label={w.setOptions(setNumber)}
 			aria-haspopup="dialog"
 			onclick={() => onOptions(triggerEl)}
-			class="set-num raised pressable inline-flex size-12 items-center justify-center rounded-control text-base font-bold text-ink select-none"
+			class="set-num flat pressable inline-flex size-12 items-center justify-center rounded-control text-base font-bold text-ink select-none"
 		>
 			{setNumber}
 		</button>
@@ -248,6 +248,14 @@ export function focusOptions(): void {
 	min-width: 0;
 	position: relative;
 	isolation: isolate;
+}
+
+/* White like the fields beside it, with a soft shadow because it is pressed and not typed in. */
+.set-num {
+	--color-flat: var(--color-raised);
+	--color-flat-press: var(--color-raised-press);
+	--edge: 0 0 0 1px var(--color-raised-edge);
+	--shadow: var(--edge), var(--lift);
 }
 
 /* The band of a done set is 6px larger than what the row holds, on every side, so its corner is the controls' + 6px. */

@@ -345,7 +345,7 @@ onMount(() => {
 {/if}
 
 <style>
-.tiles :global(.raised) {
+.tiles :global(.flat) {
 	min-height: 6rem;
 	justify-content: space-between;
 	border-radius: var(--radius-card);
