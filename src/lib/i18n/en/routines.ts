@@ -1,3 +1,5 @@
+import type { AgentChange } from '#lib/db/types.ts';
+
 const NBSP = '\u00a0';
 
 export const routines = {
@@ -42,4 +44,6 @@ export const routines = {
 	sheetHint: 'Leave a number empty to use last time’s.',
 	moveUp: (name: string) => `Move ${name} up`,
 	moveDown: (name: string) => `Move ${name} down`,
+	byAgent: ({ name, mine }: AgentChange) => `${mine.deleted ? 'Added' : 'Changed'} by ${name}`,
+	agentUndone: 'Your version is back.',
 };

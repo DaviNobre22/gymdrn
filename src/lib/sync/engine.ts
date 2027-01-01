@@ -84,6 +84,8 @@ interface OutboxAction {
 }
 
 const LOCK_NAME = 'gymdrn-sync';
+/** Set once this phone has asked for the versions that an older app dropped. */
+const UNDO_KEY = 'undoAsked';
 const REQUEST_TIMEOUT_MS = 30_000;
 const CHUNK_SIZE = 5;
 const REQUEST_OVERHEAD_BYTES = 1024;
@@ -214,6 +216,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 	let running: Promise<RunResult> | null = null;
 	// Halved each time a run doesn't get through, so a weak signal still sends something.
 	let batchBytes = MAX_BATCH_BYTES;
+	let askedForUndo = false;
 
 	async function postJson(
 		path: string,
@@ -410,9 +413,31 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 		});
 	}
 
+	/**
+	 * An app from before undo kept agents' changes without the person's version. Sending its routines
+	 * once makes the server answer with what is missing.
+	 */
+	async function askForUndo(): Promise<void> {
+		if (askedForUndo) return;
+		const stores: Store[] = ['meta', 'outbox', 'routines'];
+		askedForUndo = await db.transact(stores, 'readwrite', RELAXED, async (tx, done) => {
+			if (await readMeta<true>(tx, UNDO_KEY)) return true;
+			if (!(await readMeta<StoredAccount | null>(tx, 'account'))) return false;
+			await queueAllDocuments(tx, ['routines']);
+			await putMeta(tx, UNDO_KEY, true);
+			await done;
+			return true;
+		});
+	}
+
 	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #59
 	async function executeRun(): Promise<RunResult> {
 		let mustPull = true;
+		try {
+			await askForUndo();
+		} catch {
+			return 'failed';
+		}
 
 		for (;;) {
 			let account: StoredAccount | null | undefined;
@@ -593,6 +618,7 @@ export function createEngine(db: Database, options: EngineOptions = {}): Engine 
 							});
 							await putMeta(tx, 'lastUserId', account.userId);
 							await putMeta(tx, 'ended', false);
+							await putMeta(tx, UNDO_KEY, true);
 							await deleteMeta(tx, 'signInTries');
 							await queueAllDocuments(tx);
 							await done;

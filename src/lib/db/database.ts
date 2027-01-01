@@ -368,6 +368,7 @@ export async function openDatabase(
 							if (table === 'workouts') (next as Workout).namedAt = namedAt(row as Workout);
 							if (table === 'routines') {
 								(next as Routine).orderedAt = (row as Routine).orderedAt ?? row.updatedAt;
+								delete (next as Routine).agent;
 							}
 							writes.push(track(store.put(next)));
 							if (table === 'sets') mark('workouts', (row as WorkoutSet).workoutId);
