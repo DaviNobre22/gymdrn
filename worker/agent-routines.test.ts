@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 import type { RoutineExercise } from '../src/lib/db/types';
 import { MAX_DOCUMENT_BYTES, type SharedRoutine } from '../src/lib/sync/protocol';
 import { exerciseDocument, routineDocument, workoutDocument } from '../src/lib/sync/test/documents';
+import { parseWeight } from '../src/lib/workout/values';
 import { type Agent, legacy } from './test/agent';
 import { type Server, startServer } from './test/server';
 
@@ -379,6 +380,55 @@ test('a routine that phones could not send back is never saved', async () => {
 	expect(await refused('update_routine', { id: 'legs', basedOn: at(1000), name: 'X' })).toMatch(
 		/too (big|large)/i,
 	);
+});
+
+test('a weight is saved as the app can take it, and 225 lb fits', async () => {
+	const asked = (weight: number) => ({
+		name: 'Push',
+		exercises: [{ exerciseId: BENCH, sets: [{ weight, reps: 5 }] }],
+	});
+	const made = await use('create_routine', asked(102.058));
+	expect(made.exercises[0].sets).toEqual([{ weight: 102.06, reps: 5 }]);
+	expect(parseWeight(String(made.exercises[0].sets[0].weight))).toBe(102.06);
+	expect((await use('create_routine', asked(102.058))).id).toBe(made.id);
+	await refused('create_routine', asked(9999.999));
+});
+
+test('a set with no numbers is measured as the exercise is now, also when sent again', async () => {
+	const sets = (...kinds: ('weight' | 'reps' | 'time')[]) =>
+		kinds.map((kind) => ({ kind, weight: null, reps: null, seconds: null }));
+	await server.sync(ana.token, [
+		exerciseDocument('sled'),
+		legs({
+			exercises: [
+				{ exerciseId: 'sled', sets: sets('reps') },
+				{ exerciseId: 'gone', sets: sets('time', 'reps') },
+			],
+		}),
+	]);
+	const args = {
+		id: 'legs',
+		basedOn: at(1000),
+		exercises: [
+			{ exerciseId: 'sled', sets: [{ seconds: 30 }, {}] },
+			{ exerciseId: 'gone', sets: [{ seconds: 30 }, {}] },
+		],
+	};
+	const first = await use('update_routine', args);
+	const saved = (await stored('legs')).exercises;
+	expect(saved[0]?.sets.map(({ kind }) => kind)).toEqual(['time', 'time']);
+	expect(await use('update_routine', args)).toEqual(first);
+});
+
+test('a change whose undo could not leave the phone is never saved', async () => {
+	const big = Array.from({ length: 700 }, (_, i) => ({
+		exerciseId: `exercise-${i}`,
+		sets: Array(2).fill({ kind: 'weight', weight: 80, reps: 5, seconds: null }),
+	}));
+	await server.sync(ana.token, [legs({ exercises: big })]);
+	const small = [{ exerciseId: SQUAT, sets: [{}] }];
+	const args = { id: 'legs', basedOn: at(1000), exercises: small };
+	expect(await refused('update_routine', args)).toMatch(/too big/);
 });
 
 test('an agent can make 100 changes a day, and only changes count', async () => {

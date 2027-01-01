@@ -35,6 +35,8 @@ const FIELDS: Record<Kind, readonly Field[]> = {
 	time: ['seconds'],
 };
 
+const KINDS: readonly Kind[] = ['weight', 'reps', 'time'];
+
 const LIMITS: Record<Field, { valid: (value: number) => boolean; text: string }> = {
 	weight: {
 		valid: (value) => value >= 0 && value < TOO_MUCH,
@@ -80,10 +82,12 @@ const EXERCISES_SCHEMA = {
 						weight: {
 							type: ['number', 'null'],
 							minimum: 0,
-							description: 'In kg. Null or left out means "same as last time".',
+							exclusiveMaximum: TOO_MUCH,
+							description:
+								'In kg, rounded to 2 decimals. Null or left out means "same as last time".',
 						},
-						reps: { type: ['integer', 'null'], minimum: 1 },
-						seconds: { type: ['integer', 'null'], minimum: 1 },
+						reps: { type: ['integer', 'null'], minimum: 1, exclusiveMaximum: TOO_MUCH },
+						seconds: { type: ['integer', 'null'], minimum: 1, exclusiveMaximum: TOO_MUCH * 60 },
 					},
 					additionalProperties: false,
 				},
@@ -159,9 +163,13 @@ function readSet(value: unknown, where: string): AskedSet {
 	if (!isPlainObject(value)) throw new Refusal(`${where} must be an object.`);
 	checkKeys(value, ['weight', 'reps', 'seconds'], ` in ${where}`);
 	const read = (field: Field): number | null => {
-		const number = value[field] ?? null;
-		if (number === null) return null;
-		if (typeof number === 'number' && LIMITS[field].valid(number)) return number;
+		const sent = value[field] ?? null;
+		if (sent === null) return null;
+		// The app takes 2 decimals, and a set with more could not be marked done.
+		const number = field === 'weight' ? Math.round(Number(sent) * 100) / 100 : sent;
+		if (typeof sent === 'number' && typeof number === 'number' && LIMITS[field].valid(number)) {
+			return number;
+		}
 		throw new Refusal(`"${field}" in ${where} must be ${LIMITS[field].text}.`);
 	};
 	return {
@@ -222,12 +230,14 @@ interface CustomRow {
 function toExercises(
 	asked: AskedExercise[],
 	customs: CustomRow[],
-	before: RoutineExercise[] = [],
+	old: RoutineExercise[] = [],
 ): RoutineExercise[] {
 	return asked.map(({ exerciseId, sets }) => {
 		const now = libraryKind(exerciseId) ?? customs.find(({ id }) => id === exerciseId)?.kind;
-		const had = before.find((exercise) => exercise.exerciseId === exerciseId)?.sets ?? [];
-		const kinds = [...had.map(({ kind }) => kind), ...(now ? [now] : [])];
+		const had = old.find((exercise) => exercise.exerciseId === exerciseId)?.sets ?? [];
+		// In an order that saving doesn't change, or the same request again would mean something else.
+		const before = KINDS.filter((kind) => had.some((set) => set.kind === kind));
+		const kinds = now ? [now, ...before] : before;
 		if (kinds.length === 0) throw new Refusal(unknownExercise(exerciseId));
 		return { exerciseId, sets: sets.map((set) => toSet(set, kinds, exerciseId)) };
 	});

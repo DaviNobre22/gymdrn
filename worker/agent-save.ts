@@ -1,3 +1,4 @@
+import { afterUndo } from '../src/lib/sync/agent-change';
 import type { SyncDocument } from '../src/lib/sync/protocol';
 import type { RowCounter } from './agent-tools';
 import { nextUtcMidnight, reserveKey } from './daily-limit';
@@ -26,8 +27,10 @@ export interface Change<T> {
 	save?: AgentDocument;
 }
 
+/** Also as it is after an undo, which would otherwise never leave the phone. */
 function checkSize(document: AgentDocument): void {
-	if (validateDocument(document).ok) return;
+	const undone = { ...document, data: afterUndo(document.data) };
+	if (validateDocument(document).ok && validateDocument(undone).ok) return;
 	throw new Refusal(
 		'Nothing was saved: this is too big to keep. Use fewer exercises or sets, or ask the user to edit it in the gymdrn app first.',
 	);

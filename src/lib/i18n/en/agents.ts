@@ -8,7 +8,7 @@ export const agents = {
 	connected: (day: string) => `Connected ${day}`,
 	used: (day: string) => `Last used ${day}`,
 	unused: 'Not used yet',
-	readOnly: 'Can only read. To let it change your routines, connect it again.',
+	readOnly: 'Can only read. To let it change your routines, disconnect it and connect it again.',
 	signIn: 'Agents see what is backed up, so turn on backup and sync first.',
 	signInLink: 'Backup and sync',
 	loadFailed: 'Couldn’t load your agents.',

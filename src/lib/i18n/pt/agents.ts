@@ -8,7 +8,7 @@ export const agents: typeof import('../en/agents').agents = {
 	connected: (day) => `Conectado ${day}`,
 	used: (day) => `Último uso ${day}`,
 	unused: 'Ainda não usado',
-	readOnly: 'Só pode ver. Para ele poder mudar suas rotinas, conecte de novo.',
+	readOnly: 'Só pode ver. Para ele poder mudar suas rotinas, desconecte e conecte de novo.',
 	signIn:
 		'Os agentes veem o que está no backup. Por isso, ative o backup e a sincronização primeiro.',
 	signInLink: 'Backup e sincronização',
