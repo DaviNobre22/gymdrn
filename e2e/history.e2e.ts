@@ -187,11 +187,11 @@ for (const [locale, history, workout] of [
 				});
 				const on = await context.newPage();
 				await prepare?.(on);
-				await on.goto('/');
+				await on.goto('/workout');
 				return on;
 			};
 
-			await page.goto('/');
+			await page.goto('/workout');
 			await expect(button(page)).toBeVisible();
 			await still(page);
 			const empty = await layout(page);
@@ -238,7 +238,7 @@ test('coming back keeps the place in the list', async ({ page }) => {
 	await page.goto('/settings');
 	await seedFiveYears(page);
 	for (const way of ['link', 'browser'] as const) {
-		await page.goto('/');
+		await page.goto('/workout');
 		await main(page).getByRole('link', { name: 'History' }).tap();
 		await expect(rows(page).first()).toBeVisible();
 		// Only the rows near the screen are in the page.
@@ -527,7 +527,7 @@ test('one workout, equal workouts and the one under way are drawn too', async ({
 	);
 	await region(page, 'Workouts').getByRole('link').first().tap();
 	await title(page, 'Workout');
-	expect(path(page)).toBe('/');
+	expect(path(page)).toBe('/workout');
 });
 
 test.describe('when there is nothing, or it can not be read', () => {
@@ -731,7 +731,7 @@ test('every history screen opens in under 1 second on a slow CPU with 5 years of
 		const observer = new MutationObserver(check);
 		observer.observe(document, { childList: true, subtree: true });
 	});
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await seedFiveYears(page);
 	await page.goto('/history');

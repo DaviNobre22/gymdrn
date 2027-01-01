@@ -32,7 +32,7 @@ async function leaveTo(page: Page, name: string) {
 }
 
 async function start(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
 	await expect(page.getByRole('link', { name: 'Add exercise' })).toBeVisible();
 }
@@ -42,7 +42,7 @@ async function add(page: Page, name: string) {
 	await page.getByRole('searchbox', { name: 'Search exercises' }).fill(name);
 	await page.getByRole('main').getByRole('listitem').getByText(name, { exact: true }).tap();
 	await expect(exercise(page, name)).toBeVisible();
-	expect(new URL(page.url()).pathname).toBe('/');
+	expect(new URL(page.url()).pathname).toBe('/workout');
 }
 
 /** What is on the phone, deleted records left out. */
@@ -71,7 +71,7 @@ async function saved(page: Page): Promise<{ workouts: Workout[]; sets: WorkoutSe
 
 /** Two finished workouts: the last one with 2 sets of squats, and an older, longer one. */
 async function addHistory(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await addDatabase(page);
 	await page.evaluate(async () => {
 		const { newId, openDatabase } = gymdrnDatabase;
@@ -122,7 +122,7 @@ async function addHistory(page: Page) {
 }
 
 test('a whole workout with the three kinds of sets, with no signal', async ({ page, context }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
@@ -505,7 +505,7 @@ for (const [how, unload] of [
 			['Plank', 'Seconds', '45'],
 		] as const) {
 			const tab = await context.newPage();
-			await tab.goto('/');
+			await tab.goto('/workout');
 			const input = field(set(tab, name, 1), label);
 			await input.tap();
 			await input.press('End');
@@ -732,8 +732,8 @@ test('a workout that could not be finished stays open with everything in it', as
 	await expect(page.getByRole('status')).toHaveText('Workout saved.');
 	expect((await saved(page)).workouts[0]).toMatchObject({ name: 'Back' });
 	// Old news once the person has been somewhere else.
-	await page.getByRole('link', { name: 'Settings', exact: true }).tap();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await page.getByRole('link', { name: 'Nutrition', exact: true }).tap();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nutrition');
 	await page.getByRole('link', { name: 'Workout', exact: true }).tap();
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 	await expect(page.getByText('Workout saved.')).toHaveCount(0);
@@ -742,7 +742,7 @@ test('a workout that could not be finished stays open with everything in it', as
 test('there is never more than one open workout', async ({ page }) => {
 	await page.goto('/workout/add');
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
-	expect(new URL(page.url()).pathname).toBe('/');
+	expect(new URL(page.url()).pathname).toBe('/workout');
 	await page.getByRole('button', { name: 'Start workout' }).evaluate((button: HTMLElement) => {
 		button.click();
 		button.click();
@@ -783,7 +783,7 @@ test('closing the app in the middle of a workout loses nothing', async ({ baseUR
 		await page.reload();
 		await check();
 		({ page } = await phone.open());
-		await page.goto('/');
+		await page.goto('/workout');
 		await check();
 		expect((await saved(page)).workouts).toHaveLength(1);
 	} finally {
@@ -1078,7 +1078,7 @@ test('an exercise that does not exist yet can be created and goes into the worko
 	await page.getByRole('group', { name: 'How it’s logged' }).getByText('Time').tap();
 	await page.getByRole('button', { name: 'Save' }).tap();
 	await expect(exercise(page, 'Zercher sled')).toBeVisible();
-	expect(new URL(page.url()).pathname).toBe('/');
+	expect(new URL(page.url()).pathname).toBe('/workout');
 	await expect(field(set(page, 'Zercher sled', 1), 'Minutes')).toBeVisible();
 	await page.reload();
 	await expect(exercise(page, 'Zercher sled')).toBeVisible();
@@ -1165,7 +1165,7 @@ test('a workout finished in another window says so and stays finished', async ({
 	await done(set(page, 'Pullups', 1)).tap();
 	await expect(done(set(page, 'Pullups', 1))).toHaveAttribute('aria-pressed', 'true');
 	const other = await context.newPage();
-	await other.goto('/');
+	await other.goto('/workout');
 	await expect(exercise(other, 'Pullups')).toBeVisible();
 	await page.getByRole('button', { name: 'Finish', exact: true }).tap();
 	await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).tap();
@@ -1188,7 +1188,7 @@ test('typing in a window left behind saves no half number, and the message stays
 	await start(page);
 	await add(page, 'Barbell Squat');
 	const other = await context.newPage();
-	await other.goto('/');
+	await other.goto('/workout');
 	await expect(exercise(other, 'Barbell Squat')).toBeVisible();
 	await exercise(page, 'Barbell Squat').getByRole('button', { name: 'Add set' }).tap();
 	await expect.poll(async () => (await saved(page)).sets.length).toBe(2);
@@ -1268,7 +1268,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		await expect(page.getByRole('searchbox')).toBeVisible();
 		await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
 		await check('add');
-		await page.goto('/');
+		await page.goto('/workout');
 		await add(page, 'Barbell Squat');
 		await add(page, 'Plank');
 		const squat = set(page, 'Barbell Squat', 1);
@@ -1308,7 +1308,7 @@ test('marking a set done answers in under 100 ms with 5 years of workouts', asyn
 	context,
 }) => {
 	test.setTimeout(90_000);
-	await page.goto('/');
+	await page.goto('/workout');
 	await seedFiveYears(page);
 	await start(page);
 	await add(page, 'Barbell Squat');

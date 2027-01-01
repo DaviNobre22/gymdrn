@@ -373,7 +373,7 @@ test('a failed save adds nothing, keeps the choices and can be tried again', asy
 });
 
 test('imports with no signal', async ({ page, context }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
 	await expect(title(page)).toBeVisible();

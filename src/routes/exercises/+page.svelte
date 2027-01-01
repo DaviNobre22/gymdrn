@@ -33,4 +33,9 @@ afterNavigate(({ from, type }) => {
 });
 </script>
 
-<ExerciseList bind:this={listRef} title={i18n.messages.shell.tabs.exercises} initial={remembered} />
+<ExerciseList
+	bind:this={listRef}
+	title={i18n.messages.shell.tabs.exercises}
+	back={{ href: '/workout', label: i18n.messages.shell.tabs.workout }}
+	initial={remembered}
+/>

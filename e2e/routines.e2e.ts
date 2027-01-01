@@ -190,7 +190,7 @@ async function holdDatabase(context: BrowserContext) {
 }
 
 test('a routine is made from scratch, and starts with one tap', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(button(page, 'Start workout')).toBeVisible();
 	await link(page, 'New routine').tap();
 	await title(page, 'New routine');
@@ -258,7 +258,7 @@ test('a routine is made from scratch, and starts with one tap', async ({ page })
 });
 
 test('a finished workout is saved as a routine, right away or from history', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await button(page, 'Start workout').tap();
 	await page.getByRole('link', { name: 'Add exercise' }).tap();
 	await page.getByRole('searchbox').fill('Barbell Squat');
@@ -341,7 +341,7 @@ test('the start screen offers the next routine first, and every one starts with 
 		{ id: 'pull', name: 'Pull A', daysAgo: 2 },
 		{ id: 'legs', name: 'Legs', plan: [['Barbell_Squat', 'weight', 5]] },
 	]);
-	await page.goto('/');
+	await page.goto('/workout');
 	const next = region(page, 'Next in your rotation');
 	await expect(next.getByRole('link', { name: 'Legs', exact: true })).toBeVisible();
 	await expect(next).toContainText('1 exercise · 1 set');
@@ -374,14 +374,14 @@ test('with routines, the next one comes first, then two big buttons, then the ot
 	page,
 }) => {
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(link(page, 'New routine')).toBeVisible();
 	await expect(link(page, 'Change order')).toHaveCount(0);
 	await addRoutines(page, [
 		{ id: 'pull', name: 'Pull A' },
 		{ id: 'legs', name: 'Legs' },
 	]);
-	await page.goto('/');
+	await page.goto('/workout');
 	const others = region(page, 'Other routines');
 	await expect(others).toBeVisible();
 	const next = await place(region(page, 'Next in your rotation'));
@@ -408,7 +408,7 @@ test('with routines, the next one comes first, then two big buttons, then the ot
 });
 
 test('with no routines, making the first one is the main thing to do', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	const card = region(page, 'Make your first routine');
 	await expect(card).toContainText('Pick the exercises once, then start with one tap.');
 	const make = card.getByRole('link', { name: 'New routine', exact: true });
@@ -451,12 +451,12 @@ test('the shape shown while the routines load is where they will be', async ({ p
 			};
 		}
 	});
-	await slow.goto('/');
+	await slow.goto('/workout');
 	const shapes = slow.locator('[data-skeleton] .grid > *');
 	await expect(shapes).toHaveCount(2);
 	const before = await place(shapes.first());
 	await page.bringToFront();
-	await page.goto('/');
+	await page.goto('/workout');
 	const after = await place(link(page, 'New routine'));
 	for (const side of ['x', 'y', 'width', 'height'] as const) {
 		expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
@@ -520,7 +520,7 @@ test('routines change order, and can be renamed and deleted', async ({ page }) =
 		{ id: 'pull', name: 'Pull A' },
 		{ id: 'legs', name: 'Legs' },
 	]);
-	await page.goto('/');
+	await page.goto('/workout');
 	await link(page, 'Change order').tap();
 	await title(page, 'Your routines');
 	const names = main(page).getByRole('listitem').getByRole('link');
@@ -608,7 +608,7 @@ test('a double tap on Start never logs a set, wherever the button was', async ({
 			{ id: 'c', name: 'Legs' },
 		]);
 		for (const name of ['Push A', 'Pull A', 'Legs']) {
-			await page.goto('/');
+			await page.goto('/workout');
 			const box = await button(page, `Start ${name}`).boundingBox();
 			if (!box) throw new Error('No button');
 			const [x, y] = [box.x + box.width - 8, box.y + box.height / 2];
@@ -658,7 +658,7 @@ test('a quick tap after leaving a workout starts nothing, and the first Start ge
 }) => {
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	for (const how of ['discard', 'finish']) {
-		await page.goto('/');
+		await page.goto('/workout');
 		await button(page, 'Start Push A').tap();
 		await expect(region(page, 'Barbell Squat')).toBeVisible();
 		await page.waitForTimeout(500);
@@ -686,7 +686,7 @@ test('a quick tap after leaving a workout starts nothing, and the first Start ge
 test('coming back from a routine to a workout under way ignores no tap', async ({ page }) => {
 	// Done before, so its weight is known and one tap marks it done.
 	await addRoutines(page, [{ id: 'push', name: 'Push A', daysAgo: 1 }]);
-	await page.goto('/');
+	await page.goto('/workout');
 	await button(page, 'Start Push A').tap();
 	await expect(region(page, 'Barbell Squat')).toBeVisible();
 	await page.goto('/routines/push');
@@ -733,7 +733,7 @@ test('starting says it is under way, and a failed start can be tried again', asy
 }) => {
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	await limitDatabase(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	await setFull(page, true);
 	await button(page, 'Start Push A').tap();
 	await expect(page.getByRole('alert')).toHaveText('Couldn’t start a workout. Try again.');
@@ -752,7 +752,7 @@ test('starting says it is under way, and a failed start can be tried again', asy
 test('the two big buttons change colour while pressed, also with less motion', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
-	await page.goto('/');
+	await page.goto('/workout');
 	for (const target of [link(page, 'New routine'), button(page, 'Start empty workout')]) {
 		const { x, y, width, height } = await place(target);
 		const color = () => target.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -773,7 +773,7 @@ test('nothing moves while an empty workout is starting', async ({ page, context 
 		{ id: 'push', name: 'Push A' },
 		{ id: 'pull', name: 'Pull A' },
 	]);
-	await page.goto('/');
+	await page.goto('/workout');
 	const others = region(page, 'Other routines');
 	const before = await place(others);
 	const release = await holdDatabase(context);
@@ -788,7 +788,7 @@ test('nothing moves while an empty workout is starting', async ({ page, context 
 test('the focus stays on what it was on when routines come and go on another phone', async ({
 	page,
 }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	const arrive = () => page.evaluate(() => dispatchEvent(new Event('gymdrn:received')));
 	const add = () => addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	const remove = () =>
@@ -900,7 +900,7 @@ test('routines that can not be read never stand in the way of a workout', async 
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
 	await limitDatabase(page);
 	await page.evaluate(() => localStorage.setItem('unreadable', 'yes'));
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(main(page).getByRole('alert')).toContainText('Couldn’t open your routines.');
 	await expect(button(page, 'Start workout')).toBeVisible();
 	await page.evaluate(() => localStorage.setItem('readable', 'yes'));
@@ -947,6 +947,7 @@ test('while the phone is slow, the shape of what is coming shows', async ({ page
 	]);
 	const screens = [
 		['/', button(page, 'Start Push A')],
+		['/workout', button(page, 'Start Push A')],
 		['/routines', button(page, 'Move Pull A up')],
 		['/routines/push', button(page, 'Start Push A')],
 	] as const;
@@ -965,7 +966,7 @@ test('while the phone is slow, the shape of what is coming shows', async ({ page
 });
 
 test('routines work with no signal', async ({ page, context }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
@@ -985,7 +986,7 @@ test('routines work with no signal', async ({ page, context }) => {
 
 test('a first visit that loses its signal can still start a routine', async ({ page }) => {
 	await addRoutines(page, [{ id: 'push', name: 'Push A' }]);
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(button(page, 'Start Push A')).toBeVisible();
 	const later: string[] = [];
 	page.on('request', (request) => {
@@ -1030,7 +1031,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 						expect(box.x + box.width, html).toBeLessThanOrEqual(360);
 					}
 				};
-				await page.goto('/');
+				await page.goto('/workout');
 				await expect(start).toHaveCount(4);
 				await check('start');
 				await page.goto('/routines');
@@ -1067,7 +1068,7 @@ test('with 5 years of workouts it opens in under 1 second and a start answers in
 	context,
 }) => {
 	test.setTimeout(90_000);
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await seedFiveYears(page);
 	await addRoutines(

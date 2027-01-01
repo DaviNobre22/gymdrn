@@ -15,7 +15,7 @@ import type { LayoutProps } from './$types';
 let { children }: LayoutProps = $props();
 
 const path = $derived(page.url.pathname);
-const onWorkoutScreen = $derived(path === '/');
+const onWorkoutScreen = $derived(path === '/workout');
 const inNewRoutine = $derived(
 	path === '/routines/draft' ||
 		path === '/routines/draft/add' ||
@@ -25,7 +25,7 @@ const inNewRoutine = $derived(
 const showDock = $derived(onWorkoutScreen && workoutStore.status === 'open');
 let waitDone = $state(false);
 
-// Wait briefly only on opening at `/`, so the tab bar doesn't flash before the Dock replaces it.
+// Wait briefly only on opening at the workout, so the tab bar doesn't flash before the Dock replaces it.
 $effect(() => {
 	if (!onWorkoutScreen) {
 		waitDone = true;

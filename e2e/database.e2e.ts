@@ -12,7 +12,7 @@ test('workouts, sets, routines and custom exercises survive a reload and closing
 	const phone = await openPhone(baseURL);
 	try {
 		let { page } = await phone.open();
-		await page.goto('/');
+		await page.goto('/workout');
 		await addDatabase(page);
 		const saved = await page.evaluate(async () => {
 			const { newId, openDatabase } = gymdrnDatabase;
@@ -69,7 +69,7 @@ test('workouts, sets, routines and custom exercises survive a reload and closing
 		await page.reload();
 		expect(await read()).toEqual(expected);
 		({ page } = await phone.open());
-		await page.goto('/');
+		await page.goto('/workout');
 		expect(await read()).toEqual(expected);
 	} finally {
 		await phone.dispose();
@@ -83,7 +83,7 @@ test('5 years of workouts and days of food stay under the storage and memory lim
 	const phone = await openPhone(baseURL);
 	try {
 		const first = await phone.open();
-		await first.page.goto('/');
+		await first.page.goto('/workout');
 		await first.page.evaluate(() => navigator.serviceWorker.ready);
 		expect(await seedFiveYears(first.page)).toEqual({ workouts: 1040, sets: 26_000 });
 		const days = await first.page.evaluate((end) => gymdrnDatabase.seedDays(end), HISTORY_END);
@@ -112,7 +112,7 @@ test('5 years of workouts and days of food stay under the storage and memory lim
 
 		// Open again, so the heap holds what the app loads and not what the seeding left behind.
 		const { page, context } = await phone.open();
-		await page.goto('/');
+		await page.goto('/workout');
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		const cdp = await context.newCDPSession(page);

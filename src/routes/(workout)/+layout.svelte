@@ -5,7 +5,7 @@ import type { LayoutProps } from './$types';
 
 let { children }: LayoutProps = $props();
 
-const isHere = $derived(page.url.pathname === '/');
+const isHere = $derived(page.url.pathname === '/workout');
 // Opened at the list of exercises, there is no workout screen to come back to yet.
 let wasHere = $state(false);
 $effect.pre(() => {

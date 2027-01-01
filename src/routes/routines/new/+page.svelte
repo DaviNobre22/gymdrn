@@ -187,7 +187,7 @@ const facts = $derived(
 					<Button
 						variant="quiet"
 						disabled={saving}
-						onclick={() => goto('/', { replaceState: true })}
+						onclick={() => goto('/workout', { replaceState: true })}
 						class="w-full"
 					>
 						{r.discard}

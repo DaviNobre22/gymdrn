@@ -220,7 +220,7 @@ test.describe('with motion', () => {
 			const outwards = await watch(page, () =>
 				back.getByRole('link', { name: 'Workout', exact: true }).tap(),
 			);
-			await expect(page).toHaveURL('/');
+			await expect(page).toHaveURL('/workout');
 			expect(cameFrom(outwards)).toBeLessThan(-2);
 			expectCalm(outwards);
 		}
@@ -240,19 +240,19 @@ test.describe('with motion', () => {
 
 	test('a tab fades in without moving', async ({ page }) => {
 		await page.goto('/settings');
-		const frames = await watch(page, () => tab(page, 'Exercises').tap());
+		const frames = await watch(page, () => tab(page, 'Nutrition').tap());
 		expect(faded(frames)).toBe(true);
 		expect(cameFrom(frames)).toBe(0);
 		expectCalm(frames);
 	});
 
 	test('a tap on a screen that is still coming in is answered', async ({ page }) => {
-		await page.goto('/');
+		await page.goto('/workout');
 		await expect(historyLink(page)).toBeVisible();
 		const box = await historyLink(page).boundingBox();
 		if (!box) throw new Error('No History button');
-		await tab(page, 'Settings').tap();
-		await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+		await tab(page, 'Nutrition').tap();
+		await expect(page.getByRole('heading', { level: 1, name: 'Nutrition' })).toBeVisible();
 		await tab(page, 'Workout').tap();
 		await page.waitForFunction(() => document.querySelector('main a[href="/history"]'));
 		// Not through the locator, which would wait for the screen to be still.
@@ -424,7 +424,7 @@ test.describe('with motion', () => {
 		await page.waitForTimeout(MOST_MS);
 		expect(await page.evaluate(() => window.faintest)).toBe(1);
 		// It does see one: a change of screen has it.
-		await tab(page, 'Exercises').tap();
+		await tab(page, 'Nutrition').tap();
 		await expect.poll(() => page.evaluate(() => window.faintest)).toBeLessThan(1);
 	});
 

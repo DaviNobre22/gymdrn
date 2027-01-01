@@ -114,6 +114,6 @@ $effect(() => {
 	<div bind:this={boxEl}>
 		<Icon name="timer" class="size-5 shrink-0" />
 		<p aria-hidden="true">{w.dock.over}</p>
-		<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
+		<Button variant="quiet" href="/workout">{i18n.messages.shell.notFound.home}</Button>
 	</div>
 </aside>

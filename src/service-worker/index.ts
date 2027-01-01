@@ -68,6 +68,6 @@ self.addEventListener('notificationclick', (event) => {
 	event.waitUntil(
 		self.clients
 			.matchAll({ type: 'window', includeUncontrolled: true })
-			.then(([open]) => (open ? open.focus() : self.clients.openWindow('/'))),
+			.then(([open]) => (open ? open.focus() : self.clients.openWindow('/workout'))),
 	);
 });

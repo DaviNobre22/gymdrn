@@ -1,5 +1,6 @@
 // The diet and the day on screen. Everything is saved on the phone before it is shown.
 import type { NutritionMessages } from '#lib/i18n/nutrition.ts';
+import { watchDay } from '#lib/today/watch-day.ts';
 import { messageTimer } from '#lib/ui/message.ts';
 import type { ToastKind } from '#lib/ui/Toast.svelte';
 import { type Day, type DayMeal, type Diet, dayId, type Food, type Meal, mealsOf } from './day.ts';
@@ -20,6 +21,8 @@ let news = $state.raw<News | null>(null);
 let queue: Promise<unknown> = Promise.resolve();
 
 const meals = $derived(mealsOf(diet, day));
+const hasDiet = $derived(!!diet?.meals.some((meal) => meal.foods.length));
+const next = $derived(hasDiet ? meals.find((meal) => !meal.eaten && meal.foods.length) : undefined);
 const timer = messageTimer(() => {
 	news = null;
 });
@@ -53,29 +56,6 @@ async function load(): Promise<void> {
 		status = 'ready';
 	});
 	if (!ok) status = 'failed';
-}
-
-/** Reads again when the app comes back or the day ends. */
-function keepFresh(): () => void {
-	void load();
-	let midnight: ReturnType<typeof setTimeout>;
-	const wait = () => {
-		const now = new Date();
-		const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-		midnight = setTimeout(() => {
-			void load();
-			wait();
-		}, next.getTime() - now.getTime());
-	};
-	const onVisible = () => {
-		if (document.visibilityState === 'visible') void load();
-	};
-	wait();
-	document.addEventListener('visibilitychange', onVisible);
-	return () => {
-		clearTimeout(midnight);
-		document.removeEventListener('visibilitychange', onVisible);
-	};
 }
 
 /** A second tap this soon was meant for the meal that has just left its place. */
@@ -130,10 +110,18 @@ export const nutrition = {
 	get meals() {
 		return meals;
 	},
+	get hasDiet() {
+		return hasDiet;
+	},
+	/** The next meal to eat. It has its own card, which needs a diet. */
+	get next() {
+		return next;
+	},
 	get news() {
 		return news;
 	},
-	keepFresh,
+	/** Reads again when the app comes back or the day ends. */
+	keepFresh: () => watchDay(load),
 	load,
 
 	async undo(t: NutritionMessages): Promise<void> {

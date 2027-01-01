@@ -33,7 +33,7 @@ $effect(() => {
 
 $effect(() => {
 	if (workoutStore.status === 'none') {
-		void goto('/', { replaceState: true });
+		void goto('/workout', { replaceState: true });
 	}
 });
 
@@ -44,7 +44,7 @@ async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 	const ok = await workoutStore.addExercise(...exercises);
 	selecting = false;
 	if (ok) {
-		await goto('/', { replaceState: true });
+		await goto('/workout', { replaceState: true });
 	} else {
 		selectError = exercises.length > 1 ? i18n.exercises.addPickedFailed : w.addFailed;
 	}
@@ -52,7 +52,7 @@ async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 </script>
 
 {#if workoutStore.status === 'failed'}
-	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+	<Screen title={w.addExerciseTitle} back={{ href: '/workout', label: w.back }}>
 		<div class="flex flex-col items-start gap-4">
 			<p role="alert" class="text-base text-ink-2">{w.loadFailed}</p>
 			<Button variant="quiet" onclick={() => workoutStore.load()}>
@@ -63,14 +63,14 @@ async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 {:else if workoutStore.status === 'open'}
 	<ExerciseList
 		title={w.addExerciseTitle}
-		back={{ href: '/', label: w.back }}
+		back={{ href: '/workout', label: w.back }}
 		createQuery="add=1"
 		current={workoutStore.workout?.exerciseIds ?? []}
 		onSelect={handleSelect}
 		{selectError}
 	/>
 {:else if workoutStore.status !== 'none'}
-	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+	<Screen title={w.addExerciseTitle} back={{ href: '/workout', label: w.back }}>
 		<Skeleton><div class="h-64 rounded-card bg-surface"></div></Skeleton>
 	</Screen>
 {/if}

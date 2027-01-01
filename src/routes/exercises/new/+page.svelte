@@ -40,7 +40,7 @@ async function checkDraft(): Promise<void> {
 		if (request !== draftRequest) return;
 		if (!draft) {
 			draftState = 'missing';
-			await goto('/', { replaceState: true });
+			await goto('/workout', { replaceState: true });
 			return;
 		}
 		draftState = 'ready';
@@ -71,7 +71,7 @@ async function handleWorkoutSaved(record: Unstamped<CustomExercise>): Promise<bo
 	const ok = await workoutStore.addExercise(...picks.list, exercise);
 	// With no workout left there is nothing to try again: that screen says what happened.
 	const leave = ok || workoutStore.status === 'none';
-	if (leave) await goto('/', { replaceState: true });
+	if (leave) await goto('/workout', { replaceState: true });
 	return leave;
 }
 

@@ -50,7 +50,7 @@ async function about(page: Page, seconds: number, slack = 5) {
 }
 
 async function start(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
 	await expect(page.getByRole('link', { name: 'Add exercise' })).toBeVisible();
 }
@@ -183,7 +183,7 @@ test('the rest goes on after the app is really closed and opened again', async (
 		const before = await left(page);
 		const at = Date.now();
 		({ page } = await phone.open());
-		await page.goto('/');
+		await page.goto('/workout');
 		await expect(timer(page)).toBeVisible();
 		const expected = before - (Date.now() - at) / 1000;
 		expect(Math.abs((await left(page)) - expected)).toBeLessThan(2);
@@ -568,7 +568,7 @@ test('the Dock and the tab bar take turns, and the workout is never lost', async
 	});
 	await resting(page);
 	await expect(tabs(page)).toHaveCount(0);
-	for (const name of ['Nutrition', 'Exercises', 'History', 'Settings']) {
+	for (const name of ['Today', 'Nutrition', 'Exercises', 'History', 'Settings']) {
 		const opener = page.getByRole('button', { name: 'Go to another screen' });
 		await opener.tap();
 		const sheet = page.getByRole('dialog', { name: 'Go to' });
@@ -589,7 +589,7 @@ test('the Dock and the tab bar take turns, and the workout is never lost', async
 });
 
 test('the tab bar stays put when there is no workout', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(tabs(page)).toBeVisible();
 	await page.evaluate(() => {
 		const nav = document.querySelector('nav');
@@ -597,7 +597,7 @@ test('the tab bar stays put when there is no workout', async ({ page }) => {
 			if (!nav?.isConnected) document.documentElement.dataset.gone = 'yes';
 		}).observe(document.body, { childList: true, subtree: true });
 	});
-	for (const name of ['Settings', 'Workout', 'History', 'Workout']) {
+	for (const name of ['Nutrition', 'Workout', 'History', 'Workout', 'Today']) {
 		const from = name === 'History' ? page.getByRole('main') : tabs(page);
 		await from.getByRole('link', { name, exact: true }).tap();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
@@ -617,7 +617,7 @@ test('the tab bar comes when the workout is slow to open', async ({ page }) => {
 			return request;
 		};
 	});
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await expect(tabs(page)).toBeVisible();
 	await expect(page.locator('[data-skeleton]')).toBeVisible();
@@ -689,7 +689,7 @@ for (const [locale, text] of [
 			test(`the Dock fits and is accessible in the ${colorScheme} theme`, async ({ page }) => {
 				await page.emulateMedia({ colorScheme });
 				await controlWrites(page);
-				await page.goto('/');
+				await page.goto('/workout');
 				await page.getByRole('button', { name: text.go }).tap();
 				const bar = page.getByRole('region', { name: text.now, exact: true });
 				const check = async (where: string) => {
