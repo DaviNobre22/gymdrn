@@ -188,13 +188,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				expect(look.icons, 'its kind is not only told by words').toBeGreaterThan(0);
 				if (action) {
 					const control = message.locator('button, a').filter({ hasText: action });
-					const { filled, height, width } = await control.evaluate((element) => ({
-						filled: getComputedStyle(element).backgroundColor !== 'rgba(0, 0, 0, 0)',
-						height: element.getBoundingClientRect().height,
-						width: element.getBoundingClientRect().width,
-					}));
+					const { background, faint, height, width } = await control.evaluate((element) => {
+						const probe = element.appendChild(document.createElement('i'));
+						probe.style.backgroundColor = 'var(--color-flat-faint)';
+						const faint = getComputedStyle(probe).backgroundColor;
+						probe.remove();
+						return {
+							background: getComputedStyle(element).backgroundColor,
+							faint,
+							height: element.getBoundingClientRect().height,
+							width: element.getBoundingClientRect().width,
+						};
+					});
+					expect(background, 'it looks like a button').not.toBe('rgba(0, 0, 0, 0)');
 					// Putting a message away must not look like the thing to do.
-					expect(filled, 'what to do looks like a button').toBe(action !== 'Dismiss');
+					expect(background === faint, 'only putting it away is faint').toBe(action === 'Dismiss');
 					expect(Math.min(height, width)).toBeGreaterThanOrEqual(48);
 				}
 				const { violations } = await scan(page);

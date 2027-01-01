@@ -456,6 +456,22 @@ test('the tab bar keeps its size where the browser shows a scrollbar', async ({ 
 	}
 });
 
+test('a button that is not the main one is flat, with an edge only for who asks for one', async ({
+	page,
+}) => {
+	await page.goto('/');
+	const look = () =>
+		page.getByRole('link', { name: 'History' }).evaluate((element) => {
+			const { boxShadow, borderTopWidth, borderTopStyle } = getComputedStyle(element);
+			return { boxShadow, border: `${borderTopWidth} ${borderTopStyle}` };
+		});
+	expect(await look()).toEqual({ boxShadow: 'none', border: '0px solid' });
+	await page.emulateMedia({ contrast: 'more' });
+	expect((await look()).boxShadow).toMatch(/ 0px 0px 0px 1px$/);
+	await page.emulateMedia({ contrast: 'no-preference', forcedColors: 'active' });
+	expect((await look()).border).toBe('1px solid');
+});
+
 test('a button keeps its strong edge when the phone asks for more contrast, pressed or not', async ({
 	page,
 }) => {
