@@ -553,7 +553,11 @@ test('what sync brings during the review is left out, and the choices stay', asy
 	const squatSheet = sheet(page, 'Squat (Barbell)');
 	await button(page, /^Barbell Squat/).tap();
 	await squatSheet.getByRole('button', { name: 'Done' }).tap();
-	await page.waitForTimeout(600);
+	await page.waitForTimeout(400);
+	// Chrome doesn't say that the slide ended, other browsers may.
+	await page.locator('dialog', { hasText: 'Squat (Barbell)' }).evaluate((dialog) => {
+		dialog.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'transform' }));
+	});
 	await button(page, /^Barbell Squat/).tap();
 	await expect(squatSheet).toBeVisible();
 	const slidOut = squatSheet.evaluate(

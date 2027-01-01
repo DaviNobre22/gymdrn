@@ -43,8 +43,6 @@ const OWN_KEY = '__own__';
 
 export function open(hevyName: string, opener?: HTMLElement | null): void {
 	openFor = hevyName;
-	// The effect below doesn't run again for a row that hasn't changed.
-	lastRow = row;
 	searching = false;
 	query = '';
 	sheetRef?.open(opener);
@@ -54,6 +52,7 @@ export function close(): void {
 	sheetRef?.close();
 }
 
+// Kept after the row is gone, so the sheet never slides out empty.
 $effect(() => {
 	if (row) lastRow = row;
 });
@@ -67,18 +66,8 @@ $effect(() => {
 		openFor = null;
 		onClosed(name);
 	};
-	const handleTransitionEnd = (event: TransitionEvent) => {
-		if (event.target !== dialog || dialog.open) return;
-		if (event.propertyName === 'transform' || event.propertyName === 'opacity') {
-			lastRow = null;
-		}
-	};
 	dialog.addEventListener('close', handleClose);
-	dialog.addEventListener('transitionend', handleTransitionEnd);
-	return () => {
-		dialog.removeEventListener('close', handleClose);
-		dialog.removeEventListener('transitionend', handleTransitionEnd);
-	};
+	return () => dialog.removeEventListener('close', handleClose);
 });
 
 function trackOption(key: string) {
