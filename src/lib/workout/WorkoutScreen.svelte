@@ -301,9 +301,19 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 				</Button>
 			</div>
 		{:else if workoutStore.loaded}
-			<Button variant="quiet" icon href="/history" aria-label={i18n.messages.shell.tabs.history}>
-				<Icon name="history" />
-			</Button>
+			<div class="flex items-center gap-2">
+				<Button
+					variant="quiet"
+					icon
+					href="/exercises"
+					aria-label={i18n.messages.shell.tabs.exercises}
+				>
+					<Icon name="exercises" />
+				</Button>
+				<Button variant="quiet" icon href="/history" aria-label={i18n.messages.shell.tabs.history}>
+					<Icon name="history" />
+				</Button>
+			</div>
 		{/if}
 	{/snippet}
 
@@ -376,7 +386,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			<div class="flex flex-col gap-3">
 				<p class="-mt-2 text-base text-ink-2">{w.staysOpen}</p>
 				<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
-					{#each ['exercises', 'history', 'settings'] as const as tab (tab)}
+					{#each ['today', 'nutrition', 'exercises', 'history', 'settings'] as const as tab (tab)}
 						<Button variant="row" href="/{tab}" onclick={() => navSheet?.close()}>
 							<Icon name={tab} />
 							{i18n.messages.shell.tabs[tab]}

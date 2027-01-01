@@ -1,7 +1,14 @@
 export const shell: typeof import('../en/shell').shell = {
 	navigation: 'Principal',
 	loading: 'Carregando',
-	tabs: { workout: 'Treino', exercises: 'Exercícios', history: 'Histórico', settings: 'Ajustes' },
+	tabs: {
+		today: 'Hoje',
+		workout: 'Treino',
+		nutrition: 'Nutrição',
+		exercises: 'Exercícios',
+		history: 'Histórico',
+		settings: 'Ajustes',
+	},
 	notFound: {
 		title: 'Página não encontrada',
 		text: 'Não há nada neste endereço.',

@@ -1,7 +1,14 @@
 export const shell = {
 	navigation: 'Main',
 	loading: 'Loading',
-	tabs: { workout: 'Workout', exercises: 'Exercises', history: 'History', settings: 'Settings' },
+	tabs: {
+		today: 'Today',
+		workout: 'Workout',
+		nutrition: 'Nutrition',
+		exercises: 'Exercises',
+		history: 'History',
+		settings: 'Settings',
+	},
 	notFound: {
 		title: 'Page not found',
 		text: 'There’s nothing at this address.',

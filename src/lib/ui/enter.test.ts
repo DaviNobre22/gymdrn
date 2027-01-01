@@ -27,11 +27,11 @@ test('the address after "?" says nothing about which screen it is', () => {
 });
 
 test('tabs are side by side, and any of them is behind the other screens', () => {
-	expect(enterKind({ ...link, from: '/', to: '/exercises' })).toBe('fade');
-	expect(enterKind({ type: 'popstate', delta: -1, from: '/settings', to: '/' })).toBe('fade');
+	expect(enterKind({ ...link, from: '/', to: '/nutrition' })).toBe('fade');
+	expect(enterKind({ type: 'popstate', delta: -1, from: '/today', to: '/' })).toBe('fade');
 	const from = '/history/past';
-	expect(enterKind({ ...link, from, fromBack: '/history', to: '/settings' })).toBe('out');
-	expect(enterKind({ ...link, from: '/history', fromBack: '/', to: '/settings' })).toBe('out');
+	expect(enterKind({ ...link, from, fromBack: '/history', to: '/today' })).toBe('out');
+	expect(enterKind({ ...link, from: '/history', fromBack: '/', to: '/today' })).toBe('out');
 });
 
 test('a link to a screen that goes back elsewhere still opens it', () => {
