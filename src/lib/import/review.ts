@@ -3,6 +3,11 @@ import type { Exercise } from '../exercises/types';
 import type { HevyExercise } from './hevy';
 import { matchExercises } from './match';
 
+export interface FoundExercise extends HevyExercise {
+	/** The id of this name's own exercise, whether or not it exists yet. */
+	ownId: string;
+}
+
 export interface ReviewRow {
 	name: string;
 	kind: Kind;
@@ -11,11 +16,13 @@ export interface ReviewRow {
 	exercise: Exercise | null;
 	/** What it gets without the person's pick. */
 	suggestion: Exercise | null;
+	/** The own exercise this name already has. An import adds to it, so it is never made twice. */
+	own: Exercise | null;
 }
 
 /** `picks`: Hevy name to exercise id, or null for "keep as my own". Keeps the order of `found`. */
 export function reviewRows(
-	found: readonly HevyExercise[],
+	found: readonly FoundExercise[],
 	remembered: ReadonlyMap<string, string>,
 	picks: ReadonlyMap<string, string | null>,
 	exercises: readonly Exercise[],
@@ -27,8 +34,11 @@ export function reviewRows(
 	const auto = matchExercises(found, exercises);
 
 	return found.map((item) => {
+		const own = byId.get(item.ownId) ?? null;
 		const valid = (id: string | undefined): Exercise | null => {
 			if (!id) return null;
+			// The person's own stays theirs, even if this file measures it another way.
+			if (id === item.ownId) return own;
 			const exercise = byId.get(id);
 			return exercise && exercise.kind === item.kind ? exercise : null;
 		};
@@ -40,7 +50,7 @@ export function reviewRows(
 		if (!suggestion && !deletedOwn) suggestion = valid(auto.get(item.name));
 
 		const pickedId = picks.get(item.name);
-		const exercise = pickedId === null ? null : (valid(pickedId) ?? suggestion);
+		const exercise = pickedId === null ? own : (valid(pickedId) ?? suggestion ?? own);
 
 		return {
 			name: item.name,
@@ -48,6 +58,7 @@ export function reviewRows(
 			sets: item.sets,
 			exercise,
 			suggestion,
+			own,
 		};
 	});
 }
