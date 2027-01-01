@@ -195,11 +195,11 @@ function moveMeal(id: string, by: -1 | 1): void {
 	</Button>
 
 	<div class="flex flex-col gap-2">
+		<p class="text-center text-sm text-ink-2">{t.savedAsYouGo}</p>
 		<Button href="/nutrition" class="min-h-14 w-full text-lg">{t.done}</Button>
 		{#if !fresh}
-			<Button variant="danger" class="w-full">{t.removeDiet}</Button>
+			<Button variant="danger" class="mt-6 w-full">{t.removeDiet}</Button>
 		{/if}
-		<p class="pt-1 text-center text-sm text-ink-2">{t.savedAsYouGo}</p>
 	</div>
 
 	<FoodSheet
