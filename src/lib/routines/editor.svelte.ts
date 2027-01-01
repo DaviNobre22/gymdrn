@@ -328,6 +328,15 @@ export class RoutineEditor {
 		this.#removed = null;
 	}
 
+	/** Gives back the person's own last version. A routine they never had goes away. */
+	undoAgent(): Promise<Result> {
+		return this.#mutate((current) => {
+			const mine = current.agent?.mine;
+			if (!mine) return 'failed';
+			return mine.deleted ? { remove: true } : { name: mine.name, exercises: mine.exercises };
+		});
+	}
+
 	remove(): Promise<Result> {
 		return this.#mutate(() => ({ remove: true }));
 	}

@@ -1,3 +1,4 @@
+import type { RoutineVersion } from '../db/types';
 import type { SharedRoutine, SharedSet, SharedWorkout, SyncDocument } from './protocol';
 
 /** JSON text that does not depend on object key order. */
@@ -44,6 +45,38 @@ function mergeWorkout(a: SharedWorkout, b: SharedWorkout): SharedWorkout {
 	return { ...newer(aRest, bRest), ...named, sets };
 }
 
+/** More than an agent makes before the person edits, and small enough to travel. */
+const MAX_TIMES = 200;
+
+export function versionOf(routine: SharedRoutine): RoutineVersion {
+	const { name, exercises, updatedAt, deleted } = routine;
+	return { name, exercises, updatedAt, deleted };
+}
+
+/**
+ * The person's last version and the agent's last change win separately, and the later of the two is
+ * what the routine says. So the person's version is never lost to an agent, whichever came first.
+ */
+function mergeContent(
+	a: SharedRoutine,
+	b: SharedRoutine,
+): Omit<SharedRoutine, 'order' | 'orderedAt'> {
+	const sides = [a, b];
+	const times = [...new Set(sides.flatMap(({ agent }) => agent?.times ?? []))];
+	// An older app drops `agent`, so what it sends with an agent's time is not an edit of the person.
+	const mine = sides
+		.filter(({ agent, updatedAt }) => agent || !times.includes(updatedAt))
+		.map((side) => side.agent?.mine ?? versionOf(side))
+		.reduce(newer);
+	const theirs = sides
+		.flatMap((side) => (side.agent ? [{ ...versionOf(side), by: side.agent.name }] : []))
+		.reduce(newer);
+	if (theirs.updatedAt <= mine.updatedAt) return { id: a.id, ...mine };
+	const { by, ...content } = theirs;
+	const since = times.filter((time) => time > mine.updatedAt).sort((x, y) => x - y);
+	return { id: a.id, ...content, agent: { name: by, times: since.slice(-MAX_TIMES), mine } };
+}
+
 /** Its place in the list and all the rest win separately: a move touches several routines at once. */
 function mergeRoutine(a: SharedRoutine, b: SharedRoutine): SharedRoutine {
 	const { order: aOrder, orderedAt: aOrderedAt, ...aRest } = a;
@@ -52,7 +85,7 @@ function mergeRoutine(a: SharedRoutine, b: SharedRoutine): SharedRoutine {
 	const place = isA
 		? { order: aOrder, orderedAt: aOrderedAt }
 		: { order: bOrder, orderedAt: bOrderedAt };
-	return { ...newer(aRest, bRest), ...place };
+	return { ...(a.agent || b.agent ? mergeContent(a, b) : newer(aRest, bRest)), ...place };
 }
 
 export function sameDocument(a: SyncDocument, b: SyncDocument): boolean {

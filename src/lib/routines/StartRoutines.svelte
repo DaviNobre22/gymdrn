@@ -38,7 +38,7 @@ let finished = $state.raw<Workout[]>([]);
 let draftName = $state<string | null>(null);
 let startingId = $state<string | null>(null);
 let showStarting = $state(false);
-let startingTimer: ReturnType<typeof setTimeout> | null = null;
+let startingTimer: ReturnType<typeof setTimeout> | undefined;
 let loadRequest = 0;
 let movedAt = -Infinity;
 let rootEl = $state<HTMLDivElement | undefined>(undefined);
@@ -67,13 +67,6 @@ $effect(() => {
 	if (!savedNotice || loadState === 'loading') return;
 	onSaved?.({ forId: savedNotice.id, canSave: canSaveAsRoutine });
 });
-
-function clearStartingTimer(): void {
-	if (startingTimer !== null) {
-		clearTimeout(startingTimer);
-		startingTimer = null;
-	}
-}
 
 async function loadRoutines(): Promise<void> {
 	const request = ++loadRequest;
@@ -107,6 +100,7 @@ function factsLine(item: Routine): string {
 	const parts = [h.exercises(item.exercises.length), r.sets(setCount(item.exercises))];
 	const doneAt = lastDone(item, finished);
 	if (doneAt !== null) parts.push(r.lastDone(formatDate(doneAt, i18n.language)));
+	if (item.agent) parts.unshift(r.byAgent(item.agent));
 	return parts.join(' · ');
 }
 
@@ -114,13 +108,11 @@ async function handleStart(routineId?: string): Promise<void> {
 	// Meant for the routine that was here before the list changed by itself.
 	if (startingId !== null || performance.now() - movedAt < TAP_GUARD_MS) return;
 	startingId = routineId ?? '';
-	showStarting = false;
-	clearStartingTimer();
 	startingTimer = setTimeout(() => {
 		showStarting = true;
 	}, STARTING_DELAY_MS);
 	const ok = await onStart(routineId);
-	clearStartingTimer();
+	clearTimeout(startingTimer);
 	showStarting = false;
 	startingId = null;
 	if (!ok) await refreshRoutines();
@@ -166,7 +158,7 @@ onMount(() => {
 	return () => {
 		removeEventListener('gymdrn:received', refreshRoutines);
 		loadRequest++;
-		clearStartingTimer();
+		clearTimeout(startingTimer);
 	};
 });
 </script>

@@ -6,6 +6,7 @@ import type { Exercise } from '#lib/exercises/types.ts';
 import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import AgentNote from '#lib/routines/AgentNote.svelte';
 import DraftBar from '#lib/routines/DraftBar.svelte';
 import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
@@ -57,6 +58,7 @@ let undoInfo = $state.raw<
 	| null
 >(null);
 let undoBusy = false;
+let agentUndone = $state(false);
 let pendingReveal = $state<string | null>(null);
 let generation = 0;
 
@@ -87,6 +89,10 @@ const undoTimer = messageTimer(
 	},
 );
 
+const agentTimer = messageTimer(() => {
+	agentUndone = false;
+});
+
 function clearStartingTimer(): void {
 	if (startingTimer !== null) {
 		clearTimeout(startingTimer);
@@ -105,6 +111,7 @@ function showUndo(
 		| { kind: 'exercise'; exerciseId: string },
 ): void {
 	undoInfo = info;
+	agentUndone = false;
 	undoVisible = true;
 	undoTimer.start();
 }
@@ -120,6 +127,8 @@ $effect(() => {
 	clearStartingTimer();
 	undoVisible = false;
 	undoInfo = null;
+	agentTimer.stop();
+	agentUndone = false;
 	pageError = null;
 	undoFailed = null;
 	starting = false;
@@ -151,6 +160,7 @@ $effect(() => {
 	return () => {
 		generation++;
 		undoTimer.stop();
+		agentTimer.stop();
 		clearStartingTimer();
 	};
 });
@@ -413,6 +423,31 @@ async function handleUndo(): Promise<void> {
 	}
 }
 
+async function handleUndoAgent(): Promise<void> {
+	const current = editor;
+	const run = generation;
+	if (!current || undoBusy) return;
+	undoBusy = true;
+	const result = await current.undoAgent();
+	undoBusy = false;
+	if (run !== generation) return;
+	if (result === 'changed') changedProblem();
+	else if (result === 'failed') pageError = { kind: 'failed' };
+	else if (current.status === 'deleted') {
+		undoTimer.stop();
+		markRoutineNotice('deleted');
+		await goto('/', { replaceState: true });
+	} else {
+		hideUndo();
+		clearProblem();
+		agentUndone = true;
+		agentTimer.start();
+		await tick();
+		// The button pressed is gone.
+		optionsBtnEl?.focus({ preventScroll: true });
+	}
+}
+
 async function handleRename(name: string): Promise<Result> {
 	const current = editor;
 	const run = generation;
@@ -571,6 +606,15 @@ async function handleStart(): Promise<void> {
 		<div class="flex flex-col gap-6">
 			<p class="-mt-5 text-base text-ink-2">{facts}</p>
 
+			{#if editor.routine.agent}
+				<AgentNote
+					agent={editor.routine.agent}
+					name={editor.routine.name}
+					onUndo={handleUndoAgent}
+					class="-my-2 rounded-card bg-surface py-2 pr-2 pl-4"
+				/>
+			{/if}
+
 			{#if !isDraft && exerciseGroups.length > 0 && workoutStore.status === 'none'}
 				<Button
 					aria-disabled={starting || undefined}
@@ -677,6 +721,7 @@ async function handleStart(): Promise<void> {
 			<Button variant="quiet" bind:element={undoBtnEl} onclick={handleUndo}>{w.undo}</Button>
 		{/snippet}
 	</Toast>
+	<Toast open={agentUndone && !shownProblem} text={r.agentUndone} kind="check" />
 	<Toast
 		open={!!shownProblem}
 		text={problemText}

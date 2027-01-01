@@ -52,6 +52,24 @@ export interface RoutineExercise {
 	sets: Pick<WorkoutSet, 'kind' | 'weight' | 'reps' | 'seconds'>[];
 }
 
+/** What a routine said at one time. */
+export interface RoutineVersion {
+	name: string;
+	exercises: RoutineExercise[];
+	updatedAt: number;
+	deleted: boolean;
+}
+
+/** The routine is as an agent left it, and this is what it takes to undo that. */
+export interface AgentChange {
+	/** The agent's name, as in the list of connected ones. */
+	name: string;
+	/** When each change since `mine` was made. Tells a copy from a phone that drops `agent` from an edit. */
+	times: number[];
+	/** The person's own last version. `deleted` when they had none. */
+	mine: RoutineVersion;
+}
+
 export interface Routine extends Stamps {
 	id: string;
 	name: string;
@@ -60,6 +78,8 @@ export interface Routine extends Stamps {
 	orderedAt?: number;
 	received?: Received;
 	exercises: RoutineExercise[];
+	/** Gone once the person edits or removes it: that is then their version. Moving it is no edit. */
+	agent?: AgentChange;
 }
 
 export interface CustomExercise extends Stamps {

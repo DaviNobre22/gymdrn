@@ -107,17 +107,42 @@ function isRoutineExercise(value: unknown): boolean {
 	return isId(own(value, 'exerciseId')) && Array.isArray(sets) && sets.every(isRoutineSet);
 }
 
-function isRoutine(data: Record<string, unknown>): boolean {
+function isRoutineVersion(data: Record<string, unknown>): boolean {
 	const exercises = own(data, 'exercises');
 	return (
-		isId(own(data, 'id')) &&
 		isString(own(data, 'name')) &&
-		isFiniteNum(own(data, 'order')) &&
-		isTime(own(data, 'orderedAt')) &&
 		Array.isArray(exercises) &&
 		exercises.every(isRoutineExercise) &&
 		isTime(own(data, 'updatedAt')) &&
 		isBool(own(data, 'deleted'))
+	);
+}
+
+/** Anything else would make a merge drop the version on screen, or the person's own. */
+function isAgentChange(value: unknown, updatedAt: unknown): boolean {
+	if (value === undefined) return true;
+	if (!isRecord(value)) return false;
+	const times = own(value, 'times');
+	const mine = own(value, 'mine');
+	return (
+		isString(own(value, 'name')) &&
+		Array.isArray(times) &&
+		times.every(isTime) &&
+		isTime(updatedAt) &&
+		times.includes(updatedAt) &&
+		isRecord(mine) &&
+		isRoutineVersion(mine) &&
+		(own(mine, 'updatedAt') as number) < updatedAt
+	);
+}
+
+function isRoutine(data: Record<string, unknown>): boolean {
+	return (
+		isId(own(data, 'id')) &&
+		isFiniteNum(own(data, 'order')) &&
+		isTime(own(data, 'orderedAt')) &&
+		isRoutineVersion(data) &&
+		isAgentChange(own(data, 'agent'), own(data, 'updatedAt'))
 	);
 }
 
