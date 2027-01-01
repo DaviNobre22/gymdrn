@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
 import { addDatabase } from './support/database';
 import { tooWide } from './support/layout';
@@ -30,6 +30,32 @@ async function withDiet(page: Page) {
 	await page.evaluate((diet) => gymdrnDatabase.addDiet(diet), DIET);
 	await page.goto('/nutrition');
 	await expect(button(page, 'Ate it')).toBeVisible();
+}
+
+/** Another tab keeps the diets to itself until the returned function is called. */
+async function holdDiets(context: BrowserContext) {
+	const other = await context.newPage();
+	await other.goto('/settings');
+	await other.evaluate(
+		() =>
+			new Promise<void>((started) => {
+				const opening = indexedDB.open('gymdrn');
+				opening.onsuccess = () => {
+					const db = opening.result;
+					const store = db.transaction('diets', 'readwrite').objectStore('diets');
+					const wait = () => {
+						if ('released' in globalThis) db.close();
+						else store.count().onsuccess = wait;
+					};
+					wait();
+					started();
+				};
+			}),
+	);
+	return async () => {
+		await other.evaluate(() => Object.assign(globalThis, { released: true }));
+		await other.close();
+	};
 }
 
 /** From here every write to the phone fails, as with a full disk. */
@@ -104,6 +130,7 @@ test('a tick can be undone, by the message and later', async ({ page }) => {
 	await button(page, 'Ate it').tap();
 	await button(page, /^Breakfast.*Eaten/s).tap();
 	await button(page, 'I didn’t eat it').tap();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.reload();
 	await expect(gauge(page, 'kcal left')).toContainText('500');
 });
@@ -175,6 +202,66 @@ test('after midnight the day starts again from the diet', async ({ page }) => {
 	await page.clock.runFor('11:00');
 	await expect(gauge(page, 'kcal left')).toContainText('500');
 	await expect(page.getByRole('region', { name: 'Next meal' })).toContainText('Breakfast');
+});
+
+test('a day that ended while the phone slept starts again when the app is back', async ({
+	page,
+}) => {
+	await page.clock.install({ time: new Date(2027, 0, 1, 20) });
+	await withDiet(page);
+	await button(page, 'Ate it').tap();
+	await expect(gauge(page, 'kcal left')).toContainText('300');
+	// Left open over the night: what it saves still belongs to the day it was opened in.
+	await button(page, /^Breakfast.*Eaten/s).tap();
+	// The timers of a sleeping phone don't run.
+	await page.clock.setSystemTime(new Date(2027, 0, 2, 8));
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	await expect(gauge(page, 'kcal left')).toContainText('500');
+	await page.getByRole('dialog').getByRole('button', { name: /^Eggs/ }).tap();
+	await field(page, 'Amount').fill('50');
+	await button(page, 'Done').tap();
+	await button(page, 'Save for today').tap();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.reload();
+	await expect(gauge(page, 'kcal left')).toContainText('500');
+	await addDatabase(page);
+	const days = await page.evaluate(async () => {
+		const db = await gymdrnDatabase.openDatabase();
+		return db.transact(['days'], 'readonly', undefined, (tx) => tx.objectStore('days').getAll());
+	});
+	expect(days).toMatchObject([{ id: '2027-01-01', meals: [{ foods: [{ kcal: 100 }] }] }]);
+});
+
+test('what was eaten stays in sight without a diet', async ({ page }) => {
+	await withDiet(page);
+	await button(page, 'Ate it').tap();
+	await page.getByRole('link', { name: 'Change diet' }).tap();
+	await button(page, 'Remove diet').tap();
+	await expect(page.getByRole('link', { name: 'Make a diet' })).toBeVisible();
+	await button(page, /^Breakfast.*Eaten/s).tap();
+	await button(page, 'I didn’t eat it').tap();
+	await expect(button(page, /^Breakfast/)).toHaveCount(0);
+});
+
+test('a double tap ticks one meal', async ({ page }) => {
+	await withDiet(page);
+	await button(page, 'Ate it').dblclick();
+	await expect(page.getByRole('region', { name: 'Next meal' })).toContainText('Lunch');
+	await page.waitForTimeout(300);
+	await expect(gauge(page, 'kcal left')).toContainText('300');
+});
+
+test('both screens wait with their shapes, then show the diet', async ({ page, context }) => {
+	await withDiet(page);
+	for (const path of ['/nutrition', '/nutrition/diet']) {
+		const release = await holdDiets(context);
+		await page.bringToFront();
+		await page.goto(path);
+		await expect(page.locator('[data-skeleton]')).toBeVisible();
+		await release();
+		await expect(page.getByText('Lunch').first()).toBeVisible();
+		await expect(page.locator('[data-skeleton]')).toHaveCount(0);
+	}
 });
 
 test('nothing looks saved when the phone could not save it', async ({ page }) => {

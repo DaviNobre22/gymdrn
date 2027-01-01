@@ -64,6 +64,7 @@ export const nutrition = {
 	removedNews: (name: string) => `${name} removed.`,
 	saveFailed: 'Couldn’t save it. Try again.',
 	aDay: (numbers: string) => `${numbers} a day`,
+	onlyHere: 'Your diet and meals are only on this phone: they aren’t backed up yet.',
 	changeDiet: 'Change diet',
 	dietNews: 'Diet removed.',
 	starters: ['Breakfast', 'Lunch', 'Dinner'],

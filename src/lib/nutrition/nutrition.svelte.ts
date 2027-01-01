@@ -78,40 +78,51 @@ function keepFresh(): () => void {
 	};
 }
 
-const put = (id: string, meal: Omit<DayMeal, 'updatedAt'>) =>
+/** A second tap this soon was meant for the meal that has just left its place. */
+const DOUBLE_TAP_MS = 400;
+let lastTick = Number.NEGATIVE_INFINITY;
+
+const put = (id: string, mealId: string, make: Parameters<typeof putDayMeal>[1]) =>
 	inTurn(async () => {
-		const saved = await putDayMeal(id, meal);
+		const saved = await putDayMeal(id, make, mealId);
 		if (id === today) day = saved;
 	});
 
-/** Saves a meal of the day on screen, and says so with a way back. */
+/** Saves a meal of the day it was opened in, and says so with a way back. */
 async function saveMeal(
+	id: string,
 	before: Meal | null,
 	next: { id: string; name: string; foods: Food[]; eaten: boolean },
 	text: string,
 ): Promise<boolean> {
-	const id = today;
-	const old = day?.meals.find((meal) => meal.id === next.id);
 	const extra = !before || before.extra;
 	const changed = before?.changed || (!!before && next.foods !== before.foods);
-	const ok = await put(id, {
-		id: next.id,
-		name: next.name,
-		foods: next.foods,
-		eatenAt: next.eaten ? (old?.eatenAt ?? Date.now()) : null,
-		...(changed && { changed }),
-		...(extra && { extra }),
-	});
-	if (!ok) return false;
 	// Without an earlier version, a meal that isn't eaten or changed is the diet's own again.
-	const back = old ?? { id: next.id, name: next.name, foods: [], eatenAt: null };
-	say({ text, kind: 'check', undo: () => put(id, back) });
-	return true;
+	let back: Omit<DayMeal, 'updatedAt'> = {
+		...{ id: next.id, name: next.name, foods: [], eatenAt: null },
+	};
+	const ok = await put(id, next.id, (old) => {
+		if (old) back = old;
+		return {
+			id: next.id,
+			name: next.name,
+			foods: next.foods,
+			eatenAt: next.eaten ? (old?.eatenAt ?? Date.now()) : null,
+			...(changed && { changed }),
+			...(extra && { extra }),
+		};
+	});
+	if (ok) say({ text, kind: 'check', undo: () => put(id, next.id, () => back) });
+	return ok;
 }
 
 export const nutrition = {
 	get status() {
 		return status;
+	},
+	/** The day on screen. A sheet keeps it, because midnight can pass while it is open. */
+	get dayId() {
+		return today;
 	},
 	get diet() {
 		return diet;
@@ -132,12 +143,15 @@ export const nutrition = {
 	},
 
 	async eat(meal: Meal, t: NutritionMessages): Promise<void> {
-		const ok = await saveMeal(meal, { ...meal, eaten: true }, t.eatenNews(meal.name));
+		if (performance.now() - lastTick < DOUBLE_TAP_MS) return;
+		lastTick = performance.now();
+		const ok = await saveMeal(today, meal, { ...meal, eaten: true }, t.eatenNews(meal.name));
 		if (!ok) say({ text: t.saveFailed, kind: 'warning' });
 	},
 
 	/** No `meal` is food outside the diet. */
 	saveDay(
+		id: string,
 		meal: Meal | null,
 		foods: Food[],
 		eaten: boolean,
@@ -146,7 +160,7 @@ export const nutrition = {
 		const ate = eaten && foods.length > 0;
 		const next = { id: meal?.id ?? crypto.randomUUID(), name: meal?.name ?? '', foods, eaten: ate };
 		const ticked = meal && !meal.extra && ate && !meal.eaten;
-		return saveMeal(meal, next, ticked ? t.eatenNews(meal.name) : t.savedNews);
+		return saveMeal(id, meal, next, ticked ? t.eatenNews(meal.name) : t.savedNews);
 	},
 
 	/** Changes the diet, or makes it from these starting meals. `undo` is offered with `text`. */

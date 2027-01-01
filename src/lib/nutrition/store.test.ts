@@ -32,8 +32,8 @@ test('the first change makes the diet, and the next ones build on what is saved'
 test('two meals ticked at the same moment are both kept', async () => {
 	await changeDiet(start, (diet) => diet);
 	await Promise.all([
-		putDayMeal(TODAY, { ...lunch, eatenAt: 1 }),
-		putDayMeal(TODAY, { ...dinner, eatenAt: 2 }),
+		putDayMeal(TODAY, () => ({ ...lunch, eatenAt: 1 }), lunch.id),
+		putDayMeal(TODAY, () => ({ ...dinner, eatenAt: 2 }), dinner.id),
 	]);
 	const { diet, day } = await read(TODAY);
 	expect(mealsOf(diet, day).every((meal) => meal.eaten)).toBe(true);
@@ -41,7 +41,7 @@ test('two meals ticked at the same moment are both kept', async () => {
 
 test('past days keep what was eaten, and a new day starts from the diet', async () => {
 	await changeDiet(start, (diet) => diet);
-	await putDayMeal(TODAY, { ...lunch, eatenAt: 1 });
+	await putDayMeal(TODAY, () => ({ ...lunch, eatenAt: 1 }), lunch.id);
 	await changeDiet(start, (diet) => ({ ...diet, meals: [dinner] }));
 	expect((await read(TODAY)).day?.meals).toMatchObject([{ id: 'lunch', foods: [rice] }]);
 	const next = await read('2027-01-02');
@@ -65,7 +65,9 @@ test('a removed diet can come back, and another one can take its place', async (
 test('a number that is not a number is refused', async () => {
 	const meals = [{ ...lunch, foods: [{ ...rice, kcal: Number.NaN }] }];
 	await expect(changeDiet(start, (diet) => ({ ...diet, meals }))).rejects.toThrow();
-	await expect(putDayMeal(TODAY, { ...lunch, ...meals[0], eatenAt: 1 })).rejects.toThrow();
+	await expect(
+		putDayMeal(TODAY, () => ({ ...lunch, ...meals[0], eatenAt: 1 }), lunch.id),
+	).rejects.toThrow();
 	expect(await read(TODAY)).toEqual({ diet: null, day: null });
 });
 

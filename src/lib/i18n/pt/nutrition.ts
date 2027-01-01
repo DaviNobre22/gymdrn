@@ -64,6 +64,7 @@ export const nutrition: typeof import('../en/nutrition').nutrition = {
 	removedNews: (name) => `${name}: removido.`,
 	saveFailed: 'Não foi possível salvar. Tente de novo.',
 	aDay: (numbers) => `${numbers} por dia`,
+	onlyHere: 'Sua dieta e suas refeições ficam só neste celular: ainda não têm backup.',
 	changeDiet: 'Mudar dieta',
 	dietNews: 'Dieta removida.',
 	starters: ['Café da manhã', 'Almoço', 'Jantar'],

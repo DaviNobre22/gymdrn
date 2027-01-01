@@ -47,8 +47,11 @@ const changeMeals = (
 	removed?: { text: string; undo: (meals: DietMeal[]) => DietMeal[] },
 ) => nutrition.changeDiet(base(), (now) => ({ meals: change(now.meals) }), removed);
 
-const inMeal = (id: string, change: (foods: Food[]) => Food[]) => (all: DietMeal[]) =>
-	all.map((meal) => (meal.id === id ? { ...meal, foods: change(meal.foods) } : meal));
+const inMeal = (id: string, change: (foods: Food[]) => Food[]) => (all: DietMeal[]) => {
+	// Removed in another tab: nothing may look saved.
+	if (!all.some((meal) => meal.id === id)) throw new Error(`No meal ${id}`);
+	return all.map((meal) => (meal.id === id ? { ...meal, foods: change(meal.foods) } : meal));
+};
 
 const without = <T extends { id: string }>(list: T[], id: string) =>
 	list.filter((item) => item.id !== id);

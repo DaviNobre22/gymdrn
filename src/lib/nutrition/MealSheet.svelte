@@ -8,6 +8,7 @@ import type { Meal } from './day.ts';
 import FoodFields from './FoodFields.svelte';
 import type { Food } from './food.ts';
 import type { foodFormat } from './format.ts';
+import { nutrition } from './nutrition.svelte.ts';
 
 let {
 	text,
@@ -17,13 +18,14 @@ let {
 	text: NutritionMessages;
 	format: ReturnType<typeof foodFormat>;
 	/** No `meal` is food outside the diet. False when it couldn't be saved: the sheet stays. */
-	onsave: (meal: Meal | null, foods: Food[], eaten: boolean) => Promise<boolean>;
+	onsave: (meal: Meal | null, foods: Food[], eaten: boolean, dayId: string) => Promise<boolean>;
 } = $props();
 
 let sheet = $state<Sheet>();
 let fields = $state<FoodFields>();
 let meal = $state.raw<Meal | null>(null);
 let foods = $state.raw<Food[]>([]);
+let dayId = '';
 /** The food being written, in the place of the list. Null is a new one. */
 let writing = $state.raw<{ food: Food | null } | null>(null);
 let busy = $state(false);
@@ -36,6 +38,7 @@ const title = $derived(writing && meal ? (writing.food?.name ?? text.addFood) : 
 export async function open(next: Meal | null, opener: HTMLElement): Promise<void> {
 	meal = next;
 	foods = next?.foods ?? [];
+	dayId = nutrition.dayId;
 	writing = next ? null : { food: null };
 	failed = false;
 	sheet?.open(opener);
@@ -67,7 +70,7 @@ function keep(): void {
 async function save(eaten: boolean, saved = foods): Promise<void> {
 	if (busy) return;
 	busy = true;
-	failed = !(await onsave(meal, saved, eaten));
+	failed = !(await onsave(meal, saved, eaten, dayId));
 	busy = false;
 	if (!failed) sheet?.dismiss();
 }

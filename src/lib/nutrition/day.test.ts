@@ -77,6 +77,12 @@ test('totals have no rounding dust', () => {
 	expect(total([food('a', 0.1, 0.1), food('b', 0.2, 0.2)])).toEqual({ kcal: 0.3, protein: 0.3 });
 });
 
+test('thousands are read as the app shows them, in both languages', () => {
+	expect(['1.200', '1,200', '1.234.567', '1.234,5', '0,125', '1,25'].map(readNumber)).toEqual([
+		...[1200, 1200, 1_234_567, 1234.5, 0.125, 1.25],
+	]);
+});
+
 test('numbers are typed with a comma or a point', () => {
 	expect([' 1,5', '1.5', '20', '', 'x', '-1', '1,5,5'].map(readNumber)).toEqual([
 		...[1.5, 1.5, 20, null, null, null, null],

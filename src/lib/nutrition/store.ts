@@ -61,15 +61,20 @@ export async function setDietRemoved(id: string, removed: boolean): Promise<void
 	});
 }
 
-/** Saves one meal of a day. The other meals stay as they are saved now, not as they were shown. */
-export async function putDayMeal(dayId: string, meal: Omit<DayMeal, 'updatedAt'>): Promise<Day> {
-	assertValid([meal]);
+/** Saves one meal of a day, made from how it is saved now. The other meals stay as they are. */
+export async function putDayMeal(
+	dayId: string,
+	make: (saved: DayMeal | undefined) => Omit<DayMeal, 'updatedAt'>,
+	mealId: string,
+): Promise<Day> {
 	const db = await database();
 	return db.transact(['days'], 'readwrite', STRICT, async (tx, done) => {
 		const store = tx.objectStore('days');
 		const saved = (await store.get(dayId)) as Day | undefined;
 		const before = saved?.meals ?? [];
-		const at = before.findIndex((other) => other.id === meal.id);
+		const at = before.findIndex((other) => other.id === mealId);
+		const meal = make(before[at]);
+		assertValid([meal]);
 		const next = { ...meal, updatedAt: after(before[at]?.updatedAt) };
 		const day: Day = {
 			id: dayId,
