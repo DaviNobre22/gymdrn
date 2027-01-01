@@ -42,4 +42,6 @@ export const routines: typeof import('../en/routines').routines = {
 	sheetHint: 'Deixe um número vazio para usar o da última vez.',
 	moveUp: (name) => `Mover ${name} para cima`,
 	moveDown: (name) => `Mover ${name} para baixo`,
+	byAgent: ({ name, mine }) => `${mine.deleted ? 'Criada' : 'Alterada'} por ${name}`,
+	agentUndone: 'Sua versão voltou.',
 };
