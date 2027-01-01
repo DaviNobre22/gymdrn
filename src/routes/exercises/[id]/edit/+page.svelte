@@ -9,7 +9,7 @@ const exercise = $derived(data.exercise);
 </script>
 
 <ExerciseForm
-	title={i18n.messages.exercises.form.editTitle}
+	title={i18n.exercises.form.editTitle}
 	backHref={`/exercises/${encodeURIComponent(exercise.id)}`}
 	backLabel={exercise.name}
 	initial={{

@@ -53,7 +53,7 @@ async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 	if (!current || selecting) return;
 	selecting = true;
 	selectError = '';
-	const failed = exercises.length > 1 ? i18n.messages.exercises.addPickedFailed : w.addFailed;
+	const failed = exercises.length > 1 ? i18n.exercises.addPickedFailed : w.addFailed;
 	try {
 		const result = await addToRoutine(current, exercises);
 		if (result === 'saved') {

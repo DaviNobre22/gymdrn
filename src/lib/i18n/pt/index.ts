@@ -1,4 +1,3 @@
-export { exercises } from './exercises';
 export { history } from './history';
 export { routines } from './routines';
 export { settings } from './settings';

@@ -8,6 +8,7 @@ import type { Language } from '#lib/i18n/language.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
+import { SEARCH } from '#lib/ui/search-icon.ts';
 import { closestFirst, type ReviewRow } from './review';
 
 const MAX_RESULTS = 20;
@@ -109,7 +110,7 @@ const showPickedSeparately = $derived(
 		displayRow.exercise.id !== ownId,
 );
 
-const exMessages = $derived(i18n.messages.exercises);
+const exMessages = $derived(i18n.exercises);
 
 function resultMeta(item: Exercise): string {
 	const parts: string[] = [];
@@ -172,7 +173,7 @@ function pickOption(id: string | null): void {
 								class="field pl-11"
 							>
 							<Icon
-								name="search"
+								path={SEARCH}
 								class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2"
 							/>
 						</div>
