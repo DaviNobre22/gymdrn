@@ -124,6 +124,8 @@ test('a meal ticked on one screen is ticked on the other', async ({ page }) => {
 	await tab(page, 'Nutrition').tap();
 	await expect(main(page).getByRole('button', { name: /^Breakfast.*Eaten/s })).toBeVisible();
 	await expect(gauge(page)).toContainText('300');
+	// Sooner than this it would count as a double tap.
+	await page.waitForTimeout(400);
 	await button(page, 'Ate it').tap();
 	await expect(main(page)).toContainText('That’s all for today');
 	await tab(page, 'Today').tap();
