@@ -250,7 +250,7 @@ export function focusOptions(): void {
 	isolation: isolate;
 }
 
-/* White like the fields beside it, with a soft shadow because it is pressed and not typed in. */
+/* In the light theme white like the fields beside it, with a soft shadow because it is pressed and not typed in. */
 .set-num {
 	--color-flat: var(--color-raised);
 	--color-flat-press: var(--color-raised-press);

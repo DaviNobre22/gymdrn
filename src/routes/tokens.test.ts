@@ -103,6 +103,7 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 					token('sheet-flat-press', theme),
 				],
 			],
+			['danger-soft', [token('ground', theme), token('surface', theme), sheet]],
 		];
 		for (const [button, grounds] of around) {
 			for (const ground of grounds) {

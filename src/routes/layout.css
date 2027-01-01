@@ -21,7 +21,7 @@
 	/* What you press: one grey that stands out from any surface, and from a grey group. Deleting is red. */
 	--color-flat: light-dark(#e2e2e6, #323237);
 	--color-flat-press: light-dark(#d0d0d6, #404046);
-	--color-danger-soft: light-dark(#fbe3e0, #3b211e);
+	--color-danger-soft: light-dark(#fbe3e0, #4c2824);
 
 	/* The number of a set, in a row of white fields. */
 	--color-raised: light-dark(#ffffff, #323236);
