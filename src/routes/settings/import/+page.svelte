@@ -5,10 +5,10 @@ import { loadExercises } from '#lib/exercises/library.ts';
 import type { Exercise } from '#lib/exercises/types.ts';
 import { type ImportMessages, loadImportMessages } from '#lib/i18n/import.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
-import { HevyError, type HevyExercise, type HevyFile, parseHevy } from '#lib/import/hevy.ts';
+import { HevyError, type HevyFile, parseHevy } from '#lib/import/hevy.ts';
 import MatchSheet from '#lib/import/MatchSheet.svelte';
 import ReviewView, { type GroupKey } from '#lib/import/ReviewView.svelte';
-import { type ReviewRow, reviewRows, toMatches } from '#lib/import/review.ts';
+import { type FoundExercise, type ReviewRow, reviewRows, toMatches } from '#lib/import/review.ts';
 import { checkImport, saveImport } from '#lib/import/save.ts';
 import { sync } from '#lib/sync/sync.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -41,7 +41,7 @@ let checkedWorkouts = $state(0);
 let checkedSets = $state(0);
 let checkedFrom = $state<number | null>(null);
 let checkedTo = $state<number | null>(null);
-let foundExercises = $state.raw<HevyExercise[]>([]);
+let foundExercises = $state.raw<FoundExercise[]>([]);
 let remembered = $state.raw<Map<string, string>>(new Map());
 let exercises = $state.raw<Exercise[]>([]);
 let picks = $state.raw<Map<string, string | null>>(new Map());
@@ -326,6 +326,8 @@ async function handleImport(): Promise<void> {
 	} catch {
 		if (destroyed || currentFileSeq !== fileSeq) return;
 		saveFailed = true;
+		// A refresh that failed gets another try too.
+		failedReceived = null;
 	} finally {
 		if (!destroyed && currentFileSeq === fileSeq) saving = false;
 	}

@@ -46,6 +46,20 @@ async function pick(page: Page, text: string, name = 'Choose file') {
 	});
 }
 
+/** The next file chosen is read only after a `read` event. Later ones are read at once. */
+async function holdReading(page: Page) {
+	await page.evaluate(() => {
+		const { text } = File.prototype;
+		File.prototype.text = async function () {
+			File.prototype.text = text;
+			await new Promise((resolve) => window.addEventListener('read', resolve, { once: true }));
+			return text.call(this);
+		};
+	});
+}
+
+const read = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('read')));
+
 async function review(page: Page, all: readonly Row[]) {
 	await page.goto(SCREEN);
 	await pick(page, hevyFile(all));
@@ -182,6 +196,15 @@ test('matches are fixed by hand, and a newer export remembers them', async ({ pa
 	await expect(main).not.toContainText('Mar 9, 2026');
 	await expect(rows(page, MATCHED)).toHaveText([/^Leg Press/]);
 	await expect(rows(page, ALREADY_OWN)).toHaveText([/^Squat \(Barbell\)/]);
+	// It is the person's own already, so there is no second way to say so.
+	await button(page, /^Squat \(Barbell\)/).tap();
+	const squatSheet = sheet(page, 'Squat (Barbell)');
+	await expect(squatSheet.getByRole('button', { name: /Your own exercise/ })).toHaveAttribute(
+		'aria-pressed',
+		'true',
+	);
+	await expect(keep('Squat (Barbell)')).toHaveCount(0);
+	await squatSheet.getByRole('button', { name: 'Done' }).tap();
 	await button(page, 'Import 1 workout').tap();
 	await expect(title(page)).toHaveText('1 workout added');
 	expect(await exerciseIds(page)).toEqual(ids);
@@ -303,8 +326,8 @@ test('everything that stays in Hevy is listed', async ({ page }) => {
 		'1 exercise note',
 		'1 workout description',
 		'Supersets on 1 exercise.',
-		'The effort (RPE) of 1 set.',
-		'The distance of 1 set.',
+		'The effort (RPE) of 1 set. The set is kept.',
+		'The distance of 1 set. The set is kept.',
 		'1 set with no reps or time',
 		'The weight of 2 timed sets.',
 		'The time of 1 set with reps.',
@@ -370,6 +393,64 @@ test('a failed save adds nothing, keeps the choices and can be tried again', asy
 	await expect(title(page)).toHaveText('2 workouts added');
 	const [workouts, sets, own] = await saved(page);
 	expect([workouts.length, sets.length, own.length]).toEqual([2, 4, 2]);
+});
+
+test('a newer file wins over an older one that is still being read', async ({ page }) => {
+	await page.goto(SCREEN);
+	await holdReading(page);
+	await pick(page, hevyFile(usual));
+	await expect(button(page, 'Choose file')).toHaveCount(0);
+	// A picker opened with a double tap can still hand over a file now.
+	await page.locator('input[type=file]').setInputFiles({
+		...{ name: 'newer.csv', mimeType: 'text/csv' },
+		buffer: Buffer.from(hevyFile([sled(day3)])),
+	});
+	await expect(button(page, 'Import 1 workout')).toBeVisible();
+	await read(page);
+	await page.waitForTimeout(500);
+	await expect(button(page, 'Import 1 workout')).toBeVisible();
+	await expect(rows(page, OWN)).toHaveText([/^Sled \(Machine\)/]);
+	await expect(group(page, MATCHED)).toHaveCount(0);
+});
+
+test('leaving while a file is read or saved is safe', async ({ page }) => {
+	const errors: Error[] = [];
+	page.on('pageerror', (error) => errors.push(error));
+	const leave = async () => {
+		await page.getByRole('link', { name: 'Settings' }).first().tap();
+		await expect(title(page)).toHaveText('Settings');
+	};
+	const stillOnSettings = async () => {
+		await page.waitForTimeout(500);
+		await expect(title(page)).toHaveText('Settings');
+		await expect(title(page), 'the screen that was left takes no focus').not.toBeFocused();
+	};
+	await controlWrites(page);
+	await page.goto(SCREEN);
+	await holdReading(page);
+	await pick(page, hevyFile(usual));
+	await leave();
+	await read(page);
+	await stillOnSettings();
+	expect(await saved(page)).toEqual([[], [], []]);
+
+	await page.getByRole('link', { name: /^Import from Hevy/ }).tap();
+	await pick(page, hevyFile(usual));
+	await expect(title(page)).toHaveText('Check your import');
+	await page.evaluate(() => {
+		window.writes = 'hold';
+	});
+	await button(page, 'Import 2 workouts').tap();
+	await expect(button(page, 'Importing…')).toBeVisible();
+	await leave();
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await stillOnSettings();
+	// All of it is there: an import is never left half done.
+	const [workouts, sets, own] = await saved(page);
+	expect([workouts.length, sets.length, own.length]).toEqual([2, 4, 1]);
+	expect(errors).toEqual([]);
 });
 
 test('imports with no signal', async ({ page, context }) => {
@@ -468,9 +549,22 @@ test('what sync brings during the review is left out, and the choices stay', asy
 	await dialog.getByRole('button', { name: 'Done' }).tap();
 
 	// The open sheet is about an exercise that is no longer in any new workout.
+	// It was opened and closed before, and still slides out as it was, not empty.
+	const squatSheet = sheet(page, 'Squat (Barbell)');
 	await button(page, /^Barbell Squat/).tap();
-	await expect(sheet(page, 'Squat (Barbell)')).toBeVisible();
+	await squatSheet.getByRole('button', { name: 'Done' }).tap();
+	await page.waitForTimeout(600);
+	await button(page, /^Barbell Squat/).tap();
+	await expect(squatSheet).toBeVisible();
+	const slidOut = squatSheet.evaluate(
+		(dialog) =>
+			new Promise<string | null>((resolve) => {
+				const look = () => setTimeout(() => resolve(dialog.textContent), 60);
+				dialog.addEventListener('close', look, { once: true });
+			}),
+	);
 	release();
+	expect(await slidOut).toContain('Keep as my own exercise');
 	await expect(button(page, 'Import 1 workout')).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(title(page)).toBeFocused();
@@ -527,19 +621,13 @@ test('what sync brings while the file is read counts in the review', async ({
 }) => {
 	const release = await secondPhone({ page, context, browser, request, baseURL }, importToOwn);
 	await page.goto(SCREEN);
-	await page.evaluate(() => {
-		const { text } = File.prototype;
-		File.prototype.text = async function () {
-			await new Promise((resolve) => window.addEventListener('read', resolve, { once: true }));
-			return text.call(this);
-		};
-	});
+	await holdReading(page);
 	await pick(page, hevyFile([bench(), bench(day3)]));
 	await expect(button(page, 'Choose file')).toHaveCount(0);
 	await expect.soft(title(page), 'also while it reads').toBeFocused();
 	release();
 	await landed(page);
-	await page.evaluate(() => window.dispatchEvent(new Event('read')));
+	await read(page);
 	await expect(title(page)).toHaveText('Check your import');
 	await importsToOwn(page);
 });
@@ -571,6 +659,40 @@ test('what sync brings during a save that fails counts in the next try', async (
 		window.writes = 'abort';
 		window.dispatchEvent(new Event('go'));
 	});
+	await expect(page.getByRole('alert')).toContainText('Nothing was added.');
+	await page.evaluate(() => {
+		window.writes = undefined;
+	});
+	await importsToOwn(page);
+});
+
+test('a refresh that failed is tried again after a save that fails', async ({
+	page,
+	context,
+	browser,
+	request,
+	baseURL,
+}) => {
+	await controlWrites(page);
+	const release = await secondPhone({ page, context, browser, request, baseURL }, importToOwn);
+	await review(page, [bench(), bench(day3)]);
+	// What sync brings can't be looked at.
+	await page.evaluate(() => {
+		const { subtle } = crypto;
+		const digest = subtle.digest.bind(subtle);
+		subtle.digest = () => Promise.reject(new Error('made up'));
+		window.addEventListener('mend', () => {
+			subtle.digest = digest;
+		});
+	});
+	release();
+	await landed(page);
+	await expect(rows(page, MATCHED), 'the refresh failed').toHaveCount(1);
+	await page.evaluate(() => {
+		window.dispatchEvent(new Event('mend'));
+		window.writes = 'abort';
+	});
+	await button(page, 'Import 2 workouts').tap();
 	await expect(page.getByRole('alert')).toContainText('Nothing was added.');
 	await page.evaluate(() => {
 		window.writes = undefined;

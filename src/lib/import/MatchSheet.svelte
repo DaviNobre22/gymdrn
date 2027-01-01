@@ -43,6 +43,8 @@ const OWN_KEY = '__own__';
 
 export function open(hevyName: string, opener?: HTMLElement | null): void {
 	openFor = hevyName;
+	// The effect below doesn't run again for a row that hasn't changed.
+	lastRow = row;
 	searching = false;
 	query = '';
 	sheetRef?.open(opener);
@@ -106,10 +108,16 @@ const suggestionPressed = $derived(
 	!!displayRow?.suggestion && displayRow.exercise?.id === displayRow.suggestion.id,
 );
 
+// This name's own exercise is the last option, unless it is the suggestion already.
+const ownId = $derived(displayRow?.own?.id);
+const showOwn = $derived(!ownId || ownId !== displayRow?.suggestion?.id);
+const ownPressed = $derived(!displayRow?.exercise || displayRow.exercise.id === ownId);
+
 const showPickedSeparately = $derived(
 	displayRow?.exercise !== null &&
 		displayRow?.exercise !== undefined &&
-		displayRow.exercise.id !== displayRow.suggestion?.id,
+		displayRow.exercise.id !== displayRow.suggestion?.id &&
+		displayRow.exercise.id !== ownId,
 );
 
 const exMessages = $derived(i18n.messages.exercises);
@@ -264,30 +272,32 @@ function pickOption(id: string | null): void {
 							</button>
 						{/if}
 
-						<button
-							type="button"
-							{@attach trackOption(OWN_KEY)}
-							aria-pressed={displayRow.exercise === null}
-							onclick={() => pickOption(null)}
-							class={[
-								'option pressable flex min-h-14 w-full items-center justify-between gap-3 rounded-control border px-4 py-3 text-start',
-								displayRow.exercise === null
-									? 'option-selected text-ink'
-									: 'border-line bg-surface text-ink',
-							]}
-						>
-							<span class="min-w-0 flex-1">
-								<span class="block wrap-anywhere text-base leading-[1.15] font-[560]">
-									{messages.sheet.keepOwn}
+						{#if showOwn}
+							<button
+								type="button"
+								{@attach trackOption(ownId ?? OWN_KEY)}
+								aria-pressed={ownPressed}
+								onclick={() => pickOption(null)}
+								class={[
+									'option pressable flex min-h-14 w-full items-center justify-between gap-3 rounded-control border px-4 py-3 text-start',
+									ownPressed ? 'option-selected text-ink' : 'border-line bg-surface text-ink',
+								]}
+							>
+								<span class="min-w-0 flex-1">
+									<span class="block wrap-anywhere text-base leading-[1.15] font-[560]">
+										{messages.sheet.keepOwn}
+									</span>
+									<span class="option-hint block text-[13px] leading-4 text-ink-2">
+										{displayRow.own && displayRow.own[language] !== displayRow.name
+											? displayRow.own[language]
+											: messages.sheet.keepOwnHint}
+									</span>
 								</span>
-								<span class="option-hint block text-[13px] leading-4 text-ink-2">
-									{messages.sheet.keepOwnHint}
-								</span>
-							</span>
-							{#if displayRow.exercise === null}
-								<span class="check-icon"><Icon name="check" class="size-5" /></span>
-							{/if}
-						</button>
+								{#if ownPressed}
+									<span class="check-icon"><Icon name="check" class="size-5" /></span>
+								{/if}
+							</button>
+						{/if}
 					</div>
 
 					<Button
