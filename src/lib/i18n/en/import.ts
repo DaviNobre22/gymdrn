@@ -63,11 +63,11 @@ export const importMessages = {
 				: `Supersets on ${fmt(count)} exercises. Their sets are kept.`,
 		efforts: (count: number) =>
 			count === 1
-				? 'The effort (RPE) of 1 set. The sets are kept.'
+				? 'The effort (RPE) of 1 set. The set is kept.'
 				: `The effort (RPE) of ${fmt(count)} sets. The sets are kept.`,
 		distances: (count: number) =>
 			count === 1
-				? 'The distance of 1 set. The sets are kept.'
+				? 'The distance of 1 set. The set is kept.'
 				: `The distance of ${fmt(count)} sets. The sets are kept.`,
 		sets: (count: number) =>
 			count === 1 ? '1 set with no reps or time' : `${fmt(count)} sets with no reps or time`,

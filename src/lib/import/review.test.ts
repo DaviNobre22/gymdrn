@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Exercise } from '../exercises/types';
-import type { HevyExercise } from './hevy';
-import { closestFirst, reviewRows, toMatches } from './review';
+import { closestFirst, type FoundExercise, reviewRows, toMatches } from './review';
 
 const exercise = (id: string, name: string, more: Partial<Exercise> = {}): Exercise => ({
 	...{ id, en: name, pt: name, kind: 'weight', equipment: null },
@@ -14,8 +13,8 @@ const plank = exercise('Plank', 'Plank', { kind: 'time' });
 const mine = exercise('mine', 'My sled', { custom: true });
 const all = [press, squat, plank, mine];
 
-const found = (name: string, more: Partial<HevyExercise> = {}): HevyExercise => ({
-	...{ name, kind: 'weight', sets: 3 },
+const found = (name: string, more: Partial<FoundExercise> = {}): FoundExercise => ({
+	...{ name, kind: 'weight', sets: 3, ownId: `hevy-${name}` },
 	...more,
 });
 const none = new Map<string, never>();
@@ -28,8 +27,11 @@ const ids = (...args: Parameters<typeof reviewRows>) =>
 test('matches by itself what is surely the same, and leaves the rest as own', () => {
 	const rows = reviewRows([found('Sled'), found('Leg Press', { sets: 2 })], none, none, all);
 	expect(rows).toEqual([
-		{ name: 'Sled', kind: 'weight', sets: 3, exercise: null, suggestion: null },
-		{ name: 'Leg Press', kind: 'weight', sets: 2, exercise: press, suggestion: press },
+		{ name: 'Sled', kind: 'weight', sets: 3, exercise: null, suggestion: null, own: null },
+		{
+			...{ name: 'Leg Press', kind: 'weight', sets: 2 },
+			...{ exercise: press, suggestion: press, own: null },
+		},
 	]);
 	expect(toMatches(rows)).toEqual(new Map([['Leg Press', 'Leg_Press']]));
 });
@@ -66,6 +68,28 @@ test('a pick beats everything, and the suggestion stays to go back to', () => {
 	for (const id of ['gone', 'Plank']) {
 		expect(ids([found('Leg Press')], remembered, pick(id), all)).toEqual([['mine', 'mine']]);
 	}
+});
+
+test('"keep as my own" is the own exercise this name already has', () => {
+	const own = exercise('hevy-Leg Press', 'My press', { custom: true });
+	const pick = new Map([['Leg Press', null]]);
+	for (const remembered of [none, new Map([['Leg Press', own.id]])]) {
+		const rows = reviewRows([found('Leg Press')], remembered, pick, [...all, own]);
+		expect(rows[0]).toMatchObject({ exercise: own, own });
+		expect(toMatches(rows)).toEqual(new Map([['Leg Press', own.id]]));
+	}
+	expect(ids([found('Leg Press')], none, none, [...all, own])).toEqual([
+		['Leg_Press', 'Leg_Press'],
+	]);
+});
+
+test('an own exercise is used again when a later file measures it another way', () => {
+	const own = exercise('hevy-Leg Press', 'Leg Press', { custom: true, kind: 'reps' });
+	const list = [...all, own];
+	const remembered = new Map([['Leg Press', own.id]]);
+	expect(ids([found('Leg Press')], remembered, none, list)).toEqual([[own.id, own.id]]);
+	const sled = exercise('hevy-Sled', 'Sled', { custom: true, kind: 'reps' });
+	expect(ids([found('Sled')], none, none, [...all, sled])).toEqual([[sled.id, null]]);
 });
 
 test('the search starts with the closest names, in either language', () => {
