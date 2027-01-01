@@ -114,10 +114,10 @@ async function removeDiet(): Promise<void> {
 	{#if nutrition.status === 'loading'}
 		<Skeleton>
 			<div class="flex flex-col gap-6">
-				<div class="h-18 rounded-control bg-fill"></div>
-				<div class="h-20 rounded-chip bg-fill"></div>
-				<div class="h-72 rounded-card bg-fill"></div>
-				<div class="h-72 rounded-card bg-fill"></div>
+				<div class="h-14 rounded-control bg-fill"></div>
+				<div class="h-14 rounded-chip bg-fill"></div>
+				<div class="h-52 rounded-card bg-fill"></div>
+				<div class="h-52 rounded-card bg-fill"></div>
 			</div>
 		</Skeleton>
 	{:else if nutrition.status === 'failed'}
@@ -192,7 +192,7 @@ async function removeDiet(): Promise<void> {
 							<li>
 								<button
 									type="button"
-									class="row pressable flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left"
+									class="row pressable flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left"
 									onclick={(event) => foodSheet?.open(meal, food, event.currentTarget)}
 								>
 									<span class="flex min-w-0 flex-1 flex-col gap-0.5">

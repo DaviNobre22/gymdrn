@@ -31,7 +31,6 @@ const others = $derived(nutrition.meals.filter((meal) => meal !== next));
 
 const nameOf = (meal: Meal) => (meal.extra ? t.extraName : meal.name);
 const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).join(', ');
-const rowLabel = (meal: Meal) => `${t.openMeal(nameOf(meal))}${meal.eaten ? `, ${t.eaten}` : ''}`;
 </script>
 
 <Screen title={i18n.messages.shell.tabs.nutrition}>
@@ -49,8 +48,8 @@ const rowLabel = (meal: Meal) => `${t.openMeal(nameOf(meal))}${meal.eaten ? `, $
 				</div>
 				<div class="flex flex-col gap-3 rounded-card bg-surface p-4">
 					<div class="h-5 w-1/4 rounded-chip bg-fill"></div>
-					<div class="h-7 w-2/5 rounded-chip bg-fill"></div>
-					<div class="h-28 w-3/4 rounded-chip bg-fill"></div>
+					<div class="h-6 w-2/5 rounded-chip bg-fill"></div>
+					<div class="h-28 w-4/5 rounded-chip bg-fill"></div>
 					<div class="h-14 rounded-control bg-fill"></div>
 				</div>
 				<div class="h-52 rounded-card bg-fill"></div>
@@ -121,7 +120,6 @@ const rowLabel = (meal: Meal) => `${t.openMeal(nameOf(meal))}${meal.eaten ? `, $
 							<button
 								type="button"
 								class="row pressable flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left"
-								aria-label={rowLabel(meal)}
 								onclick={(event) => mealSheet?.open(meal, event.currentTarget)}
 							>
 								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -141,9 +139,10 @@ const rowLabel = (meal: Meal) => `${t.openMeal(nameOf(meal))}${meal.eaten ? `, $
 										class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"
 									>
 										<Icon name="check" class="size-4" />
+										<span class="sr-only">{t.eaten}</span>
 									</span>
 								{:else}
-									<Icon name="back" class="mx-1 size-4 shrink-0 rotate-180 text-ink-2" />
+									<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
 								{/if}
 							</button>
 						</li>
@@ -152,7 +151,7 @@ const rowLabel = (meal: Meal) => `${t.openMeal(nameOf(meal))}${meal.eaten ? `, $
 			{/if}
 			<Button
 				variant="quiet"
-				class="mt-1 w-full"
+				class="w-full"
 				onclick={(event) => mealSheet?.open(null, event.currentTarget as HTMLElement)}
 			>
 				<Icon name="plus" class="size-5" />

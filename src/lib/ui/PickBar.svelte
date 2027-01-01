@@ -8,7 +8,7 @@ import { takePlace } from './bar.ts';
 
 let { onAdd }: { onAdd: (exercises: readonly Exercise[]) => void } = $props();
 
-const ex = $derived(i18n.messages.exercises);
+const ex = $derived(i18n.exercises);
 
 let barEl: HTMLElement;
 onMount(() => takePlace(barEl));

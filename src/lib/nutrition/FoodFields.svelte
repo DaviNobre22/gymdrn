@@ -91,7 +91,7 @@ function follow(): void {
 			aria-invalid={(wrong && !name.trim()) || undefined}
 		>
 	</div>
-	<div class="grid grid-cols-2 gap-x-3 gap-y-4">
+	<div class="grid grid-cols-2 gap-3">
 		<div class="flex flex-col gap-2">
 			{@render field('amount', text.foodAmount)}
 			<input

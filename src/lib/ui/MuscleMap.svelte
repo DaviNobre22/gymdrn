@@ -14,9 +14,9 @@ let {
 	view?: string;
 } = $props();
 
-const muscleNames = $derived(i18n.messages.exercises.muscleNames);
+const muscleNames = $derived(i18n.exercises.muscleNames);
 const label = $derived(
-	i18n.messages.exercises.map(
+	i18n.exercises.map(
 		primary.map((muscle) => muscleNames[muscle]).join(', '),
 		secondary.map((muscle) => muscleNames[muscle]).join(', '),
 	),
@@ -69,14 +69,14 @@ const sides = $derived([layers(FRONT), layers(BACK)]);
 					aria-hidden="true"
 					class="swatch swatch-primary inline-block size-3 rounded-sm"
 				></span>
-				{i18n.messages.exercises.mainMuscles}
+				{i18n.exercises.mainMuscles}
 			</span>
 			<span class="inline-flex items-center gap-2">
 				<span
 					aria-hidden="true"
 					class="swatch swatch-secondary inline-block size-3 rounded-sm"
 				></span>
-				{i18n.messages.exercises.otherMuscles}
+				{i18n.exercises.otherMuscles}
 			</span>
 		</figcaption>
 	</figure>

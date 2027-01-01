@@ -124,7 +124,7 @@ export function applyState(state: ListState): void {
 	pendingScrollY = state.scrollY;
 }
 
-const ex = $derived(i18n.messages.exercises);
+const ex = $derived(i18n.exercises);
 const muscleNames = $derived(ex.muscleNames);
 const equipmentNames = $derived(ex.equipmentNames);
 const search = $derived(createSearch(data?.exercises ?? [], i18n.language, [...used, ...COMMON]));

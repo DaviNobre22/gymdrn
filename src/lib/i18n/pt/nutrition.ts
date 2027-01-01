@@ -10,7 +10,6 @@ export const nutrition: typeof import('../en/nutrition').nutrition = {
 	change: 'Mudar',
 	today: 'Hoje',
 	eaten: 'Comida',
-	openMeal: (name) => `Abrir ${name}`,
 	extra: 'Comi outra coisa',
 	extraName: 'Fora da dieta',
 	allDone: 'Por hoje é só',
@@ -31,7 +30,6 @@ export const nutrition: typeof import('../en/nutrition').nutrition = {
 	emptyTitle: 'Siga uma dieta',
 	emptyText: 'Escreva suas refeições uma vez. Depois, toque em cada uma quando comer.',
 	make: 'Criar dieta',
-	ask: 'Pedir ao seu agente de IA',
 	failed: 'Não foi possível carregar sua dieta.',
 	foodName: 'Alimento',
 	foodNameHint: 'Peito de frango',
@@ -69,7 +67,6 @@ export const nutrition: typeof import('../en/nutrition').nutrition = {
 	changeDiet: 'Mudar dieta',
 	dietNews: 'Dieta removida.',
 	starters: ['Café da manhã', 'Almoço', 'Jantar'],
-	editFood: (food) => `Mudar ${food}`,
 	changedToday: 'Mudada só para hoje',
 	keepFood: 'Pronto',
 };

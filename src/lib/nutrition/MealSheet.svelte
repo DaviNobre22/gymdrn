@@ -100,7 +100,6 @@ function submit(event: SubmitEvent): void {
 							<button
 								type="button"
 								class="row pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left"
-								aria-label={text.editFood(food.name)}
 								onclick={() => write(food)}
 							>
 								<span class="flex min-w-0 flex-1 flex-col">
@@ -110,6 +109,7 @@ function submit(event: SubmitEvent): void {
 								<span class="max-w-2/5 text-right text-base font-[560] wrap-anywhere">
 									{format.amount(food)}
 								</span>
+								<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
 							</button>
 							<Button
 								variant="quiet"

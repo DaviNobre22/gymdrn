@@ -10,7 +10,6 @@ export const nutrition = {
 	change: 'Change',
 	today: 'Today',
 	eaten: 'Eaten',
-	openMeal: (name: string) => `Open ${name}`,
 	extra: 'Ate something else',
 	extraName: 'Outside the diet',
 	allDone: 'That’s all for today',
@@ -31,7 +30,6 @@ export const nutrition = {
 	emptyTitle: 'Follow a diet',
 	emptyText: 'Write your meals once. Then tap each one when you eat it.',
 	make: 'Make a diet',
-	ask: 'Ask your AI agent',
 	failed: 'Couldn’t load your diet.',
 	foodName: 'Food',
 	foodNameHint: 'Chicken breast',
@@ -69,7 +67,6 @@ export const nutrition = {
 	changeDiet: 'Change diet',
 	dietNews: 'Diet removed.',
 	starters: ['Breakfast', 'Lunch', 'Dinner'],
-	editFood: (food: string) => `Change ${food}`,
 	changedToday: 'Changed for today',
 	keepFood: 'Done',
 };

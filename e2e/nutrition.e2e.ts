@@ -102,7 +102,7 @@ test('a tick can be undone, by the message and later', async ({ page }) => {
 	await button(page, 'Undo').tap();
 	await expect(gauge(page, 'kcal left')).toContainText('500');
 	await button(page, 'Ate it').tap();
-	await button(page, 'Open Breakfast, Eaten').tap();
+	await button(page, /^Breakfast.*Eaten/s).tap();
 	await button(page, 'I didn’t eat it').tap();
 	await page.reload();
 	await expect(gauge(page, 'kcal left')).toContainText('500');
@@ -111,7 +111,7 @@ test('a tick can be undone, by the message and later', async ({ page }) => {
 test('another amount today leaves the diet as it was', async ({ page }) => {
 	await withDiet(page);
 	await button(page, 'Change').tap();
-	await button(page, 'Change Eggs').tap();
+	await page.getByRole('dialog').getByRole('button', { name: /^Eggs/ }).tap();
 	await field(page, 'Amount').fill('150');
 	await expect(field(page, 'kcal')).toHaveValue('300');
 	await expect(field(page, 'Protein (g)')).toHaveValue('30');
@@ -126,7 +126,7 @@ test('another amount today leaves the diet as it was', async ({ page }) => {
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.reload();
 	await expect(gauge(page, 'kcal over')).toContainText('200');
-	await expect(button(page, 'Open Outside the diet, Eaten')).toContainText('Pizza');
+	await expect(button(page, /^Outside the diet.*Eaten/s)).toContainText('Pizza');
 	await page.getByRole('link', { name: 'Change diet' }).tap();
 	await expect(button(page, /^Eggs/)).toContainText('100 g');
 });
@@ -148,7 +148,7 @@ test('changing the diet keeps the meal already ticked', async ({ page }) => {
 	await field(page, 'Amount').fill('200');
 	await button(page, 'Save').tap();
 	await page.getByRole('link', { name: 'Done' }).tap();
-	await expect(button(page, 'Open Breakfast, Eaten')).toBeVisible();
+	await expect(button(page, /^Breakfast.*Eaten/s)).toBeVisible();
 	// The diet is now 600 kcal, and 200 were eaten.
 	await expect(gauge(page, 'kcal left')).toContainText('400');
 });

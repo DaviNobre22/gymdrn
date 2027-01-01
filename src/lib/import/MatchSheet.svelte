@@ -112,7 +112,7 @@ const showPickedSeparately = $derived(
 		displayRow.exercise.id !== displayRow.suggestion?.id,
 );
 
-const exMessages = $derived(i18n.messages.exercises);
+const exMessages = $derived(i18n.exercises);
 
 function resultMeta(item: Exercise): string {
 	const parts: string[] = [];
