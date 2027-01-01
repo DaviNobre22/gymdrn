@@ -139,6 +139,7 @@ export const nutrition = {
 	async undo(t: NutritionMessages): Promise<void> {
 		const undo = news?.undo;
 		dismiss();
+		lastTick = Number.NEGATIVE_INFINITY;
 		if (undo && !(await undo())) say({ text: t.saveFailed, kind: 'warning', undo });
 	},
 
@@ -146,7 +147,10 @@ export const nutrition = {
 		if (performance.now() - lastTick < DOUBLE_TAP_MS) return;
 		lastTick = performance.now();
 		const ok = await saveMeal(today, meal, { ...meal, eaten: true }, t.eatenNews(meal.name));
-		if (!ok) say({ text: t.saveFailed, kind: 'warning' });
+		if (ok) return;
+		// Trying again at once is no double tap.
+		lastTick = Number.NEGATIVE_INFINITY;
+		say({ text: t.saveFailed, kind: 'warning' });
 	},
 
 	/** No `meal` is food outside the diet. */

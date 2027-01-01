@@ -26,7 +26,10 @@ onMount(nutrition.keepFresh);
 const diet = $derived(nutrition.diet);
 const goal = $derived(target(diet));
 const hasDiet = $derived(!!diet?.meals.some((meal) => meal.foods.length));
-const next = $derived(nutrition.meals.find((meal) => !meal.eaten && meal.foods.length));
+/** Has its own card, which needs a diet. */
+const next = $derived(
+	hasDiet ? nutrition.meals.find((meal) => !meal.eaten && meal.foods.length) : undefined,
+);
 const others = $derived(nutrition.meals.filter((meal) => meal !== next));
 
 const nameOf = (meal: Meal) => (meal.extra ? t.extraName : meal.name);

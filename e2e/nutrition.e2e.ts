@@ -243,6 +243,25 @@ test('what was eaten stays in sight without a diet', async ({ page }) => {
 	await expect(button(page, /^Breakfast/)).toHaveCount(0);
 });
 
+test('a meal changed for today stays in sight when the diet loses its food', async ({ page }) => {
+	await withDiet(page);
+	await button(page, 'Change').tap();
+	await page.getByRole('dialog').getByRole('button', { name: /^Eggs/ }).tap();
+	await field(page, 'Amount').fill('150');
+	await button(page, 'Done').tap();
+	await button(page, 'Save for today').tap();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Change diet' }).tap();
+	for (const name of ['Eggs', 'Rice']) {
+		await button(page, new RegExp(`^${name}`)).tap();
+		await button(page, 'Remove food').tap();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	}
+	await page.getByRole('link', { name: 'Done' }).tap();
+	await expect(page.getByRole('link', { name: 'Make a diet' })).toBeVisible();
+	await expect(button(page, /^Breakfast/)).toContainText('300');
+});
+
 test('a double tap ticks one meal', async ({ page }) => {
 	await withDiet(page);
 	await button(page, 'Ate it').dblclick();
@@ -270,6 +289,18 @@ test('nothing looks saved when the phone could not save it', async ({ page }) =>
 	await button(page, 'Ate it').tap();
 	await expect(page.getByRole('alert')).toHaveText('Couldn’t save it. Try again.');
 	await expect(gauge(page, 'kcal left')).toContainText('500');
+	// Both in one go, so the second try is as quick as it gets.
+	await page.evaluate(async () => {
+		const eat = [...document.querySelectorAll('button')].find(
+			(b) => b.textContent?.trim() === 'Ate it',
+		);
+		eat?.click();
+		await new Promise((done) => setTimeout(done, 100));
+		(globalThis as unknown as { repair: () => void }).repair();
+		eat?.click();
+	});
+	await expect(gauge(page, 'kcal left')).toContainText('300');
+	await breakWrites(page);
 	await button(page, 'Ate something else').tap();
 	await field(page, 'Food').fill('Pizza');
 	await field(page, 'kcal').fill('400');
@@ -279,7 +310,7 @@ test('nothing looks saved when the phone could not save it', async ({ page }) =>
 	await page.evaluate(() => (globalThis as unknown as { repair: () => void }).repair());
 	await button(page, 'Add').tap();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await expect(gauge(page, 'kcal left')).toContainText('100');
+	await expect(gauge(page, 'kcal over')).toContainText('100');
 });
 
 test('a diet that cannot be read says so, and can be tried again', async ({ page }) => {
