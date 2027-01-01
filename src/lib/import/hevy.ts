@@ -164,64 +164,50 @@ function parseNumber(raw: string): number | null {
 	return value;
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
-function readCsvRow(text: string, startIndex: number): { row: string[]; next: number } {
-	const len = text.length;
-	let i = startIndex;
-	const row: string[] = [];
-
+/** Reads the cell that opens with the quote at `open`. */
+function readQuoted(text: string, open: number): { value: string; next: number } {
+	let value = '';
+	let start = open + 1;
 	for (;;) {
-		let value = '';
-		if (text[i] === '"') {
-			i++;
-			let start = i;
-			let closed = false;
-			while (i < len) {
-				if (text[i] === '"') {
-					value += text.slice(start, i);
-					if (text[i + 1] === '"') {
-						value += '"';
-						i += 2;
-						start = i;
-					} else {
-						i++;
-						closed = true;
-						break;
-					}
-				} else {
-					i++;
-				}
-			}
-			if (!closed) throw new HevyError('broken', 'Unclosed quote in CSV');
-			const next = text[i];
-			if (next !== undefined && next !== ',' && next !== '\n' && next !== '\r') {
-				throw new HevyError('broken', 'Unexpected character after closing quote');
-			}
-		} else {
-			const start = i;
-			while (i < len) {
-				const ch = text[i];
-				if (ch === ',' || ch === '\n' || ch === '\r') break;
-				if (ch === '"') throw new HevyError('broken', 'Unexpected quote in unquoted field');
-				i++;
-			}
-			value = text.slice(start, i);
+		const quote = text.indexOf('"', start);
+		if (quote === -1) throw new HevyError('broken', 'Unclosed quote in CSV');
+		value += text.slice(start, quote);
+		const after = text[quote + 1];
+		if (endsCell(after)) return { value, next: quote + 1 };
+		if (after !== '"') {
+			throw new HevyError('broken', 'Unexpected character after closing quote');
 		}
+		value += '"';
+		start = quote + 2;
+	}
+}
+
+const endsCell = (char: string | undefined) =>
+	char === undefined || char === ',' || char === '\n' || char === '\r';
+
+function readBare(text: string, start: number): { value: string; next: number } {
+	let next = start;
+	while (!endsCell(text[next])) {
+		if (text[next] === '"') throw new HevyError('broken', 'Unexpected quote in unquoted field');
+		next++;
+	}
+	return { value: text.slice(start, next), next };
+}
+
+function skipLineEnd(text: string, i: number): number {
+	if (i >= text.length) return i;
+	return text[i] === '\r' && text[i + 1] === '\n' ? i + 2 : i + 1;
+}
+
+function readCsvRow(text: string, startIndex: number): { row: string[]; next: number } {
+	const row: string[] = [];
+	let i = startIndex;
+	for (;;) {
+		const { value, next } = text[i] === '"' ? readQuoted(text, i) : readBare(text, i);
 		row.push(value);
-
-		if (i < len && text[i] === ',') {
-			i++;
-			continue;
-		}
-		break;
+		if (text[next] !== ',') return { row, next: skipLineEnd(text, next) };
+		i = next + 1;
 	}
-
-	if (i < len) {
-		if (text[i] === '\r' && text[i + 1] === '\n') i += 2;
-		else if (text[i] === '\n' || text[i] === '\r') i++;
-	}
-
-	return { row, next: i };
 }
 
 interface ParsedRow {
@@ -241,21 +227,18 @@ interface ParsedRow {
 }
 
 interface ExerciseBucket {
-	name: string;
 	hasNote: boolean;
 	hasSuperset: boolean;
 	sets: HevySet[];
 }
 
 interface WorkoutBucket {
-	titles: string[];
-	seenTitles: Set<string>;
+	titles: Set<string>;
 	stamp: string;
 	startedAt: number;
 	finishedAt: number;
 	hasDescription: boolean;
 	exercises: Map<string, ExerciseBucket>;
-	keptCount: number;
 }
 
 const KNOWN_COLUMNS = new Set([
@@ -278,162 +261,263 @@ const KNOWN_COLUMNS = new Set([
 
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Reads a Hevy workouts CSV export. Refuses the whole file on any bad row. */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
-export function parseHevy(text: string): HevyFile {
-	const raw = text.startsWith('\uFEFF') ? text.slice(1) : text;
-	if (!raw.trim()) throw new HevyError('not-hevy', 'Empty file');
-
-	let end = raw.length;
+/** Without the empty lines at the end. */
+function trimLines(text: string): string {
+	let end = text.length;
 	for (;;) {
 		let lineStart = end;
-		while (lineStart > 0 && raw[lineStart - 1] === ' ') lineStart--;
-		if (lineStart === 0) break;
-		const ch = raw[lineStart - 1];
-		if (ch === '\n' || ch === '\r') {
-			end = ch === '\n' && raw[lineStart - 2] === '\r' ? lineStart - 2 : lineStart - 1;
-			continue;
-		}
-		break;
+		while (lineStart > 0 && text[lineStart - 1] === ' ') lineStart--;
+		const char = text[lineStart - 1];
+		if (char !== '\n' && char !== '\r') return text.slice(0, end);
+		end = char === '\n' && text[lineStart - 2] === '\r' ? lineStart - 2 : lineStart - 1;
 	}
-	const input = end < raw.length ? raw.slice(0, end) : raw;
+}
 
+/** Where each column is. Only the optional ones can be -1, which reads as an empty cell. */
+interface Columns {
+	count: number;
+	title: number;
+	start: number;
+	end: number;
+	exercise: number;
+	setType: number;
+	weight: number;
+	inPounds: boolean;
+	reps: number;
+	seconds: number;
+	description: number;
+	superset: number;
+	notes: number;
+	distance: number;
+	rpe: number;
+}
+
+function findColumns(header: readonly string[]): Columns {
+	const indexOf = (name: string) => header.indexOf(name);
+	const either = (a: string, b: string) => (indexOf(a) === -1 ? indexOf(b) : indexOf(a));
+	const required = {
+		title: indexOf('title'),
+		start: indexOf('start_time'),
+		end: indexOf('end_time'),
+		exercise: indexOf('exercise_title'),
+		setType: indexOf('set_type'),
+		weight: either('weight_kg', 'weight_lbs'),
+		reps: indexOf('reps'),
+		seconds: indexOf('duration_seconds'),
+	};
+	if (Object.values(required).includes(-1)) {
+		throw new HevyError('not-hevy', 'Missing required Hevy columns');
+	}
+	const duplicate = header.find((name, i) => KNOWN_COLUMNS.has(name) && indexOf(name) !== i);
+	if (duplicate) throw new HevyError('broken', `Duplicate column: ${duplicate}`);
+	for (const [a, b] of [
+		['weight_kg', 'weight_lbs'],
+		['distance_km', 'distance_miles'],
+	] as const) {
+		if (indexOf(a) !== -1 && indexOf(b) !== -1) {
+			throw new HevyError('broken', `Both ${a} and ${b} columns present`);
+		}
+	}
+	return {
+		...required,
+		count: header.length,
+		inPounds: indexOf('weight_kg') === -1,
+		description: indexOf('description'),
+		superset: indexOf('superset_id'),
+		notes: indexOf('exercise_notes'),
+		distance: either('distance_km', 'distance_miles'),
+		rpe: indexOf('rpe'),
+	};
+}
+
+function readHeader(text: string): { columns: Columns; next: number } {
 	let first: { row: string[]; next: number };
 	try {
-		first = readCsvRow(input, 0);
+		first = readCsvRow(text, 0);
 	} catch {
 		throw new HevyError('not-hevy', 'Missing header row');
 	}
-	const header = first.row;
+	return { columns: findColumns(first.row), next: first.next };
+}
 
-	const columns = new Map<string, number>();
-	const duplicates: string[] = [];
-	for (let i = 0; i < header.length; i++) {
-		const name = header[i] ?? '';
-		if (!KNOWN_COLUMNS.has(name)) continue;
-		if (columns.has(name)) duplicates.push(name);
-		else columns.set(name, i);
+function parseWeight(raw: string, inPounds: boolean): number | null {
+	const weight = parseNumber(raw);
+	if (weight === null) return null;
+	return Math.round((inPounds ? weight * LB_TO_KG : weight) * 100) / 100;
+}
+
+function parseRow(
+	row: readonly string[],
+	columns: Columns,
+	rowNumber: number,
+	getDate: typeof parseDate,
+): ParsedRow {
+	if (row.length !== columns.count) {
+		throw new HevyError(
+			'broken',
+			`Row ${rowNumber} has ${row.length} cells, expected ${columns.count}`,
+		);
 	}
-	const indexOf = (name: string) => columns.get(name) ?? -1;
-	const titleCol = indexOf('title');
-	const startCol = indexOf('start_time');
-	const endCol = indexOf('end_time');
-	const exerciseCol = indexOf('exercise_title');
-	const setTypeCol = indexOf('set_type');
-	const weightKgCol = indexOf('weight_kg');
-	const weightLbsCol = indexOf('weight_lbs');
-	const repsCol = indexOf('reps');
-	const secondsCol = indexOf('duration_seconds');
+	const cell = (column: number) => row[column] ?? '';
 
-	const weightCol = weightKgCol !== -1 ? weightKgCol : weightLbsCol;
-	const weightInLbs = weightKgCol === -1;
-
-	if (
-		titleCol === -1 ||
-		startCol === -1 ||
-		endCol === -1 ||
-		exerciseCol === -1 ||
-		setTypeCol === -1 ||
-		weightCol === -1 ||
-		repsCol === -1 ||
-		secondsCol === -1
-	) {
-		throw new HevyError('not-hevy', 'Missing required Hevy columns');
+	const title = cell(columns.title);
+	if (title.length > MAX_TITLE) {
+		throw new HevyError('broken', `Row ${rowNumber} has a title over ${MAX_TITLE} characters`);
 	}
-
-	if (duplicates.length > 0) {
-		throw new HevyError('broken', `Duplicate column: ${duplicates[0]}`);
+	const exerciseTitle = cell(columns.exercise);
+	if (!exerciseTitle.trim() || exerciseTitle.length > MAX_TITLE) {
+		throw new HevyError('broken', `Row ${rowNumber} has an invalid exercise title`);
 	}
-
-	const descriptionCol = indexOf('description');
-	const supersetCol = indexOf('superset_id');
-	const notesCol = indexOf('exercise_notes');
-	const distanceKmCol = indexOf('distance_km');
-	const distanceMilesCol = indexOf('distance_miles');
-	const distanceCol = distanceKmCol !== -1 ? distanceKmCol : distanceMilesCol;
-	const rpeCol = indexOf('rpe');
-
-	if (weightKgCol !== -1 && weightLbsCol !== -1) {
-		throw new HevyError('broken', 'Both weight_kg and weight_lbs columns present');
+	const start = getDate(cell(columns.start));
+	const end = getDate(cell(columns.end));
+	const weightKg = parseWeight(cell(columns.weight), columns.inPounds);
+	const reps = parseNumber(cell(columns.reps));
+	if (reps !== null && !Number.isInteger(reps)) {
+		throw new HevyError('broken', `Row ${rowNumber} has non-integer reps`);
 	}
-	if (distanceKmCol !== -1 && distanceMilesCol !== -1) {
-		throw new HevyError('broken', 'Both distance_km and distance_miles columns present');
-	}
-
-	const colCount = header.length;
-	const dateCache = new Map<string, { time: number; stamp: string }>();
-	const getDate = (raw: string) => {
-		let parsed = dateCache.get(raw);
-		if (!parsed) {
-			parsed = parseDate(raw);
-			dateCache.set(raw, parsed);
-		}
-		return parsed;
+	return {
+		title,
+		start,
+		endTime: end.time,
+		description: cell(columns.description),
+		exerciseTitle,
+		supersetId: cell(columns.superset),
+		exerciseNotes: cell(columns.notes),
+		setType: cell(columns.setType).trim().toLowerCase(),
+		weightKg,
+		reps,
+		seconds: parseNumber(cell(columns.seconds)),
+		distance: parseNumber(cell(columns.distance)),
+		rpe: parseNumber(cell(columns.rpe)),
 	};
+}
 
-	const parsedRows: ParsedRow[] = [];
-	const exercisesWithWeight = new Set<string>();
-	let cursor = first.next;
-	let rowNumber = 1;
-
-	while (cursor < input.length) {
-		const { row, next } = readCsvRow(input, cursor);
+function readRows(text: string): ParsedRow[] {
+	const { columns, next: firstRow } = readHeader(text);
+	const dates = new Map<string, ReturnType<typeof parseDate>>();
+	const getDate = (raw: string) => {
+		let date = dates.get(raw);
+		if (!date) {
+			date = parseDate(raw);
+			dates.set(raw, date);
+		}
+		return date;
+	};
+	const rows: ParsedRow[] = [];
+	let cursor = firstRow;
+	while (cursor < text.length) {
+		const { row, next } = readCsvRow(text, cursor);
 		cursor = next;
-		rowNumber++;
-
-		if (row.length !== colCount) {
-			throw new HevyError(
-				'broken',
-				`Row ${rowNumber} has ${row.length} cells, expected ${colCount}`,
-			);
-		}
-
-		const title = row[titleCol] ?? '';
-		if (title.length > MAX_TITLE) {
-			throw new HevyError('broken', `Row ${rowNumber} has a title over ${MAX_TITLE} characters`);
-		}
-
-		const exerciseTitle = row[exerciseCol] ?? '';
-		if (!exerciseTitle.trim() || exerciseTitle.length > MAX_TITLE) {
-			throw new HevyError('broken', `Row ${rowNumber} has an invalid exercise title`);
-		}
-
-		const start = getDate(row[startCol] ?? '');
-		const end = getDate(row[endCol] ?? '');
-
-		const rawWeight = parseNumber(row[weightCol] ?? '');
-		const weightKg =
-			rawWeight === null
-				? null
-				: Math.round((weightInLbs ? rawWeight * LB_TO_KG : rawWeight) * 100) / 100;
-
-		const reps = parseNumber(row[repsCol] ?? '');
-		if (reps !== null && !Number.isInteger(reps)) {
-			throw new HevyError('broken', `Row ${rowNumber} has non-integer reps`);
-		}
-
-		const seconds = parseNumber(row[secondsCol] ?? '');
-		const distance = distanceCol === -1 ? null : parseNumber(row[distanceCol] ?? '');
-		const rpe = rpeCol === -1 ? null : parseNumber(row[rpeCol] ?? '');
-
-		if (weightKg !== null) exercisesWithWeight.add(exerciseTitle);
-
-		parsedRows.push({
-			title,
-			start,
-			endTime: end.time,
-			description: descriptionCol === -1 ? '' : (row[descriptionCol] ?? ''),
-			exerciseTitle,
-			supersetId: supersetCol === -1 ? '' : (row[supersetCol] ?? ''),
-			exerciseNotes: notesCol === -1 ? '' : (row[notesCol] ?? ''),
-			setType: (row[setTypeCol] ?? '').trim().toLowerCase(),
-			weightKg,
-			reps,
-			seconds,
-			distance,
-			rpe,
-		});
+		rows.push(parseRow(row, columns, rows.length + 2, getDate));
 	}
+	return rows;
+}
+
+/** The workout of a row: the one that started in the same minute, or a new one. */
+function workoutOf(workouts: Map<string, WorkoutBucket>, row: ParsedRow): WorkoutBucket {
+	const finishedAt = Math.max(row.endTime, row.start.time + MIN_WORKOUT_MS);
+	let workout = workouts.get(row.start.stamp);
+	if (!workout) {
+		workout = {
+			titles: new Set(),
+			stamp: row.start.stamp,
+			startedAt: row.start.time,
+			finishedAt,
+			hasDescription: false,
+			exercises: new Map(),
+		};
+		workouts.set(row.start.stamp, workout);
+	}
+	if (row.title.trim()) workout.titles.add(row.title);
+	if (row.description.trim()) workout.hasDescription = true;
+	workout.finishedAt = Math.max(workout.finishedAt, finishedAt);
+	return workout;
+}
+
+function exerciseOf({ exercises }: WorkoutBucket, row: ParsedRow): ExerciseBucket {
+	let exercise = exercises.get(row.exerciseTitle);
+	if (!exercise) {
+		exercise = { hasNote: false, hasSuperset: false, sets: [] };
+		exercises.set(row.exerciseTitle, exercise);
+	}
+	if (row.exerciseNotes.trim()) exercise.hasNote = true;
+	if (row.supersetId.trim()) exercise.hasSuperset = true;
+	return exercise;
+}
+
+const isPositive = (value: number | null): value is number => value !== null && value > 0;
+
+/** The set as the app keeps it, or nothing when the row has no reps and no time. */
+function toSet(row: ParsedRow, withWeight: ReadonlySet<string>): HevySet | undefined {
+	const { exerciseTitle: name, weightKg, reps, seconds } = row;
+	if (isPositive(reps)) {
+		return weightKg !== null || withWeight.has(name)
+			? { name, kind: 'weight', weight: weightKg ?? 0, reps, seconds: null }
+			: { name, kind: 'reps', weight: null, reps, seconds: null };
+	}
+	if (isPositive(seconds)) return { name, kind: 'time', weight: null, reps: null, seconds };
+	return undefined;
+}
+
+/** Counts what a kept set has in Hevy and has no room for here. */
+function countValues(left: HevyLeft, row: ParsedRow, { kind }: HevySet): void {
+	if (kind === 'time' && isPositive(row.weightKg)) left.weights++;
+	if (kind !== 'time' && isPositive(row.seconds)) left.times++;
+	if (isPositive(row.rpe)) left.efforts++;
+	if (isPositive(row.distance)) left.distances++;
+}
+
+/** Counts what workouts and exercises have in Hevy and have no room for here. */
+function countTexts(left: HevyLeft, workouts: Iterable<WorkoutBucket>): void {
+	for (const { hasDescription, exercises } of workouts) {
+		if (hasDescription) left.descriptions++;
+		for (const { hasNote, hasSuperset } of exercises.values()) {
+			if (hasNote) left.notes++;
+			if (hasSuperset) left.supersets++;
+		}
+	}
+}
+
+function groupRows(rows: readonly ParsedRow[], left: HevyLeft): WorkoutBucket[] {
+	const withWeight = new Set(
+		rows.filter(({ weightKg }) => weightKg !== null).map(({ exerciseTitle }) => exerciseTitle),
+	);
+	const workouts = new Map<string, WorkoutBucket>();
+	for (const row of rows) {
+		const exercise = exerciseOf(workoutOf(workouts, row), row);
+		if (row.setType === 'warmup') {
+			left.warmups++;
+			continue;
+		}
+		const set = toSet(row, withWeight);
+		if (!set) {
+			left.sets++;
+			continue;
+		}
+		countValues(left, row, set);
+		exercise.sets.push(set);
+	}
+	countTexts(left, workouts.values());
+	return [...workouts.values()];
+}
+
+/** Every exercise, the one with the most sets first. With weight anywhere, it is done with weight. */
+function listExercises(workouts: readonly HevyWorkout[]): HevyExercise[] {
+	const exercises = new Map<string, HevyExercise>();
+	const rank: readonly Kind[] = ['time', 'reps', 'weight'];
+	for (const { name, kind } of workouts.flatMap(({ sets }) => sets)) {
+		const exercise = exercises.get(name) ?? { name, kind, sets: 0 };
+		exercise.sets++;
+		if (rank.indexOf(kind) > rank.indexOf(exercise.kind)) exercise.kind = kind;
+		exercises.set(name, exercise);
+	}
+	return [...exercises.values()].sort((a, b) => b.sets - a.sets || byCodeUnit(a.name, b.name));
+}
+
+/** Reads a Hevy workouts CSV export. Refuses the whole file on any bad row. */
+export function parseHevy(text: string): HevyFile {
+	const raw = text.startsWith('\uFEFF') ? text.slice(1) : text;
+	if (!raw.trim()) throw new HevyError('not-hevy', 'Empty file');
 
 	const left: HevyLeft = {
 		warmups: 0,
@@ -446,145 +530,17 @@ export function parseHevy(text: string): HevyFile {
 		weights: 0,
 		times: 0,
 	};
-
-	const workoutBuckets = new Map<string, WorkoutBucket>();
-
-	for (const item of parsedRows) {
-		const workoutKey = item.start.stamp;
-		const finishedAt = Math.max(item.endTime, item.start.time + MIN_WORKOUT_MS);
-		let workout = workoutBuckets.get(workoutKey);
-		if (!workout) {
-			const titles = item.title.trim() ? [item.title] : [];
-			workout = {
-				titles,
-				seenTitles: new Set(titles),
-				stamp: item.start.stamp,
-				startedAt: item.start.time,
-				finishedAt,
-				hasDescription: false,
-				exercises: new Map(),
-				keptCount: 0,
-			};
-			workoutBuckets.set(workoutKey, workout);
-		} else {
-			if (item.title.trim() && !workout.seenTitles.has(item.title)) {
-				workout.seenTitles.add(item.title);
-				workout.titles.push(item.title);
-			}
-			if (finishedAt > workout.finishedAt) workout.finishedAt = finishedAt;
-		}
-		if (item.description.trim()) workout.hasDescription = true;
-
-		let exercise = workout.exercises.get(item.exerciseTitle);
-		if (!exercise) {
-			exercise = {
-				name: item.exerciseTitle,
-				hasNote: false,
-				hasSuperset: false,
-				sets: [],
-			};
-			workout.exercises.set(item.exerciseTitle, exercise);
-		}
-		if (item.exerciseNotes.trim()) exercise.hasNote = true;
-		if (item.supersetId.trim()) exercise.hasSuperset = true;
-
-		if (item.setType === 'warmup') {
-			left.warmups++;
-			continue;
-		}
-
-		let set: HevySet | undefined;
-		if (item.reps !== null && item.reps >= 1) {
-			if (item.weightKg !== null || exercisesWithWeight.has(item.exerciseTitle)) {
-				set = {
-					name: item.exerciseTitle,
-					kind: 'weight',
-					weight: item.weightKg ?? 0,
-					reps: item.reps,
-					seconds: null,
-				};
-			} else {
-				set = {
-					name: item.exerciseTitle,
-					kind: 'reps',
-					weight: null,
-					reps: item.reps,
-					seconds: null,
-				};
-			}
-		} else if (item.seconds !== null && item.seconds > 0) {
-			set = {
-				name: item.exerciseTitle,
-				kind: 'time',
-				weight: null,
-				reps: null,
-				seconds: item.seconds,
-			};
-		} else {
-			left.sets++;
-			continue;
-		}
-
-		if (set.kind === 'time') {
-			if (item.weightKg !== null && item.weightKg > 0) left.weights++;
-		} else if (item.seconds !== null && item.seconds > 0) {
-			left.times++;
-		}
-		if (item.rpe !== null && item.rpe > 0) left.efforts++;
-		if (item.distance !== null && item.distance > 0) left.distances++;
-		exercise.sets.push(set);
-		workout.keptCount++;
-	}
-
-	const workouts: HevyWorkout[] = [];
-	const exerciseStats = new Map<
-		string,
-		{ name: string; sets: number; hasWeight: boolean; hasReps: boolean }
-	>();
-
-	for (const bucket of workoutBuckets.values()) {
-		if (bucket.hasDescription) left.descriptions++;
-		for (const exercise of bucket.exercises.values()) {
-			if (exercise.hasNote) left.notes++;
-			if (exercise.hasSuperset) left.supersets++;
-		}
-		if (bucket.keptCount === 0) continue;
-
-		const sets: HevySet[] = [];
-		for (const exercise of bucket.exercises.values()) {
-			for (const set of exercise.sets) {
-				sets.push(set);
-				let stats = exerciseStats.get(set.name);
-				if (!stats) {
-					stats = { name: set.name, sets: 0, hasWeight: false, hasReps: false };
-					exerciseStats.set(set.name, stats);
-				}
-				stats.sets++;
-				if (set.kind === 'weight') stats.hasWeight = true;
-				else if (set.kind === 'reps') stats.hasReps = true;
-			}
-		}
-
-		workouts.push({
-			id: `hevy-${bucket.stamp}`,
-			name: bucket.titles.join(' + '),
-			startedAt: bucket.startedAt,
-			finishedAt: bucket.finishedAt,
-			sets,
-		});
-	}
-
+	const workouts = groupRows(readRows(trimLines(raw)), left)
+		.map(({ stamp, titles, startedAt, finishedAt, exercises }) => ({
+			id: `hevy-${stamp}`,
+			name: [...titles].join(' + '),
+			startedAt,
+			finishedAt,
+			sets: [...exercises.values()].flatMap(({ sets }) => sets),
+		}))
+		.filter(({ sets }) => sets.length > 0)
+		.sort((a, b) => a.startedAt - b.startedAt || byCodeUnit(a.id, b.id));
 	if (workouts.length === 0) throw new HevyError('empty', 'No workouts to import');
 
-	workouts.sort((a, b) => a.startedAt - b.startedAt || byCodeUnit(a.id, b.id));
-
-	const exercises: HevyExercise[] = [...exerciseStats.values()]
-		.map((stats) => ({
-			name: stats.name,
-			kind: (stats.hasWeight ? 'weight' : stats.hasReps ? 'reps' : 'time') as Kind,
-			sets: stats.sets,
-		}))
-		.sort((a, b) => b.sets - a.sets || byCodeUnit(a.name, b.name));
-
-	return { workouts, exercises, left };
+	return { workouts, exercises: listExercises(workouts), left };
 }

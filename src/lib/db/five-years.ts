@@ -160,8 +160,37 @@ function roundToStep(value: number, step: number): number {
 	return Math.round(value / step) * step;
 }
 
+/** What was lifted, done or held in set `order`, when the exercise is at `base`. */
+function nextValues(
+	rng: () => number,
+	{ kind, step, reps }: ExerciseSpec,
+	base: number,
+	order: number,
+): Pick<WorkoutSet, 'weight' | 'reps' | 'seconds'> {
+	const jitter = nextInt(rng, -1, 1);
+	if (kind === 'weight') {
+		return {
+			weight: Math.max(step, roundToStep(base + jitter * step, step)),
+			reps: Math.max(1, reps + (order === SETS_PER_EXERCISE - 1 ? -1 : 0)),
+			seconds: null,
+		};
+	}
+	if (kind === 'reps') {
+		const fatigue = order >= 3 ? 1 : 0;
+		return {
+			weight: null,
+			reps: Math.max(1, Math.round(base) + jitter - fatigue),
+			seconds: null,
+		};
+	}
+	return {
+		weight: null,
+		reps: null,
+		seconds: Math.max(10, roundToStep(base + jitter * step, step)),
+	};
+}
+
 /** 5 years of finished workouts ending at `end`, oldest first: 4 a week, 25 sets each. For tests only. */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 export function* fiveYears(options: { end: number; seed: number }): Generator<GeneratedWorkout> {
 	const { end, seed } = options;
 	const rng = createRng(seed);
@@ -191,52 +220,16 @@ export function* fiveYears(options: { end: number; seed: number }): Generator<Ge
 					const doneAt = startedAt + Math.floor(((setIndex + 1) * duration) / totalSets);
 					setIndex++;
 
-					if (exercise.kind === 'weight') {
-						const jitter = nextInt(rng, -1, 1) * exercise.step;
-						const value = Math.max(exercise.step, roundToStep(base + jitter, exercise.step));
-						const reps = Math.max(1, exercise.reps + (order === SETS_PER_EXERCISE - 1 ? -1 : 0));
-						sets.push({
-							id: nextUuid(rng),
-							workoutId,
-							exerciseId: exercise.id,
-							order,
-							kind: 'weight',
-							weight: value,
-							reps,
-							seconds: null,
-							doneAt,
-						});
-					} else if (exercise.kind === 'reps') {
-						const fatigue = order >= 3 ? 1 : 0;
-						const reps = Math.max(1, Math.round(base) + nextInt(rng, -1, 1) - fatigue);
-						sets.push({
-							id: nextUuid(rng),
-							workoutId,
-							exerciseId: exercise.id,
-							order,
-							kind: 'reps',
-							weight: null,
-							reps,
-							seconds: null,
-							doneAt,
-						});
-					} else {
-						const seconds = Math.max(
-							10,
-							roundToStep(base + nextInt(rng, -1, 1) * exercise.step, exercise.step),
-						);
-						sets.push({
-							id: nextUuid(rng),
-							workoutId,
-							exerciseId: exercise.id,
-							order,
-							kind: 'time',
-							weight: null,
-							reps: null,
-							seconds,
-							doneAt,
-						});
-					}
+					const values = nextValues(rng, exercise, base, order);
+					sets.push({
+						id: nextUuid(rng),
+						workoutId,
+						exerciseId: exercise.id,
+						order,
+						kind: exercise.kind,
+						...values,
+						doneAt,
+					});
 				}
 			}
 

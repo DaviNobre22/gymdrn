@@ -1,6 +1,7 @@
+import type { IDBPTransaction } from 'idb';
 import { newId } from '../db/database';
-import type { CustomExercise, Database, Kind, Workout, WorkoutSet } from '../db/types';
-import type { HevyFile } from './hevy';
+import type { CustomExercise, Database, Kind, Store, Workout, WorkoutSet } from '../db/types';
+import type { HevyFile, HevyWorkout } from './hevy';
 import type { FoundExercise } from './review';
 
 const BRACKETS_RE = /\(([^()]*)\)\s*$/;
@@ -59,6 +60,65 @@ function contentHash(text: string): number {
 	return hash >>> 0;
 }
 
+const ownIdOf = (hash: string | undefined) => `hevy-${hash}`;
+
+/** What is in the file and not on the phone. */
+function countNew(file: HevyFile, savedIds: ReadonlySet<string>) {
+	const workouts = file.workouts.filter(({ id }) => !savedIds.has(id));
+	let sets = 0;
+	let from: number | null = null;
+	let to: number | null = null;
+	const setCounts = new Map<string, number>();
+	for (const workout of workouts) {
+		sets += workout.sets.length;
+		from = Math.min(from ?? workout.startedAt, workout.startedAt);
+		to = Math.max(to ?? workout.startedAt, workout.startedAt);
+		for (const { name } of workout.sets) setCounts.set(name, (setCounts.get(name) ?? 0) + 1);
+	}
+	return { workouts: workouts.length, sets, from, to, setCounts };
+}
+
+type Tx<M extends IDBTransactionMode> = IDBPTransaction<unknown, Store[], M>;
+
+const isDeleted = (row: CustomExercise | undefined) => row !== undefined && row.deletedAt !== null;
+
+/** Own exercises by id, removed ones included. */
+async function readCustom(
+	tx: Tx<'readonly'> | Tx<'readwrite'>,
+	ids: Iterable<string>,
+): Promise<Map<string, CustomExercise>> {
+	const store = tx.objectStore('customExercises');
+	const rows = (await Promise.all([...ids].map((id) => track(store.get(id))))) as (
+		| CustomExercise
+		| undefined
+	)[];
+	return new Map(rows.flatMap((row) => (row ? [[row.id, row]] : [])));
+}
+
+/** Hevy name to the exercise it was last saved as. The set's id holds the start of the name's hash. */
+async function readMatches(
+	tx: Tx<'readonly'>,
+	saved: readonly Workout[],
+	nameByShortHash: ReadonlyMap<string, string>,
+): Promise<Map<string, string>> {
+	const matches = new Map<string, string>();
+	const byWorkout = tx.objectStore('sets').index('byWorkout');
+	const newestFirst = [...saved].sort(
+		(a, b) => b.startedAt - a.startedAt || byCodeUnit(b.id, a.id),
+	);
+	for (const { id } of newestFirst) {
+		if (matches.size >= nameByShortHash.size) break;
+		const prefix = `${id}-`;
+		for (const set of (await byWorkout.getAll(id)) as WorkoutSet[]) {
+			if (!set.id.startsWith(prefix)) continue;
+			const [hash = '', ...rest] = set.id.slice(prefix.length).split('-');
+			const name = rest.length > 0 ? nameByShortHash.get(hash) : undefined;
+			if (name && !matches.has(name)) matches.set(name, set.exerciseId);
+		}
+	}
+	return matches;
+}
+
 /** Looks only: what an import would add, the exercises in it, and how they were matched before. */
 export async function checkImport(
 	db: Database,
@@ -82,85 +142,130 @@ export async function checkImport(
 		nameByShortHash.set(hash.slice(0, 16), name);
 	}
 
-	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 	return db.transact(['workouts', 'sets', 'customExercises'], 'readonly', undefined, async (tx) => {
 		const saved = (await tx
 			.objectStore('workouts')
 			.getAll(IDBKeyRange.bound('hevy-', 'hevy.', false, true))) as Workout[];
-		const savedIds = new Set(saved.map((workout) => workout.id));
-
-		let newWorkouts = 0;
-		let newSets = 0;
-		let from: number | null = null;
-		let to: number | null = null;
-		const setCounts = new Map<string, number>();
-
-		for (const fileWorkout of file.workouts) {
-			if (savedIds.has(fileWorkout.id)) continue;
-			newWorkouts++;
-			newSets += fileWorkout.sets.length;
-			if (from === null || fileWorkout.startedAt < from) from = fileWorkout.startedAt;
-			if (to === null || fileWorkout.startedAt > to) to = fileWorkout.startedAt;
-			for (const set of fileWorkout.sets) {
-				setCounts.set(set.name, (setCounts.get(set.name) ?? 0) + 1);
-			}
-		}
-
-		const exercises: FoundExercise[] = [...setCounts.entries()]
+		const { setCounts, ...added } = countNew(file, new Set(saved.map(({ id }) => id)));
+		const exercises: FoundExercise[] = [...setCounts]
 			.map(([name, sets]) => ({
 				name,
 				kind: kindByName.get(name) ?? 'weight',
 				sets,
-				ownId: `hevy-${hashByName.get(name)}`,
+				ownId: ownIdOf(hashByName.get(name)),
 			}))
 			.sort((a, b) => b.sets - a.sets || byCodeUnit(a.name, b.name));
 
-		const matches = new Map<string, string>();
-		if (saved.length > 0 && nameByShortHash.size > 0) {
-			saved.sort((a, b) => b.startedAt - a.startedAt || byCodeUnit(b.id, a.id));
-			const byWorkout = tx.objectStore('sets').index('byWorkout');
-			const wanted = nameByShortHash.size;
-			for (let i = 0; i < saved.length && matches.size < wanted; i++) {
-				const workout = saved[i];
-				if (!workout) continue;
-				const sets = (await byWorkout.getAll(workout.id)) as WorkoutSet[];
-				if (sets.length === 0) continue;
-
-				const prefix = `${workout.id}-`;
-				for (const set of sets) {
-					if (!set.id.startsWith(prefix)) continue;
-					const rest = set.id.slice(prefix.length);
-					const dash = rest.indexOf('-');
-					const name = dash === -1 ? undefined : nameByShortHash.get(rest.slice(0, dash));
-					if (name && !matches.has(name)) {
-						matches.set(name, set.exerciseId);
-					}
-				}
-			}
-
-			if (matches.size > 0) {
-				const ids = [...new Set(matches.values())];
-				const customStore = tx.objectStore('customExercises');
-				const customRows = (await Promise.all(ids.map((id) => track(customStore.get(id))))) as (
-					| CustomExercise
-					| undefined
-				)[];
-				const deletedIds = new Set<string>();
-				for (let i = 0; i < ids.length; i++) {
-					const id = ids[i];
-					const row = customRows[i];
-					if (id && row && row.deletedAt !== null) deletedIds.add(id);
-				}
-				for (const [name, id] of matches) {
-					if (deletedIds.has(id) && id !== `hevy-${hashByName.get(name)}`) {
-						matches.delete(name);
-					}
-				}
-			}
+		const matches = await readMatches(tx, saved, nameByShortHash);
+		const custom = await readCustom(tx, new Set(matches.values()));
+		for (const [name, id] of matches) {
+			// Its own exercise comes back with the import, so that one is still a match.
+			if (isDeleted(custom.get(id)) && id !== ownIdOf(hashByName.get(name))) matches.delete(name);
 		}
-
-		return { workouts: newWorkouts, sets: newSets, from, to, exercises, matches };
+		return { ...added, exercises, matches };
 	});
+}
+
+/** The exercise each Hevy name becomes, and which of those are own exercises that must exist. */
+async function chooseExercises(
+	tx: Tx<'readwrite'>,
+	names: ReadonlySet<string>,
+	matches: ReadonlyMap<string, string>,
+	hashByName: ReadonlyMap<string, string>,
+) {
+	const ownIds = new Map([...names].map((name) => [name, ownIdOf(hashByName.get(name))]));
+	const matched = [...names].flatMap((name) => matches.get(name) || []);
+	const custom = await readCustom(tx, new Set([...matched, ...ownIds.values()]));
+
+	const exerciseOf = new Map<string, string>();
+	const own = new Map<string, { name: string; previous: CustomExercise | undefined }>();
+	for (const [name, ownId] of ownIds) {
+		const match = matches.get(name);
+		// It may have been deleted since it was chosen.
+		const usable = match && !isDeleted(custom.get(match));
+		const id = usable ? match : ownId;
+		exerciseOf.set(name, id);
+		if (id === ownId) own.set(ownId, { name, previous: custom.get(ownId) });
+	}
+	return { exerciseOf, own };
+}
+
+/** The own exercise to write for `name`, or nothing if it is there already. */
+function ownExercise(
+	id: string,
+	name: string,
+	kind: Kind,
+	previous: CustomExercise | undefined,
+): CustomExercise | undefined {
+	if (previous?.deletedAt === null) return undefined;
+	// New own exercises start at 1 so later edits or deletions on another phone win;
+	// bringing a deleted one back steps just past its deletion so later edits still win.
+	if (previous) return { ...previous, deletedAt: null, updatedAt: previous.updatedAt + 1 };
+	return {
+		id,
+		name,
+		kind,
+		equipment: parseEquipment(name),
+		primaryMuscles: [],
+		secondaryMuscles: [],
+		notes: '',
+		updatedAt: 1,
+		deletedAt: null,
+	};
+}
+
+/** The rows of one workout. `exerciseOf` is Hevy name to exercise id. */
+function toRows(
+	workout: HevyWorkout,
+	exerciseOf: ReadonlyMap<string, string>,
+	hashByName: ReadonlyMap<string, string>,
+): { row: Workout; sets: WorkoutSet[] } {
+	const orderByExercise = new Map<string, number>();
+	const seenBySetKey = new Map<string, number>();
+	const span = workout.finishedAt - workout.startedAt;
+	const count = workout.sets.length;
+	const hashParts = [workout.name, String(workout.startedAt), String(workout.finishedAt)];
+
+	const pending = workout.sets.map(({ name, kind, weight, reps, seconds }, i) => {
+		const hash = hashByName.get(name) ?? '';
+		const exerciseId = exerciseOf.get(name) ?? ownIdOf(hash);
+		const order = orderByExercise.get(exerciseId) ?? 0;
+		orderByExercise.set(exerciseId, order + 1);
+		const setKey = `${hash.slice(0, 16)}-${weight ?? 0}x${reps ?? 0}x${seconds ?? 0}`;
+		const n = seenBySetKey.get(setKey) ?? 0;
+		seenBySetKey.set(setKey, n + 1);
+		hashParts.push(exerciseId, kind, ...[weight, reps, seconds].map((value) => `${value ?? ''}`));
+		return {
+			// Build the id from the set's values so two phones importing different exports never collide on a row number.
+			id: `${workout.id}-${setKey}-${n}`,
+			workoutId: workout.id,
+			exerciseId,
+			order,
+			kind,
+			weight,
+			reps,
+			seconds,
+			doneAt: workout.startedAt + Math.floor((span * (i + 1)) / count),
+			deletedAt: null,
+		};
+	});
+
+	// Stamp in the first minute of 1970 from the workout's content and times so an import never
+	// undoes later edits or mixes two phones' matches or time zones.
+	const updatedAt = (contentHash(hashParts.join('\0')) % MAX_STAMP_OFFSET) + 1;
+	return {
+		row: {
+			id: workout.id,
+			name: workout.name,
+			namedAt: updatedAt,
+			startedAt: workout.startedAt,
+			finishedAt: workout.finishedAt,
+			exerciseIds: [...orderByExercise.keys()],
+			updatedAt,
+			deletedAt: null,
+		},
+		sets: pending.map((set) => ({ ...set, updatedAt })),
+	};
 }
 
 /** Adds what is missing, all or nothing. `matches` is Hevy name to exercise id; others become own exercises. */
@@ -182,156 +287,37 @@ export async function saveImport(
 		['workouts', 'sets', 'customExercises', 'outbox'],
 		'readwrite',
 		{ durability: 'strict' },
-		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 		async (tx, done) => {
 			const workoutsStore = tx.objectStore('workouts');
 			const existingKeys = await Promise.all(
 				file.workouts.map((workout) => track(workoutsStore.getKey(workout.id))),
 			);
-
 			const newWorkouts = file.workouts.filter((_, i) => existingKeys[i] === undefined);
 			if (newWorkouts.length === 0) return { workouts: 0, sets: 0 };
 
-			const usedNames = new Set<string>();
-			for (const workout of newWorkouts) {
-				for (const set of workout.sets) usedNames.add(set.name);
-			}
-
-			const toCheck = new Set<string>();
-			for (const name of usedNames) {
-				const matched = matches.get(name);
-				if (matched) toCheck.add(matched);
-				toCheck.add(`hevy-${hashByName.get(name)}`);
-			}
-
-			const customStore = tx.objectStore('customExercises');
-			const checkIds = [...toCheck];
-			const checkRows = (await Promise.all(checkIds.map((id) => track(customStore.get(id))))) as (
-				| CustomExercise
-				| undefined
-			)[];
-			const customById = new Map<string, CustomExercise>();
-			for (let i = 0; i < checkIds.length; i++) {
-				const id = checkIds[i];
-				const row = checkRows[i];
-				if (id && row) customById.set(id, row);
-			}
-
-			const neededOwn = new Map<string, string>();
-			const resolved = new Map<string, string>();
-			for (const name of usedNames) {
-				const ownId = `hevy-${hashByName.get(name)}`;
-				const matched = matches.get(name);
-				const matchedRow = matched ? customById.get(matched) : undefined;
-				const usable =
-					matched && (matched === ownId || !matchedRow || matchedRow.deletedAt === null);
-				if (usable) {
-					resolved.set(name, matched);
-					if (matched === ownId) neededOwn.set(ownId, name);
-				} else {
-					resolved.set(name, ownId);
-					neededOwn.set(ownId, name);
-				}
-			}
-
 			const writes: Promise<unknown>[] = [];
-			const outboxStore = tx.objectStore('outbox');
+			const put = (table: Store, row: object) => {
+				writes.push(track(tx.objectStore(table).put(row)));
+			};
+			const send = (kind: 'workouts' | 'customExercises', id: string) =>
+				put('outbox', { kind, id, change: newId() });
 
-			for (const [id, name] of neededOwn) {
-				const prev = customById.get(id);
-				if (prev && prev.deletedAt === null) continue;
-				// New own exercises start at 1 so later edits or deletions on another phone win;
-				// bringing a deleted one back steps just past its deletion so later edits still win.
-				const row: CustomExercise = prev
-					? { ...prev, deletedAt: null, updatedAt: prev.updatedAt + 1 }
-					: {
-							id,
-							name,
-							kind: kindByName.get(name) ?? 'weight',
-							equipment: parseEquipment(name),
-							primaryMuscles: [],
-							secondaryMuscles: [],
-							notes: '',
-							updatedAt: 1,
-							deletedAt: null,
-						};
-				writes.push(track(customStore.put(row)));
-				writes.push(track(outboxStore.put({ kind: 'customExercises', id, change: newId() })));
+			const names = new Set(newWorkouts.flatMap(({ sets }) => sets.map(({ name }) => name)));
+			const { exerciseOf, own } = await chooseExercises(tx, names, matches, hashByName);
+			for (const [id, { name, previous }] of own) {
+				const row = ownExercise(id, name, kindByName.get(name) ?? 'weight', previous);
+				if (!row) continue;
+				put('customExercises', row);
+				send('customExercises', id);
 			}
 
-			const setsStore = tx.objectStore('sets');
 			let setCount = 0;
-
 			for (const workout of newWorkouts) {
-				const exerciseIds: string[] = [];
-				const seenExercises = new Set<string>();
-				const orderByExercise = new Map<string, number>();
-				const seenBySetKey = new Map<string, number>();
-				const span = workout.finishedAt - workout.startedAt;
-				const count = workout.sets.length;
-				const hashParts = [workout.name, String(workout.startedAt), String(workout.finishedAt)];
-				const pendingSets: Omit<WorkoutSet, 'updatedAt'>[] = [];
-
-				for (let i = 0; i < count; i++) {
-					const set = workout.sets[i];
-					if (!set) continue;
-					const hash = hashByName.get(set.name) ?? '';
-					const shortHash = hash.slice(0, 16);
-					const exerciseId = resolved.get(set.name) ?? `hevy-${hash}`;
-					if (!seenExercises.has(exerciseId)) {
-						seenExercises.add(exerciseId);
-						exerciseIds.push(exerciseId);
-					}
-					const order = orderByExercise.get(exerciseId) ?? 0;
-					orderByExercise.set(exerciseId, order + 1);
-					const doneAt = workout.startedAt + Math.floor((span * (i + 1)) / count);
-					const values = `${set.weight ?? 0}x${set.reps ?? 0}x${set.seconds ?? 0}`;
-					const setKey = `${shortHash}-${values}`;
-					const n = seenBySetKey.get(setKey) ?? 0;
-					seenBySetKey.set(setKey, n + 1);
-					hashParts.push(
-						exerciseId,
-						set.kind,
-						String(set.weight ?? ''),
-						String(set.reps ?? ''),
-						String(set.seconds ?? ''),
-					);
-					// Build the id from the set's values so two phones importing different exports never collide on a row number.
-					pendingSets.push({
-						id: `${workout.id}-${setKey}-${n}`,
-						workoutId: workout.id,
-						exerciseId,
-						order,
-						kind: set.kind,
-						weight: set.weight,
-						reps: set.reps,
-						seconds: set.seconds,
-						doneAt,
-						deletedAt: null,
-					});
-				}
-
-				// Stamp in the first minute of 1970 from the workout's content and times so an import never
-				// undoes later edits or mixes two phones' matches or time zones.
-				const updatedAt = (contentHash(hashParts.join('\0')) % MAX_STAMP_OFFSET) + 1;
-
-				for (const pending of pendingSets) {
-					writes.push(track(setsStore.put({ ...pending, updatedAt })));
-					setCount++;
-				}
-
-				const row: Workout = {
-					id: workout.id,
-					name: workout.name,
-					namedAt: updatedAt,
-					startedAt: workout.startedAt,
-					finishedAt: workout.finishedAt,
-					exerciseIds,
-					updatedAt,
-					deletedAt: null,
-				};
-				writes.push(track(workoutsStore.put(row)));
-				writes.push(track(outboxStore.put({ kind: 'workouts', id: workout.id, change: newId() })));
+				const { row, sets } = toRows(workout, exerciseOf, hashByName);
+				for (const set of sets) put('sets', set);
+				put('workouts', row);
+				send('workouts', workout.id);
+				setCount += sets.length;
 			}
 
 			await Promise.all(writes);
