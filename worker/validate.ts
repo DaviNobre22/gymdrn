@@ -124,8 +124,10 @@ function isAgentChange(value: unknown, updatedAt: unknown): boolean {
 	if (!isRecord(value)) return false;
 	const times = own(value, 'times');
 	const mine = own(value, 'mine');
+	const undone = own(value, 'undone');
 	return (
 		isString(own(value, 'name')) &&
+		(undone === undefined || undone === true) &&
 		Array.isArray(times) &&
 		times.every(isTime) &&
 		isTime(updatedAt) &&

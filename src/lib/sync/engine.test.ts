@@ -11,6 +11,7 @@ import {
 	type WorkoutSet,
 } from '#lib/db/types.ts';
 import { PastWorkout } from '#lib/history/past-workout.svelte.ts';
+import { agentOf } from '#lib/routines/agent-undo.ts';
 import { moveRoutine, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { type AgentEdit, changeByAgent, routineByAgent } from './agent-change';
 import { createEngine } from './engine';
@@ -1218,13 +1219,13 @@ test('after three agent changes one undo with no signal gives back the person’
 	const editor = await opened(a, push.id);
 	expect(await editor.undoAgent()).toBe('saved');
 	expect(editor.routine).toMatchObject(push);
-	expect(editor.routine?.agent).toBeUndefined();
+	expect(editor.routine && agentOf(editor.routine)).toBeUndefined();
 	a.signal.send = server.fetchApi;
 	await settle(a, b);
 	for (const { db } of [a, b]) {
 		const row = await db.get('routines', push.id);
 		expect(row).toMatchObject(push);
-		expect(row?.agent).toBeUndefined();
+		expect(row && agentOf(row)).toBeUndefined();
 	}
 	expect(await editor.undoAgent()).toBe('failed');
 });
@@ -1330,3 +1331,23 @@ test('a phone with the older app loses no routine and no undo, and gets the undo
 	expect((await old.db.get('routines', push.id))?.agent?.mine.name).toBe('Push A');
 	expect((await old.engine.status()).waiting).toBe(0);
 });
+
+test.each([0, 300_000])(
+	'an edit made with no signal before an undo elsewhere comes back (clock %i ms ahead)',
+	async (ahead) => {
+		const [a, b] = [await signedIn(), await signedIn()];
+		const push = routine({ exercises: [bench(80)] });
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + ahead });
+		await a.db.save({ routines: [push] });
+		vi.useRealTimers();
+		await settle(a, b);
+		expect(await (await opened(a, push.id)).rename('With no signal')).toBe('saved');
+		await agentChanges(push.id, 'Agent', Date.now() + 10);
+		await settle(b);
+		expect(await (await opened(b, push.id)).undoAgent()).toBe('saved');
+		await settle(b);
+		expect(await names(b)).toEqual(['Push A']);
+		await settle(a, b);
+		expect([await names(a), await names(b)]).toEqual([['With no signal'], ['With no signal']]);
+	},
+);

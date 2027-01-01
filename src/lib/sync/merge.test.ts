@@ -190,6 +190,42 @@ test('a routine the agent made has nothing of the person to go back to', () => {
 	const edit = { agent: 'Claude', name: 'New', exercises: [] };
 	const made = routineByAgent({ id: 'r', order: 2 }, edit, 2000);
 	const changed = byAgent(made, 'Newer', 1500);
-	expect(changed).toMatchObject({ updatedAt: 2001, agent: { mine: { deleted: true } } });
+	expect(changed).toMatchObject({ updatedAt: 3000, agent: { mine: { deleted: true } } });
 	expect(mergeAll(doc(changed), doc(made)).data).toEqual(changed);
+});
+
+test('an edit from a phone whose clock is behind is not taken for a copy of the agent’s change', () => {
+	// Saved with a clock 5 minutes ahead. Both changes come after it, and neither saw the other.
+	const before = person('Push A', 300_000);
+	const agents = byAgent(before, 'Agent', 1000);
+	const merged = mergeAll(doc(agents), doc(person('With no signal', 300_001)), doc(before));
+	expect(merged.data).toMatchObject({ name: 'Agent', agent: { mine: { name: 'With no signal' } } });
+});
+
+const undo = (data: SharedRoutine, updatedAt: number): SharedRoutine => {
+	if (!data.agent) throw new Error('Nothing to undo');
+	const { mine, times } = data.agent;
+	const agent = { ...data.agent, times: [...times, updatedAt], undone: true as const };
+	return { ...data, ...mine, updatedAt, agent };
+};
+
+test('an edit that arrives after an undo wins over the version the undo gave back', () => {
+	const first = byAgent(person('Push A', 1000), 'Agent 1', 3000);
+	const undone = undo(first, 5000);
+	expect(mergeAll(doc(undone), doc(first), doc(person('Push A', 1000))).data).toEqual(undone);
+	const late = person('With no signal', 2000);
+	const merged = mergeAll(doc(undone), doc(late), doc(first));
+	expect(merged.data).toMatchObject({ name: 'With no signal', updatedAt: 5000 });
+	// An older app has a copy only of what the server sent, so the server always has the real one.
+	expect(merge(merged, doc(dropped(undone)))).toEqual(merged);
+	// The agent can change it again, and that can be undone too.
+	const again = byAgent(undone, 'Agent 2', 7000);
+	expect(merge(mergeAll(doc(again), doc(late)), doc(dropped(first))).data).toMatchObject({
+		name: 'Agent 2',
+		agent: { mine: { name: 'With no signal' } },
+	});
+	expect(again.agent?.undone).toBeUndefined();
+	expect(mergeAll(doc(undone), doc(first), doc(person('Mine', 5001))).data).toEqual(
+		person('Mine', 5001),
+	);
 });

@@ -1,4 +1,4 @@
-import type { RoutineExercise } from '../db/types';
+import { AGENT_STEP_MS, type RoutineExercise } from '../db/types';
 import { versionOf } from './merge';
 import type { SharedRoutine } from './protocol';
 
@@ -16,7 +16,7 @@ const NEVER = { name: '', exercises: [], updatedAt: 0, deleted: true };
  * later than what it replaces even when the phone's clock was ahead.
  */
 export function changeByAgent(before: SharedRoutine, edit: AgentEdit, now: number): SharedRoutine {
-	const updatedAt = Math.max(now, before.updatedAt + 1);
+	const updatedAt = Math.max(now, before.updatedAt + AGENT_STEP_MS);
 	return {
 		...before,
 		name: edit.name,

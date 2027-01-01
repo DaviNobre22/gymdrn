@@ -4,6 +4,7 @@ import { database } from '#lib/db/index.ts';
 import type { Routine } from '#lib/db/types.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import AgentNote from '#lib/routines/AgentNote.svelte';
+import { agentOf } from '#lib/routines/agent-undo.ts';
 import { moveRoutine, RoutineEditor } from '#lib/routines/editor.svelte.ts';
 import { setCount } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
@@ -82,7 +83,7 @@ async function handleUndoAgent(id: string): Promise<void> {
 	const editor = new RoutineEditor(id);
 	await editor.load();
 	// With nothing of the agent's left, another phone did it first, and the list will say so.
-	const result = editor.routine?.agent ? await editor.undoAgent() : 'changed';
+	const result = editor.routine && agentOf(editor.routine) ? await editor.undoAgent() : 'changed';
 	undoing = false;
 	if (result === 'failed' || editor.status === 'failed') {
 		undoneVisible = false;
@@ -175,7 +176,7 @@ onMount(() => {
 								<Icon name="arrow-down" />
 							</Button>
 						</div>
-						{#if item.agent}
+						{#if item.agent && agentOf(item)}
 							<AgentNote
 								agent={item.agent}
 								name={item.name}

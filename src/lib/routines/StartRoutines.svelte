@@ -100,7 +100,7 @@ function factsLine(item: Routine): string {
 	const parts = [h.exercises(item.exercises.length), r.sets(setCount(item.exercises))];
 	const doneAt = lastDone(item, finished);
 	if (doneAt !== null) parts.push(r.lastDone(formatDate(doneAt, i18n.language)));
-	if (item.agent) parts.unshift(r.byAgent(item.agent));
+	if (item.agent && !item.agent.undone) parts.unshift(r.byAgent(item.agent));
 	return parts.join(' · ');
 }
 

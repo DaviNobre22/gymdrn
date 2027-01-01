@@ -7,6 +7,7 @@ import { formatSet, formatValue } from '#lib/history/format.ts';
 import SetEditSheet from '#lib/history/SetEditSheet.svelte';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import AgentNote from '#lib/routines/AgentNote.svelte';
+import { agentOf } from '#lib/routines/agent-undo.ts';
 import DraftBar from '#lib/routines/DraftBar.svelte';
 import DraftLoadFailed from '#lib/routines/DraftLoadFailed.svelte';
 import { DRAFT_ID } from '#lib/routines/draft.ts';
@@ -185,6 +186,8 @@ $effect(() => {
 		void goto('/', { replaceState: true });
 	}
 });
+
+const agent = $derived(editor?.routine ? agentOf(editor.routine) : undefined);
 
 const title = $derived(
 	editor?.status === 'ready' && editor.routine?.name
@@ -547,6 +550,10 @@ async function handleStart(): Promise<void> {
 }
 </script>
 
+{#snippet undoAction()}
+	<Button variant="quiet" bind:element={undoBtnEl} onclick={handleUndo}>{w.undo}</Button>
+{/snippet}
+
 {#snippet retryAction()}
 	<Button variant="quiet" onclick={handleUndo}>{w.dock.retry}</Button>
 {/snippet}
@@ -606,9 +613,9 @@ async function handleStart(): Promise<void> {
 		<div class="flex flex-col gap-6">
 			<p class="-mt-5 text-base text-ink-2">{facts}</p>
 
-			{#if editor.routine.agent}
+			{#if agent}
 				<AgentNote
-					agent={editor.routine.agent}
+					{agent}
 					name={editor.routine.name}
 					onUndo={handleUndoAgent}
 					class="-my-2 rounded-card bg-surface py-2 pr-2 pl-4"
@@ -716,12 +723,13 @@ async function handleStart(): Promise<void> {
 		</div>
 	{/if}
 
-	<Toast open={Boolean(undoVisible && editor?.canUndo)} text={undoText} kind="trash" of={undoInfo}>
-		{#snippet action()}
-			<Button variant="quiet" bind:element={undoBtnEl} onclick={handleUndo}>{w.undo}</Button>
-		{/snippet}
-	</Toast>
-	<Toast open={agentUndone && !shownProblem} text={r.agentUndone} kind="check" />
+	<Toast
+		open={agentUndone ? !shownProblem : Boolean(undoVisible && editor?.canUndo)}
+		text={agentUndone ? r.agentUndone : undoText}
+		kind={agentUndone ? 'check' : 'trash'}
+		of={agentUndone || undoInfo}
+		action={agentUndone ? undefined : undoAction}
+	/>
 	<Toast
 		open={!!shownProblem}
 		text={problemText}

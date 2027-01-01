@@ -281,6 +281,7 @@ test('one bad document is refused by itself and the others are saved', async () 
 			'Claude',
 			{ ...agent, times: [] },
 			{ ...agent, mine: null },
+			{ ...agent, undone: 'yes' },
 			{ ...agent, mine: { ...agent.mine, updatedAt: 1000 } },
 			{ ...agent, mine: { ...agent.mine, exercises: [{ sets: 1 }] } },
 		].map((bad) => ({ kind: 'routines', data: { ...routineDocument('r3').data, agent: bad } })),

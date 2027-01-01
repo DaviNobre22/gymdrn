@@ -60,14 +60,25 @@ export interface RoutineVersion {
 	deleted: boolean;
 }
 
+/**
+ * How much later than what it replaces an agent's change or its undo is, at least. A phone whose
+ * clock is behind moves on by 1 with each edit, so its edits never get the time of one of these.
+ */
+export const AGENT_STEP_MS = 1000;
+
 /** The routine is as an agent left it, and this is what it takes to undo that. */
 export interface AgentChange {
 	/** The agent's name, as in the list of connected ones. */
 	name: string;
-	/** When each change since `mine` was made. Tells a copy from a phone that drops `agent` from an edit. */
+	/**
+	 * When each change since `mine` was made, an undo included. Tells a copy from a phone that drops
+	 * `agent` from an edit.
+	 */
 	times: number[];
 	/** The person's own last version. `deleted` when they had none. */
 	mine: RoutineVersion;
+	/** The person took it back: the routine is as in `mine`, and keeps being so if a later one arrives. */
+	undone?: true;
 }
 
 export interface Routine extends Stamps {
