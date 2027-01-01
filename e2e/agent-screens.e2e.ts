@@ -424,8 +424,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await page.reload();
 				const rows = page.getByRole('main').getByRole('listitem');
 				await expect(rows).toHaveCount(2);
-				await expect(rows.first()).toContainText(/Can only read|Só pode ver/);
-				await expect(rows.last()).not.toContainText(/Can only read|Só pode ver/);
+				await expect(rows.last()).toContainText(/Can only read|Só pode ver/);
+				await expect(rows.first()).not.toContainText(/Can only read|Só pode ver/);
 				await check('list');
 				await rows.last().getByRole('button').tap();
 				await expect(page.getByRole('dialog')).toBeVisible();
