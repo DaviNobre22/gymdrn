@@ -210,6 +210,51 @@ test('matches are fixed by hand, and a newer export remembers them', async ({ pa
 	expect(await exerciseIds(page)).toEqual(ids);
 });
 
+test('a renamed own exercise is still offered once its name is matched to the library', async ({
+	page,
+}) => {
+	const keep = sheet(page, 'Squat (Barbell)').getByRole('button', { name: /^Keep as my own/ });
+	const done = sheet(page, 'Squat (Barbell)').getByRole('button', { name: 'Done' });
+	await review(page, [squat()]);
+	await button(page, /^Barbell Squat/).tap();
+	await keep.tap();
+	await done.tap();
+	await button(page, 'Import 1 workout').tap();
+	await expect(title(page)).toHaveText('1 workout added');
+	await addDatabase(page);
+	const ownId = await page.evaluate(async () => {
+		const db = await gymdrnDatabase.openDatabase();
+		const [own] = await db.list('customExercises');
+		if (own) await db.save({ customExercises: [{ ...own, name: 'Heavy squat' }] });
+		db.close();
+		return own?.id;
+	});
+
+	await review(page, [squat(), squat(day2)]);
+	await button(page, /^Heavy squat/).tap();
+	const dialog = sheet(page, 'Squat (Barbell)');
+	await dialog.getByRole('button', { name: 'Search the library' }).tap();
+	await dialog.getByRole('searchbox').fill('barbell squat');
+	await dialog.getByRole('listitem').getByText('Barbell Squat', { exact: true }).tap();
+	await done.tap();
+	await button(page, 'Import 1 workout').tap();
+	await expect(title(page)).toHaveText('1 workout added');
+
+	await review(page, [squat(), squat(day2), squat(day3)]);
+	await expect(rows(page, MATCHED)).toHaveText([/^Barbell Squat/]);
+	await button(page, /^Barbell Squat/).tap();
+	await expect(keep).toContainText('Heavy squat');
+	await expect(keep).toHaveAttribute('aria-pressed', 'false');
+	await keep.tap();
+	await expect(keep).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { pressed: true })).toHaveCount(1);
+	await done.tap();
+	await expect(rows(page, ALREADY_OWN)).toHaveText([/^Heavy squat/]);
+	await button(page, 'Import 1 workout').tap();
+	await expect(title(page)).toHaveText('1 workout added');
+	expect(await exerciseIds(page)).toEqual(['Barbell_Squat', ownId]);
+});
+
 /** A finger moving up. Chrome's own `synthesizeScrollGesture` moves nothing without a window. */
 async function dragUp(page: Page, from: number, distance: number): Promise<void> {
 	const cdp = await page.context().newCDPSession(page);
