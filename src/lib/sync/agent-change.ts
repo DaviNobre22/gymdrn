@@ -31,6 +31,15 @@ export function changeByAgent(before: SharedRoutine, edit: AgentEdit, now: numbe
 	};
 }
 
+/** As the phone sends it once the person takes the change back, with their version in it twice. */
+export function afterUndo(routine: SharedRoutine): SharedRoutine {
+	const { agent } = routine;
+	if (!agent) return routine;
+	const updatedAt = routine.updatedAt + AGENT_STEP_MS;
+	const times = [...agent.times, updatedAt];
+	return { ...routine, ...agent.mine, updatedAt, agent: { ...agent, times, undone: true } };
+}
+
 /** A routine an agent made. Undoing it removes it. */
 export function routineByAgent(
 	place: Pick<SharedRoutine, 'id' | 'order'>,

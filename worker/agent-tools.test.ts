@@ -602,6 +602,36 @@ test('an answer is not lost when its cost can not be saved', async () => {
 	expect(await used(ana.userId)).toBe(RESERVED);
 });
 
+test('a client that hangs up still has its call settled', async () => {
+	server.waiting.length = 0;
+	let finish = () => {};
+	const held = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const { DB } = server.env;
+	server.env.DB = {
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (!/FROM records/.test(sql)) return statement;
+			return {
+				bind: (...values: unknown[]) => ({
+					async all() {
+						await held;
+						return statement.bind(...values).all();
+					},
+				}),
+			};
+		},
+	} as unknown as D1Database;
+	const answer = raw('list_routines', {});
+	await vi.waitFor(() => expect(server.waiting).toHaveLength(1));
+	finish();
+	await Promise.all(server.waiting);
+	server.env.DB = DB;
+	expect(await used(ana.userId)).toBe(500);
+	await answer;
+});
+
 test('a call that starts just before 00:00 UTC is settled in the day that counted it', async () => {
 	const end = midnight();
 	for (const who of [ana.userId, 'all']) await setUsed(who, 500);

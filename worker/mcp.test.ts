@@ -176,7 +176,7 @@ test('the earlier versions list and call the tools, with or without the version 
 		expect(list.status).toBe(200);
 		const { id, result } = await json(list);
 		expect(id).toBe(1);
-		expect(result.tools).toHaveLength(5);
+		expect(result.tools).toHaveLength(7);
 		expect(result).not.toHaveProperty('resultType');
 		const call = legacy('tools/call', { name: 'list_routines', arguments: {} }, version);
 		expect((await json(await send(call))).result.content[0].type).toBe('text');
@@ -206,7 +206,7 @@ test('the current version needs no handshake', async () => {
 		cacheScope: 'public',
 		_meta: about,
 	});
-	expect(list.result.tools).toHaveLength(5);
+	expect(list.result.tools).toHaveLength(7);
 	const call = await send(modern('tools/call', { name: 'list_routines', arguments: {} }));
 	expect(call.status).toBe(200);
 	expect((await json(call)).result).toMatchObject({ resultType: 'complete', _meta: about });
@@ -272,21 +272,24 @@ test('a version nobody knows gets the list of the known ones', async () => {
 	}
 });
 
-test('every tool says what it does and that it only reads', async () => {
+test('every tool says what it does, and only two say they write', async () => {
 	const { result } = await json(await send(legacy('tools/list')));
 	expect(result.tools.map(({ name }: { name: string }) => name).sort()).toEqual([
+		'create_routine',
 		'exercise_progress',
 		'get_routine',
 		'list_routines',
 		'list_workouts',
 		'search_exercises',
+		'update_routine',
 	]);
+	const writes = ['create_routine', 'update_routine'];
 	for (const tool of result.tools) {
 		expect(tool).toMatchObject({
 			title: expect.any(String),
 			description: expect.any(String),
 			inputSchema: { type: 'object', additionalProperties: false },
-			annotations: { readOnlyHint: true },
+			annotations: { readOnlyHint: !writes.includes(tool.name) },
 		});
 	}
 });
