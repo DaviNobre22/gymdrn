@@ -26,11 +26,8 @@ const shift = (part: number, whole: number) =>
 				{kcalLeft < 0 ? text.over(text.kcal) : text.left(text.kcal)}
 			</span>
 		</p>
-		<div aria-hidden="true" class="h-1.5 overflow-hidden rounded-full bg-line">
-			<div
-				class="bar h-full rounded-full bg-ink"
-				style:transform={shift(eaten.kcal, goal.kcal)}
-			></div>
+		<div aria-hidden="true" class="track overflow-hidden rounded-full">
+			<div class="bar rounded-full bg-ink" style:transform={shift(eaten.kcal, goal.kcal)}></div>
 		</div>
 	</div>
 	<div class="flex flex-col gap-2">
@@ -42,9 +39,9 @@ const shift = (part: number, whole: number) =>
 				{text.gramsOf(whole.format(goal.protein), text.proteinName)}
 			</span>
 		</p>
-		<div aria-hidden="true" class="h-1.5 overflow-hidden rounded-full bg-line">
+		<div aria-hidden="true" class="track overflow-hidden rounded-full">
 			<div
-				class="bar h-full rounded-full bg-accent"
+				class="bar protein rounded-full"
 				style:transform={shift(eaten.protein, goal.protein)}
 			></div>
 		</div>
@@ -52,6 +49,20 @@ const shift = (part: number, whole: number) =>
 </div>
 
 <style>
+/* Here and not as shared classes: those are all in the first load. */
+.track {
+	height: 6px;
+	background-color: var(--color-line);
+}
+
+.bar {
+	height: 100%;
+}
+
+.protein {
+	background-color: var(--color-accent);
+}
+
 .bar {
 	transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
+import { changeByAgent, routineByAgent } from './agent-change';
 import { merge } from './merge';
-import type { SyncDocument } from './protocol';
+import type { SharedRoutine, SyncDocument } from './protocol';
 import { routineDocument, sharedSet, workoutDocument } from './test/documents';
 
 const sets = (document: SyncDocument) => {
@@ -119,4 +120,112 @@ test('gives the same result in any order, any grouping and any number of times',
 		expect(merge(ab, a)).toEqual(ab);
 		expect(merge(ab, ab)).toEqual(ab);
 	}
+});
+
+const doc = (data: SharedRoutine): SyncDocument => ({ kind: 'routines', data });
+const person = (name: string, updatedAt: number) =>
+	routineDocument('r', { name, updatedAt, orderedAt: 1 }).data;
+const byAgent = (before: SharedRoutine, name: string, now: number) =>
+	changeByAgent(before, { agent: 'Claude', name, exercises: [] }, now);
+/** What a phone with the app from before undo sends back. */
+const dropped = ({ agent: _, ...rest }: SharedRoutine): SharedRoutine => rest;
+
+/** Merged in every order, which must not matter. */
+function mergeAll(first: SyncDocument, ...rest: SyncDocument[]): SyncDocument {
+	const orders = (left: SyncDocument[]): SyncDocument[][] =>
+		left.length < 2
+			? [left]
+			: left.flatMap((one) =>
+					orders(left.filter((other) => other !== one)).map((more) => [one, ...more]),
+				);
+	const all = orders(rest).flatMap((order) => [
+		order.reduce(merge, first),
+		merge(order.reduce(merge), first),
+	]);
+	for (const one of all) expect(one).toEqual(all[0]);
+	return all[0] ?? first;
+}
+
+test('the person’s edit from before the agent’s change is what an undo gives back', () => {
+	const first = byAgent(person('Push A', 1000), 'Agent 1', 2000);
+	const last = byAgent(byAgent(first, 'Agent 2', 3000), 'Agent 3', 4000);
+	expect(last.agent?.mine).toMatchObject({ name: 'Push A', updatedAt: 1000 });
+	const merged = mergeAll(doc(last), doc(person('With no signal', 2500)), doc(first));
+	expect(merged.data).toMatchObject({
+		name: 'Agent 3',
+		updatedAt: 4000,
+		agent: { name: 'Claude', times: [3000, 4000], mine: { name: 'With no signal' } },
+	});
+});
+
+test('the person’s edit from after the agent’s change is their version, with nothing to undo', () => {
+	const agents = byAgent(person('Push A', 1000), 'Agent', 2000);
+	const merged = mergeAll(doc(agents), doc(person('Mine', 2001)), doc(person('Push A', 1000)));
+	expect(merged).toEqual(doc(person('Mine', 2001)));
+});
+
+test('a copy from an older app is not taken for an edit of the person', () => {
+	const first = byAgent(person('Push A', 1000), 'Agent 1', 2000);
+	const last = byAgent(first, 'Agent 2', 3000);
+	const moved = { ...dropped(first), order: 4, orderedAt: 5000 };
+	const merged = mergeAll(doc(last), doc(moved), doc(dropped(last)));
+	expect(merged.data).toEqual({ ...last, order: 4, orderedAt: 5000 });
+	// An edit made there is the person's all the same.
+	const edited = { ...dropped(first), name: 'Mine', updatedAt: 2500 };
+	expect(mergeAll(doc(last), doc(edited)).data).toMatchObject({
+		name: 'Agent 2',
+		agent: { mine: { name: 'Mine' } },
+	});
+});
+
+test('an older app that gets its own copy back keeps it, so nothing changes on its screen', () => {
+	// How that app compared two routines of the same time: the larger JSON text with sorted keys.
+	const sorted = ({ order: _, orderedAt: __, ...rest }: SharedRoutine) =>
+		JSON.stringify(Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))));
+	const agents = byAgent(person('Push A', 1000), 'Agent', 2000);
+	expect(sorted(dropped(agents)) > sorted(agents)).toBe(true);
+});
+
+test('a routine the agent made has nothing of the person to go back to', () => {
+	const edit = { agent: 'Claude', name: 'New', exercises: [] };
+	const made = routineByAgent({ id: 'r', order: 2 }, edit, 2000);
+	const changed = byAgent(made, 'Newer', 1500);
+	expect(changed).toMatchObject({ updatedAt: 3000, agent: { mine: { deleted: true } } });
+	expect(mergeAll(doc(changed), doc(made)).data).toEqual(changed);
+});
+
+test('an edit from a phone whose clock is behind is not taken for a copy of the agent’s change', () => {
+	// Saved with a clock 5 minutes ahead. Both changes come after it, and neither saw the other.
+	const before = person('Push A', 300_000);
+	const agents = byAgent(before, 'Agent', 1000);
+	const merged = mergeAll(doc(agents), doc(person('With no signal', 300_001)), doc(before));
+	expect(merged.data).toMatchObject({ name: 'Agent', agent: { mine: { name: 'With no signal' } } });
+});
+
+const undo = (data: SharedRoutine, updatedAt: number): SharedRoutine => {
+	if (!data.agent) throw new Error('Nothing to undo');
+	const { mine, times } = data.agent;
+	const agent = { ...data.agent, times: [...times, updatedAt], undone: true as const };
+	return { ...data, ...mine, updatedAt, agent };
+};
+
+test('an edit that arrives after an undo wins over the version the undo gave back', () => {
+	const first = byAgent(person('Push A', 1000), 'Agent 1', 3000);
+	const undone = undo(first, 5000);
+	expect(mergeAll(doc(undone), doc(first), doc(person('Push A', 1000))).data).toEqual(undone);
+	const late = person('With no signal', 2000);
+	const merged = mergeAll(doc(undone), doc(late), doc(first));
+	expect(merged.data).toMatchObject({ name: 'With no signal', updatedAt: 5000 });
+	// An older app has a copy only of what the server sent, so the server always has the real one.
+	expect(merge(merged, doc(dropped(undone)))).toEqual(merged);
+	// The agent can change it again, and that can be undone too.
+	const again = byAgent(undone, 'Agent 2', 7000);
+	expect(merge(mergeAll(doc(again), doc(late)), doc(dropped(first))).data).toMatchObject({
+		name: 'Agent 2',
+		agent: { mine: { name: 'With no signal' } },
+	});
+	expect(again.agent?.undone).toBeUndefined();
+	expect(mergeAll(doc(undone), doc(first), doc(person('Mine', 5001))).data).toEqual(
+		person('Mine', 5001),
+	);
 });

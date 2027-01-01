@@ -116,8 +116,8 @@ async function removeDiet(): Promise<void> {
 			<div class="flex flex-col gap-6">
 				<div class="h-14 rounded-control bg-fill"></div>
 				<div class="h-14 rounded-chip bg-fill"></div>
-				<div class="h-52 rounded-card bg-fill"></div>
-				<div class="h-52 rounded-card bg-fill"></div>
+				<div class="h-28 rounded-card bg-fill"></div>
+				<div class="h-28 rounded-card bg-fill"></div>
 			</div>
 		</Skeleton>
 	{:else if nutrition.status === 'failed'}
@@ -187,7 +187,7 @@ async function removeDiet(): Promise<void> {
 					</Button>
 				</div>
 				{#if meal.foods.length}
-					<ul class="divide-y divide-line border-t border-line">
+					<ul class="foods divide-y divide-line">
 						{#each meal.foods as food (food.id)}
 							<li>
 								<button
@@ -199,7 +199,7 @@ async function removeDiet(): Promise<void> {
 										<span class="text-base leading-snug wrap-anywhere">{food.name}</span>
 										<span class="text-[13px] leading-4 text-ink-2">{format.numbers([food])}</span>
 									</span>
-									<span class="max-w-2/5 text-right text-base font-[560] wrap-anywhere"
+									<span class="amount text-right text-base font-[560] wrap-anywhere"
 										>{format.amount(food)}</span
 									>
 									<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
@@ -208,7 +208,7 @@ async function removeDiet(): Promise<void> {
 						{/each}
 					</ul>
 				{/if}
-				<div class={['p-2', meal.foods.length && 'border-t border-line']}>
+				<div class="add">
 					<Button
 						variant="quiet"
 						class="w-full"
@@ -235,7 +235,9 @@ async function removeDiet(): Promise<void> {
 			<p class="text-center text-sm text-ink-2">{t.savedAsYouGo}</p>
 			<Button href="/nutrition" class="min-h-14 w-full text-lg">{t.done}</Button>
 			{#if diet}
-				<Button variant="danger" class="mt-6 w-full" onclick={removeDiet}>{t.removeDiet}</Button>
+				<div class="remove">
+					<Button variant="danger" class="w-full" onclick={removeDiet}>{t.removeDiet}</Button>
+				</div>
 				{#if removeFailed}
 					<p role="alert" class="text-sm text-danger">{t.saveFailed}</p>
 				{/if}
@@ -255,6 +257,24 @@ async function removeDiet(): Promise<void> {
 </Screen>
 
 <style>
+/* Here and not as shared classes: those are all in the first load. */
+.amount {
+	max-width: 40%;
+}
+
+.add {
+	padding: 0.5rem;
+}
+
+.foods,
+.foods + .add {
+	border-top: 1px solid var(--color-line);
+}
+
+.remove {
+	margin-top: 1rem;
+}
+
 .row:active {
 	background-color: var(--color-fill);
 	transform: none;

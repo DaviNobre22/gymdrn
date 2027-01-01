@@ -246,7 +246,12 @@ test('nobody can change or delete what another person saved', async () => {
 });
 
 test('one bad document is refused by itself and the others are saved', async () => {
-	const good = [workoutDocument('good'), routineDocument('r')];
+	const mine = { name: 'Mine', exercises: [], updatedAt: 999, deleted: false };
+	const agent = { name: 'Claude', times: [1000], mine };
+	const good = [
+		workoutDocument('good'),
+		{ kind: 'routines' as const, data: { ...routineDocument('r').data, agent } },
+	];
 	const workout = workoutDocument('bad').data;
 	const set = sharedSet('s');
 	const bad: unknown[] = [
@@ -271,6 +276,15 @@ test('one bad document is refused by itself and the others are saved', async () 
 		{ kind: 'workouts', data: { ...workout, sets: [set, set] } },
 		{ kind: 'workouts', data: { ...workout, name: 'x'.repeat(MAX_DOCUMENT_BYTES) } },
 		{ kind: 'routines', data: { ...routineDocument('r2').data, exercises: [{ sets: 1 }] } },
+		// Each would lose the version on screen or the person's own.
+		...[
+			'Claude',
+			{ ...agent, times: [] },
+			{ ...agent, mine: null },
+			{ ...agent, undone: 'yes' },
+			{ ...agent, mine: { ...agent.mine, updatedAt: 1000 } },
+			{ ...agent, mine: { ...agent.mine, exercises: [{ sets: 1 }] } },
+		].map((bad) => ({ kind: 'routines', data: { ...routineDocument('r3').data, agent: bad } })),
 		{ kind: 'customExercises', data: { ...exerciseDocument('e').data, primaryMuscles: 'all' } },
 	];
 	const documents = [good[0], ...bad, good[1]] as SyncDocument[];

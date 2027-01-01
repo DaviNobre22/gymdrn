@@ -119,7 +119,7 @@ function follow(): void {
 			>
 		</div>
 		{#if base?.amount}
-			<p id={`${uid}-follow`} class="col-span-2 -mt-2 text-sm text-ink-2">{text.amountFollows}</p>
+			<p id={`${uid}-follow`} class="hint -mt-2 text-sm text-ink-2">{text.amountFollows}</p>
 		{/if}
 		<div class="flex flex-col gap-2">
 			{@render field('kcal', text.foodKcal)}
@@ -150,3 +150,10 @@ function follow(): void {
 		<p role="alert" class="text-sm text-danger">{text.foodMissing}</p>
 	{/if}
 </div>
+
+<style>
+/* Here and not as shared classes: those are all in the first load. */
+.hint {
+	grid-column: span 2;
+}
+</style>

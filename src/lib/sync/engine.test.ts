@@ -11,7 +11,9 @@ import {
 	type WorkoutSet,
 } from '#lib/db/types.ts';
 import { PastWorkout } from '#lib/history/past-workout.svelte.ts';
+import { agentOf } from '#lib/routines/agent-undo.ts';
 import { moveRoutine, RoutineEditor } from '#lib/routines/editor.svelte.ts';
+import { type AgentEdit, changeByAgent, routineByAgent } from './agent-change';
 import { createEngine } from './engine';
 import { MAX_DOCUMENT_BYTES, type SyncDocument, type SyncResponse } from './protocol';
 import { sharedSet, workoutDocument } from './test/documents';
@@ -1169,3 +1171,183 @@ async function rowOf(db: Database | undefined, id: string): Promise<WorkoutSet |
 		async (tx) => (await tx.objectStore('sets').get(id)) as WorkoutSet | undefined,
 	);
 }
+
+const bench = (weight: number) => ({
+	exerciseId: 'bench',
+	sets: [{ kind: 'weight' as const, weight, reps: 8, seconds: null }],
+});
+
+/** Changes the routine on the server the way an agent will. */
+async function agentChanges(id: string, name: string, now = Date.now()) {
+	const { token } = await server.signIn(await server.newCode(owner, ana));
+	const { documents } = await server.sync(token);
+	const before = documents.find((one) => one.data.id === id);
+	const edit: AgentEdit = { agent: 'Claude', name, exercises: [bench(100)] };
+	const data =
+		before?.kind === 'routines'
+			? changeByAgent(before.data, edit, now)
+			: routineByAgent({ id, order: 0 }, edit, now);
+	const { results } = await server.sync(token, [{ kind: 'routines', data }]);
+	expect(results).toEqual([{ kind: 'routines', id }]);
+	return data.updatedAt;
+}
+
+async function opened({ db }: TestPhone, id: string) {
+	inHand.db = db;
+	const editor = new RoutineEditor(id);
+	await editor.load();
+	return editor;
+}
+
+const names = async ({ db }: TestPhone) => (await db.list('routines')).map(({ name }) => name);
+
+test('after three agent changes one undo with no signal gives back the person’s version everywhere', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const push = routine({ exercises: [bench(80), { ...bench(20), exerciseId: 'dips' }] });
+	await a.db.save({ routines: [push] });
+	await settle(a, b);
+	// The phone's clock is behind the agent's changes.
+	for (const name of ['One', 'Two', 'Three'])
+		await agentChanges(push.id, name, Date.now() + 60_000);
+	await settle(a, b);
+	expect(await a.db.get('routines', push.id)).toMatchObject({
+		name: 'Three',
+		agent: { name: 'Claude' },
+	});
+
+	a.signal.send = noSignal;
+	const editor = await opened(a, push.id);
+	expect(await editor.undoAgent()).toBe('saved');
+	expect(editor.routine).toMatchObject(push);
+	expect(editor.routine && agentOf(editor.routine)).toBeUndefined();
+	a.signal.send = server.fetchApi;
+	await settle(a, b);
+	for (const { db } of [a, b]) {
+		const row = await db.get('routines', push.id);
+		expect(row).toMatchObject(push);
+		expect(row && agentOf(row)).toBeUndefined();
+	}
+	expect(await editor.undoAgent()).toBe('failed');
+});
+
+test('undoing a routine the agent made removes it from every phone', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const id = newId();
+	await agentChanges(id, 'Legs');
+	await agentChanges(id, 'Legs B');
+	await settle(a, b);
+	expect(await names(b)).toEqual(['Legs B']);
+	const editor = await opened(a, id);
+	expect(await editor.undoAgent()).toBe('saved');
+	expect(editor.status).toBe('deleted');
+	await settle(a, b);
+	expect([await names(a), await names(b)]).toEqual([[], []]);
+});
+
+test('an edit made with no signal is what undo gives back when an agent changed the routine later', async () => {
+	const [a, b] = [await signedIn(), await signedIn()];
+	const push = routine({ exercises: [bench(80)] });
+	await a.db.save({ routines: [push] });
+	await settle(a, b);
+	expect(await (await opened(a, push.id)).rename('With no signal')).toBe('saved');
+	await agentChanges(push.id, 'Agent', Date.now() + 1000);
+	await settle(b, a);
+	expect([await names(a), await names(b)]).toEqual([['Agent'], ['Agent']]);
+	expect(await (await opened(b, push.id)).undoAgent()).toBe('saved');
+	await settle(b, a);
+	expect([await names(a), await names(b)]).toEqual([['With no signal'], ['With no signal']]);
+});
+
+test('moving keeps the undo; editing or removing makes it the person’s version', async () => {
+	const a = await signedIn();
+	const [push, pull] = [routine(), routine({ name: 'Pull A', order: 1 })];
+	await a.db.save({ routines: [push, pull] });
+	await settle(a);
+	await agentChanges(push.id, 'Agent');
+	await settle(a);
+	inHand.db = a.db;
+	await moveRoutine(push.id, 1);
+	await settle(a);
+	expect(await a.db.get('routines', push.id)).toMatchObject({
+		order: 1,
+		agent: { mine: { name: 'Push A' } },
+	});
+	expect(await (await opened(a, push.id)).addSet('bench')).toBe('saved');
+	expect((await a.db.get('routines', push.id))?.agent).toBeUndefined();
+
+	await agentChanges(pull.id, 'Agent');
+	await settle(a);
+	await a.db.save({}, { routines: [pull.id] });
+	await settle(a);
+	expect(await names(a)).toEqual(['Agent']);
+});
+
+test('an agent’s change that arrives while the routine is open is not written over', async () => {
+	const a = await signedIn();
+	const push = routine({ exercises: [bench(80)] });
+	await a.db.save({ routines: [push] });
+	await settle(a);
+	const editor = await opened(a, push.id);
+	await agentChanges(push.id, 'Agent');
+	await settle(a);
+	expect(editor.routine?.name).toBe('Push A');
+	expect(await editor.rename('Mine')).toBe('changed');
+	expect(editor.routine).toMatchObject({ name: 'Agent', agent: { mine: { name: 'Push A' } } });
+	expect(await names(a)).toEqual(['Agent']);
+});
+
+/** Leaves the phone as the app from before undo would: without `agent`, and never having asked. */
+async function asOlderApp({ db }: TestPhone) {
+	await db.transact(['routines', 'meta'], 'readwrite', undefined, async (tx, done) => {
+		const store = tx.objectStore('routines');
+		for (const { agent: _, ...row } of (await store.getAll()) as Routine[]) await store.put(row);
+		await tx.objectStore('meta').delete('undoAsked');
+		await done;
+	});
+}
+
+test('a phone with the older app loses no routine and no undo, and gets the undo when updated', async () => {
+	const [old, b] = [await signedIn(), await signedIn()];
+	const [push, pull] = [routine(), routine({ name: 'Pull A', order: 1 })];
+	await old.db.save({ routines: [push, pull] });
+	await settle(old, b);
+	await agentChanges(push.id, 'One');
+	await settle(old, b);
+	await asOlderApp(old);
+	await agentChanges(push.id, 'Two');
+	inHand.db = old.db;
+	// Sends back the first change, as if it were the person's.
+	await moveRoutine(push.id, 1);
+	await settle(old, b);
+	expect([await names(old), await names(b)]).toEqual([
+		['Pull A', 'Two'],
+		['Pull A', 'Two'],
+	]);
+	expect((await b.db.get('routines', push.id))?.agent?.mine.name).toBe('Push A');
+
+	await asOlderApp(old);
+	const updated = createEngine(old.db, { send: old.send });
+	expect(await updated.run()).toBe('synced');
+	expect((await old.db.get('routines', push.id))?.agent?.mine.name).toBe('Push A');
+	expect((await old.engine.status()).waiting).toBe(0);
+});
+
+test.each([0, 300_000])(
+	'an edit made with no signal before an undo elsewhere comes back (clock %i ms ahead)',
+	async (ahead) => {
+		const [a, b] = [await signedIn(), await signedIn()];
+		const push = routine({ exercises: [bench(80)] });
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + ahead });
+		await a.db.save({ routines: [push] });
+		vi.useRealTimers();
+		await settle(a, b);
+		expect(await (await opened(a, push.id)).rename('With no signal')).toBe('saved');
+		await agentChanges(push.id, 'Agent', Date.now() + 10);
+		await settle(b);
+		expect(await (await opened(b, push.id)).undoAgent()).toBe('saved');
+		await settle(b);
+		expect(await names(b)).toEqual(['Push A']);
+		await settle(a, b);
+		expect([await names(a), await names(b)]).toEqual([['With no signal'], ['With no signal']]);
+	},
+);

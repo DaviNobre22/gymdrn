@@ -40,9 +40,9 @@ const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).joi
 				<div class="grid grid-cols-2 gap-6">
 					{#each [0, 1] as i (i)}
 						<div class="flex flex-col gap-2">
-							<div class="h-9 w-3/5 rounded-chip bg-fill"></div>
+							<div class="h-8 w-3/5 rounded-chip bg-fill"></div>
 							<div class="h-5 w-4/5 rounded-chip bg-fill"></div>
-							<div class="h-1.5 rounded-full bg-fill"></div>
+							<div class="h-2 rounded-full bg-fill"></div>
 						</div>
 					{/each}
 				</div>
@@ -52,7 +52,7 @@ const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).joi
 					<div class="h-28 w-4/5 rounded-chip bg-fill"></div>
 					<div class="h-14 rounded-control bg-fill"></div>
 				</div>
-				<div class="h-52 rounded-card bg-fill"></div>
+				<div class="h-28 rounded-card bg-fill"></div>
 			</div>
 		</Skeleton>
 	{:else if nutrition.status === 'failed'}
@@ -91,7 +91,7 @@ const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).joi
 					{#each next.foods as food (food.id)}
 						<li class="flex justify-between gap-4 text-base leading-snug">
 							<span class="min-w-0 flex-1 wrap-anywhere">{food.name}</span>
-							<span class="max-w-2/5 text-right text-ink-2 wrap-anywhere">
+							<span class="amount text-right text-ink-2 wrap-anywhere">
 								{format.amount(food)}
 							</span>
 						</li>
@@ -102,8 +102,8 @@ const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).joi
 				</Button>
 			</section>
 		{:else}
-			<section class="flex items-center gap-3 rounded-card bg-accent-soft p-4">
-				<Icon name="check" class="size-6 shrink-0 text-accent" />
+			<section class="flex items-center gap-3 done rounded-card p-4">
+				<span class="big"><Icon name="check" class="size-6 shrink-0" /></span>
 				<div>
 					<h2 class="text-base font-bold">{t.allDone}</h2>
 					<p class="text-sm">{t.allDoneText}</p>
@@ -136,7 +136,7 @@ const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).joi
 								</span>
 								{#if meal.eaten}
 									<span
-										class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"
+										class="inline-flex size-6 shrink-0 items-center justify-center rounded-full tick"
 									>
 										<Icon name="check" class="size-4" />
 										<span class="sr-only">{t.eaten}</span>
@@ -188,6 +188,24 @@ const foodNames = (foods: readonly Food[]) => foods.map((food) => food.name).joi
 </Screen>
 
 <style>
+/* Here and not as shared classes: those are all in the first load. */
+.amount {
+	max-width: 40%;
+}
+
+.done {
+	background-color: var(--color-accent-soft);
+}
+
+.tick {
+	background-color: var(--color-accent);
+	color: var(--color-on-accent);
+}
+
+.big {
+	color: var(--color-accent);
+}
+
 .row:active {
 	background-color: var(--color-fill);
 	transform: none;

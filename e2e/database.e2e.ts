@@ -88,6 +88,24 @@ test('5 years of workouts and days of food stay under the storage and memory lim
 		expect(await seedFiveYears(first.page)).toEqual({ workouts: 1040, sets: 26_000 });
 		const days = await first.page.evaluate((end) => gymdrnDatabase.seedDays(end), HISTORY_END);
 		expect(days).toBe(1825);
+		// Far more routines than anyone keeps, each with the version that undoes an agent's changes.
+		await first.page.evaluate(async () => {
+			const exercises = Array.from({ length: 10 }, (_, index) => ({
+				exerciseId: `Exercise_Number_${index}`,
+				sets: Array.from({ length: 5 }, () => ({
+					...{ kind: 'weight' as const, weight: 82.5, reps: 8, seconds: null },
+				})),
+			}));
+			const routines = Array.from({ length: 50 }, (_, order) => {
+				const version = { name: `Routine ${order}`, exercises };
+				const mine = { ...version, updatedAt: 1000, deleted: false };
+				const times = Array.from({ length: 200 }, (_, index) => 1_800_000_000_000 + index);
+				return { id: `r${order}`, order, ...version, agent: { name: 'Claude', times, mine } };
+			});
+			const db = await gymdrnDatabase.openDatabase();
+			await db.save({ routines });
+			db.close();
+		});
 		const usage = (page: typeof first.page) =>
 			page.evaluate(async () => (await navigator.storage.estimate()).usage ?? 0);
 		const seeded = await usage(first.page);

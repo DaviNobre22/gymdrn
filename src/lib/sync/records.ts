@@ -105,6 +105,7 @@ export function toSharedRoutine(routine: Routine): SyncDocument {
 			deleted: routine.deletedAt !== null,
 			order: routine.order,
 			orderedAt: routine.orderedAt ?? routine.updatedAt,
+			...(routine.agent && { agent: routine.agent }),
 		},
 	};
 }
@@ -167,6 +168,7 @@ function fromSharedRoutine(data: Extract<SyncDocument, { kind: 'routines' }>['da
 		exercises: data.exercises,
 		updatedAt: data.updatedAt,
 		deletedAt: data.deleted ? data.updatedAt : null,
+		...(data.agent && { agent: data.agent }),
 	};
 }
 
@@ -351,14 +353,15 @@ export async function applyDocument(
 
 export async function queueAllDocuments(
 	tx: IDBPTransaction<unknown, Store[], 'readwrite'>,
+	kinds = DOCUMENT_KINDS,
 ): Promise<void> {
 	const groups = (await Promise.all(
-		DOCUMENT_KINDS.map((kind) => track(tx.objectStore(kind).getAllKeys())),
+		kinds.map((kind) => track(tx.objectStore(kind).getAllKeys())),
 	)) as string[][];
 	const outbox = tx.objectStore('outbox');
 	const writes: Promise<unknown>[] = [];
-	for (let i = 0; i < DOCUMENT_KINDS.length; i++) {
-		const kind = DOCUMENT_KINDS[i];
+	for (let i = 0; i < kinds.length; i++) {
+		const kind = kinds[i];
 		if (!kind) continue;
 		for (const id of groups[i] ?? []) {
 			writes.push(track(outbox.put({ kind, id, change: newId() })));

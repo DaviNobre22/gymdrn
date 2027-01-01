@@ -94,19 +94,19 @@ function submit(event: SubmitEvent): void {
 		{:else}
 			<p class="-mt-2 text-sm text-ink-2">{format.numbers(foods)}</p>
 			{#if foods.length}
-				<ul class="-ml-2 divide-y divide-line">
+				<ul class="foods divide-y divide-line">
 					{#each foods as food (food.id)}
 						<li class="flex items-center gap-1">
 							<button
 								type="button"
-								class="row pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left"
+								class="row pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-control py-2 text-left"
 								onclick={() => write(food)}
 							>
 								<span class="flex min-w-0 flex-1 flex-col">
 									<span class="text-base leading-snug wrap-anywhere">{food.name}</span>
 									<span class="text-[13px] leading-4 text-ink-2">{format.numbers([food])}</span>
 								</span>
-								<span class="max-w-2/5 text-right text-base font-[560] wrap-anywhere">
+								<span class="amount text-right text-base font-[560] wrap-anywhere">
 									{format.amount(food)}
 								</span>
 								<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
@@ -168,6 +168,19 @@ function submit(event: SubmitEvent): void {
 </Sheet>
 
 <style>
+/* Here and not as shared classes: those are all in the first load. */
+.amount {
+	max-width: 40%;
+}
+
+.foods {
+	margin-left: -0.5rem;
+}
+
+.row {
+	padding-inline: 0.5rem;
+}
+
 .row:active {
 	background-color: var(--color-fill);
 	transform: none;

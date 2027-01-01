@@ -2,6 +2,7 @@ import { newId } from '#lib/db/database.ts';
 import { database } from '#lib/db/index.ts';
 import type { Kind, Routine, RoutineExercise, Unstamped, WorkoutSet } from '#lib/db/types.ts';
 import type { Result } from '#lib/history/past-workout.svelte.ts';
+import { agentOf, undoAgentChange } from './agent-undo.ts';
 import { DRAFT_ID, DRAFT_KEY, type Draft, readDraft } from './draft.ts';
 
 export type { Result };
@@ -326,6 +327,26 @@ export class RoutineEditor {
 
 	dismissUndo(): void {
 		this.#removed = null;
+	}
+
+	/** Gives back the person's own last version. A routine they never had goes away. */
+	undoAgent(): Promise<Result> {
+		const job = this.#queue.then(async (): Promise<Result> => {
+			const last = this.#routine;
+			if (this.#status !== 'ready' || !last || !agentOf(last)) return 'failed';
+			try {
+				const { undone, fresh } = await undoAgentChange(await database(), last);
+				if (!undone) return this.#changed(fresh);
+				this.#routine = undone.deletedAt === null ? undone : null;
+				this.#removed = null;
+				if (!this.#routine) this.#status = 'deleted';
+				return 'saved';
+			} catch {
+				return 'failed';
+			}
+		});
+		this.#queue = job;
+		return job;
 	}
 
 	remove(): Promise<Result> {
