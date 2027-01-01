@@ -27,6 +27,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **History and records:** past workouts, a progress chart per exercise, and personal records.
 - **Account and sync:** sign in with a one-time invite code to back up your data and use it on another phone.
 - **Your own AI agent:** connect the Claude or ChatGPT you already use, to look at your training and create or change your routines. Each change can be undone in the app, and it can never delete a routine or change past workouts.
+- **Nutrition:** write your diet once, tick each meal with one tap, and see the kcal and protein left for today. You type the numbers: there is no food database.
 - **Import from Hevy:** load the workouts file Hevy exports, to start with your past workouts.
 - **Portuguese and English**, light and dark themes, weights in kg.
 
@@ -35,7 +36,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - Publishing to the App Store and Google Play (the next stage, after the trial passes)
 - Exercise photos, animations and videos
 - Social feed, sharing and following friends
-- An AI coach of our own, ready-made training plans, nutrition and body measurements
+- An AI coach of our own, ready-made training plans, a food database, and body measurements other than weight
 - Smartwatch and health app integrations
 - Distance tracking for cardio
 - Weights in pounds
@@ -53,7 +54,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 - **Size and memory:**
   - app code on first load: 91.8 KB compressed
   - total first download: 1 MB
-  - storage on the phone: 5 MB when installed, 25 MB after 5 years of workouts
+  - storage on the phone: 5 MB when installed, 25 MB after 5 years of workouts and days of food
   - memory used by our code and data: 20 MB with 5 years of workouts, with no growth during a 90-minute workout
 - **Offline:** everything except signing in and syncing works with no signal.
 - **Phones:** iPhone (Safari) and Android (Chrome) count equally.

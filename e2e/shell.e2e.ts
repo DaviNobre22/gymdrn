@@ -3,6 +3,7 @@ import { scan } from './support/accessibility';
 
 const TABS = [
 	{ path: '/', en: 'Workout', pt: 'Treino' },
+	{ path: '/nutrition', en: 'Nutrition', pt: 'Nutrição' },
 	{ path: '/exercises', en: 'Exercises', pt: 'Exercícios' },
 	{ path: '/settings', en: 'Settings', pt: 'Ajustes' },
 ];

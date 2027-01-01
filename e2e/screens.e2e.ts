@@ -12,6 +12,8 @@ const EXAMPLES: Record<string, string> = {
 	'exercises/[id]/edit': 'exercises/custom/edit',
 	'exercises/[id]/progress': 'exercises/custom/progress',
 	'history/[id]': 'history/past',
+	nutrition: 'nutrition',
+	'nutrition/diet': 'nutrition/diet',
 	'routines/[id]': 'routines/routine',
 	'routines/[id]/add': 'routines/routine/add',
 };
@@ -36,7 +38,7 @@ const cases = [
 	{ screen: 'routines/draft/add', workout: false },
 ];
 
-/** Saves a finished workout and a routine, both with this exercise and a name of one long word. */
+/** Saves a finished workout, a diet and a routine, all with this exercise and a name of one long word. */
 async function addSaved(page: Page, exerciseId: string) {
 	await addDatabase(page);
 	await page.evaluate(
@@ -55,6 +57,9 @@ async function addSaved(page: Page, exerciseId: string) {
 					{ id: 'routine', name, order: 0, exercises: [{ exerciseId, sets: [numbers, numbers] }] },
 				],
 			});
+			const food = { id: 'food', name, amount: 150, unit: name, kcal: 195, protein: 4 };
+			const meal = (id: string) => ({ id, name, foods: [food] });
+			await gymdrnDatabase.addDiet({ id: 'diet', name, meals: [meal('first'), meal('next')] });
 			db.close();
 		},
 		[exerciseId, LONG] as const,

@@ -46,7 +46,7 @@ async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 	if (ok) {
 		await goto('/', { replaceState: true });
 	} else {
-		selectError = exercises.length > 1 ? i18n.messages.exercises.addPickedFailed : w.addFailed;
+		selectError = exercises.length > 1 ? i18n.exercises.addPickedFailed : w.addFailed;
 	}
 }
 </script>
