@@ -234,6 +234,9 @@ function handleClick(event: MouseEvent): void {
 .sheet {
 	/* The solid fill is almost the colour of the sheet, so controls in it use a clear one. */
 	--color-fill: var(--color-sheet-fill);
+	/* In the dark a sheet is lighter than the page, and so are its buttons. */
+	--color-flat: var(--color-sheet-flat);
+	--color-flat-press: var(--color-sheet-flat-press);
 	--color-line: var(--color-glass-edge);
 	position: fixed;
 	/* Where the browser drops a closed dialog behind the page, it still slides out over the bars. */

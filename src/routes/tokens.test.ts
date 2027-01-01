@@ -14,9 +14,15 @@ function colours(opening: string) {
 	return new Map(
 		[
 			...block.matchAll(
-				new RegExp(`--color-([\\w-]+):\\s*light-dark\\(${COLOUR},\\s*${COLOUR}\\)`, 'g'),
+				new RegExp(
+					`--color-([\\w-]+):\\s*(?:light-dark\\(${COLOUR},\\s*${COLOUR}\\)|${COLOUR};)`,
+					'g',
+				),
 			),
-		].map(([, name = '', light = '', dark = '']) => [name, { light, dark }]),
+		].map(([, name = '', light, dark, both = '']) => [
+			name,
+			{ light: light ?? both, dark: dark ?? both },
+		]),
 	);
 }
 
@@ -58,13 +64,17 @@ function contrast(a: Colour, b: Colour): number {
 const TEXT = 4.5;
 const EDGE = 3;
 const PAIRS: [colour: string, grounds: string, minimum: number][] = [
-	['ink', 'ground surface fill raised raised-press accent-soft', TEXT],
-	['ink-2', 'ground surface fill accent-soft', TEXT],
+	[
+		'ink',
+		'ground surface fill flat flat-press sheet-flat sheet-flat-press raised raised-press accent-soft',
+		TEXT,
+	],
+	['ink-2', 'ground surface fill flat flat-press accent-soft', TEXT],
 	['accent', 'ground surface accent-soft', TEXT],
 	['on-accent', 'accent', TEXT],
 	['on-primary', 'primary', TEXT],
 	['on-record', 'record', TEXT],
-	['danger', 'ground surface fill raised raised-press', TEXT],
+	['danger', 'ground surface fill danger-soft', TEXT],
 	['ground', 'danger', TEXT],
 	['line-control', 'ground surface accent-soft', EDGE],
 ];
@@ -80,9 +90,34 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 		expect(failures).toEqual([]);
 	});
 
+	test('a flat button stands out from every surface and grey group, and pressed from resting', () => {
+		const sheet = over(token('glass-thick', theme), token('ground', theme));
+		const around: [button: string, grounds: Colour[]][] = [
+			['flat', ['ground', 'surface', 'fill', 'flat-press'].map((name) => token(name, theme))],
+			[
+				'sheet-flat',
+				[
+					sheet,
+					over(token('sheet-fill', theme), sheet),
+					token('surface', theme),
+					token('sheet-flat-press', theme),
+				],
+			],
+			['danger-soft', [token('ground', theme), token('surface', theme), sheet]],
+		];
+		for (const [button, grounds] of around) {
+			for (const ground of grounds) {
+				expect(
+					contrast(token(button, theme), ground),
+					`${button} on ${ground}`,
+				).toBeGreaterThanOrEqual(1.08);
+			}
+		}
+	});
+
 	test('a button can be read on a message, and the main one under the pointer', () => {
 		const ground = token('ground', theme);
-		for (const name of ['raised', 'raised-press']) {
+		for (const name of ['flat', 'flat-press', 'flat-faint']) {
 			const button = over(token(name, theme, onMessage), token('ink', theme));
 			expect(contrast(ground, button), name).toBeGreaterThanOrEqual(TEXT);
 		}
@@ -156,7 +191,7 @@ test('nothing you press looks like plain text', () => {
 	);
 	// A row of a list, an option, a tab, a filter with an edge, a set's check, or a name with an arrow after it.
 	const shape =
-		/\b(raised|exercise-row|result-row|record-row|set-row|option|chip|done-btn|tab-link)\b|name="back"/;
+		/\b(flat|exercise-row|result-row|record-row|set-row|option|chip|done-btn|tab-link)\b|name="back"/;
 	const menu = /<div class="[^"]*\bdivide-y\b[^"]*\bbg-fill">[\s\S]*?<\/div>/g;
 	let seen = 0;
 	const bare = files.flatMap((file) => {

@@ -1,5 +1,7 @@
 @import "tailwindcss" source("..");
 @source not "../**/*.test.ts";
+/* Words in our code and comments, never classes: without this each puts a rule in the first load. */
+@source not inline("{transition,filter,backdrop-filter,ring,shadow,transform}");
 
 /* Preloaded in app.html. A new font file needs a new name: the host caches it for a year. */
 @font-face {
@@ -16,11 +18,19 @@
 	--color-surface: light-dark(#ffffff, #18181a);
 	--color-fill: light-dark(#ececee, #29292c);
 
-	/* What you press stands out from any surface: lighter, with an edge and a soft shadow. */
+	/* What you press: one grey that stands out from any surface, and from a grey group. Deleting is red. */
+	--color-flat: light-dark(#e2e2e6, #323237);
+	--color-flat-press: light-dark(#d0d0d6, #404046);
+	--color-danger-soft: light-dark(#fbe3e0, #4c2824);
+
+	/* The number of a set, in a row of white fields. */
 	--color-raised: light-dark(#ffffff, #323236);
 	--color-raised-press: light-dark(#ececee, #3a3a3f);
 	--color-raised-edge: light-dark(rgb(17 17 19 / 16%), rgb(255 255 255 / 14%));
-	--color-raised-shadow: light-dark(rgb(17 17 19 / 14%), rgb(0 0 0 / 45%));
+
+	/* Under the main button and the number of a set, the only two that aren't flat. */
+	--color-lift: light-dark(rgb(17 17 19 / 14%), rgb(0 0 0 / 45%));
+	--lift: 0 1px 2px var(--color-lift), 0 4px 10px -2px var(--color-lift);
 
 	--color-ink: light-dark(#111113, #f5f5f6);
 	--color-ink-2: light-dark(#55555c, #adadb6);
@@ -48,6 +58,8 @@
 
 	--color-scrim: light-dark(rgb(0 0 0 / 36%), rgb(0 0 0 / 60%));
 	--color-sheet-fill: light-dark(rgb(17 17 19 / 4%), rgb(255 255 255 / 7%));
+	--color-sheet-flat: light-dark(#e2e2e6, #3f3f45);
+	--color-sheet-flat-press: light-dark(#d0d0d6, #505057);
 	--color-sheet-shadow: light-dark(rgb(17 17 19 / 18%), rgb(0 0 0 / 60%));
 
 	/* Outer corner = inner corner + the padding between them. */
@@ -141,26 +153,24 @@ html[data-theme="dark"] {
 	}
 }
 
-/* Every button that isn't a row of a list or a menu. A field has a hard edge and no shadow. */
-@utility raised {
-	background-color: var(--color-raised);
-	box-shadow:
-		0 0 0 1px var(--color-raised-edge),
-		0 1px 2px var(--color-raised-shadow),
-		0 4px 10px -2px var(--color-raised-shadow);
+/* Every button that isn't a row of a list or a menu: one grey, no edge. A field is white with a hard edge.
+   Only what sets --edge or --shadow has one. */
+@utility flat {
+	background-color: var(--color-flat);
+	box-shadow: var(--shadow);
 
 	@media (hover: hover) and (pointer: fine) {
 		&:hover {
-			background-color: var(--color-raised-press);
+			background-color: var(--color-flat-press);
 		}
 	}
 
 	&:active {
-		background-color: var(--color-raised-press);
+		background-color: var(--color-flat-press);
 	}
 
 	&:is(:active, :disabled, [aria-disabled="true"]) {
-		box-shadow: 0 0 0 1px var(--color-raised-edge);
+		box-shadow: var(--edge);
 	}
 
 	@media (prefers-contrast: more) {
@@ -307,16 +317,15 @@ html[data-theme="dark"] {
 	overflow-wrap: anywhere;
 	border-radius: 20px;
 	/* Controls and focus rings sit on the inverted message surface (matches --color-ground). */
-	--color-raised: light-dark(rgb(244 244 245 / 16%), rgb(11 11 12 / 16%));
-	--color-raised-press: light-dark(rgb(244 244 245 / 28%), rgb(11 11 12 / 28%));
-	--color-raised-edge: light-dark(rgb(244 244 245 / 24%), rgb(11 11 12 / 24%));
-	--color-raised-shadow: transparent;
+	--color-flat: rgb(128 128 128 / 40%);
+	--color-flat-press: rgb(128 128 128 / 60%);
+	--color-flat-faint: rgb(128 128 128 / 22%);
 	--color-ink: var(--color-ground);
 }
 
-/* Only an edge: putting a message away must not look like the thing to do. */
+/* Fainter: putting a message away must not look like the thing to do. */
 .message .dismiss {
-	--color-raised: transparent;
+	--color-flat: var(--color-flat-faint);
 }
 
 .message.problem {

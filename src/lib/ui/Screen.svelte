@@ -45,7 +45,7 @@ $effect(() => {
 		{#if back}
 			<a
 				href={back.href}
-				class="raised pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-4 pl-2 text-base font-[560] text-ink select-none"
+				class="flat pressable inline-flex h-12 w-fit max-w-full items-center gap-1 rounded-control pr-4 pl-2 text-base font-[560] text-ink select-none"
 			>
 				<Icon name="back" class="size-5 shrink-0" />
 				<span class="truncate">{back.label}</span>
