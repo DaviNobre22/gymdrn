@@ -2,12 +2,13 @@ export const agents: typeof import('../en/agents').agents = {
 	title: 'Agentes de IA',
 	back: 'Ajustes',
 	empty:
-		'Conecte o Claude ou o ChatGPT e pergunte sobre seus treinos. Ele vê suas rotinas e seus treinos.',
+		'Conecte o Claude ou o ChatGPT e pergunte sobre seus treinos, ou peça uma rotina nova. Ele vê suas rotinas e seus treinos.',
 	connect: 'Conectar um agente',
 	hint: 'Toque em um agente para desconectar.',
 	connected: (day) => `Conectado ${day}`,
 	used: (day) => `Último uso ${day}`,
 	unused: 'Ainda não usado',
+	readOnly: 'Só pode ver. Para ele poder mudar suas rotinas, desconecte e conecte de novo.',
 	signIn:
 		'Os agentes veem o que está no backup. Por isso, ative o backup e a sincronização primeiro.',
 	signInLink: 'Backup e sincronização',
@@ -28,12 +29,13 @@ export const agents: typeof import('../en/agents').agents = {
 	next: 'Continuar',
 	checking: 'Conferindo…',
 	warning:
-		'Só digite o número de uma página que você mesmo abriu agora. Se alguém enviou o número para você, não use: essa pessoa veria seus treinos.',
+		'Só digite o número de uma página que você mesmo abriu agora. Se alguém enviou o número para você, não use: essa pessoa veria seus treinos e poderia mudar suas rotinas.',
 	approval: {
 		title: (app) => `O ${app} quer se conectar`,
 		routines: 'Ver suas rotinas',
 		workouts: 'Ver seus treinos e recordes',
-		readOnly: 'Ele não pode mudar nada',
+		changes: 'Criar e mudar suas rotinas, sem perguntar antes. Você pode desfazer no app',
+		never: 'Ele não pode apagar rotinas nem mudar seus treinos',
 		privacy: (app, maker) =>
 			`O que ele lê vai para o ${app}, feito pela ${maker}. Você pode desconectar quando quiser.`,
 		approve: 'Aprovar',

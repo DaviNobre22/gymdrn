@@ -57,7 +57,8 @@ test('an agent is connected by its number, asks, and is disconnected', async ({
 	await expect(approval(page).getByRole('listitem')).toHaveText([
 		/See your routines/,
 		/See your past workouts and records/,
-		/It can’t change anything/,
+		/Create and change your routines, without asking first/,
+		/It can’t delete routines or change your workouts/,
 	]);
 	await expect(approval(page)).toContainText('goes to Claude Code, made by Anthropic');
 	await button(page, 'Approve').tap();
@@ -72,6 +73,9 @@ test('an agent is connected by its number, asks, and is disconnected', async ({
 	const row = page.getByRole('main').getByRole('listitem');
 	await expect(row).toHaveCount(1);
 	await expect(row).toContainText('Connected today · Not used yet');
+	await expect(row, 'the person was told it can change routines').not.toContainText(
+		'Can only read',
+	);
 
 	expect(await agent.ask()).toBe(200);
 	await page.reload();
@@ -411,14 +415,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
 								name: 'Claude Code',
 								createdAt: now - 80 * DAY,
 								lastSeenAt: now - 40 * DAY,
+								canWrite: false,
 							},
-							{ id: 'b', name: 'ChatGPT', createdAt: now, lastSeenAt: now },
+							{ id: 'b', name: 'ChatGPT', createdAt: now, lastSeenAt: now, canWrite: true },
 						],
 					}),
 				);
 				await page.reload();
 				const rows = page.getByRole('main').getByRole('listitem');
 				await expect(rows).toHaveCount(2);
+				await expect(rows.last()).toContainText(/Can only read|Só pode ver/);
+				await expect(rows.first()).not.toContainText(/Can only read|Só pode ver/);
 				await check('list');
 				await rows.last().getByRole('button').tap();
 				await expect(page.getByRole('dialog')).toBeVisible();

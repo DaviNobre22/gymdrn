@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Person } from '../src/lib/sync/protocol';
 import { routineDocument } from '../src/lib/sync/test/documents';
+import { countAttemptPair } from './accounts';
 import {
 	appApi,
 	browse,
@@ -154,6 +155,7 @@ test('an agent goes from its first 401 to a tool call', async () => {
 			name: 'Claude',
 			createdAt: expect.any(Number),
 			lastSeenAt: expect.any(Number),
+			canWrite: false,
 			requestId: request.id,
 		},
 	]);
@@ -482,6 +484,26 @@ async function tries() {
 		'SELECT count(*) AS rows, coalesce(sum(count), 0) AS sum FROM attempts',
 	).first<{ rows: number; sum: number }>() as Promise<{ rows: number; sum: number }>;
 }
+
+test('the 15 minutes of an address last as long as everybody’s when those are newer', async () => {
+	const edge = Math.ceil(Date.now() / (15 * MINUTE)) * 15 * MINUTE;
+	const count = (key: string, now: number) =>
+		countAttemptPair(
+			server.env,
+			{ key: 'oauth:all', maxAttempts: 30 },
+			{ key, maxAttempts: 10 },
+			now,
+		);
+	await count('oauth:early', edge - 2);
+	// A request from just after the edge is counted first.
+	await count('oauth:other', edge + 1);
+	await count('oauth:early', edge - 1);
+	await count('oauth:late', edge - 1);
+	const { results } = await server.DB.prepare(
+		"SELECT DISTINCT resets_at AS at FROM attempts WHERE key LIKE 'oauth:%'",
+	).all();
+	expect(results).toEqual([{ at: edge + 15 * MINUTE }]);
+});
 
 test('a number that is taken is drawn again', async () => {
 	const real = crypto.getRandomValues.bind(crypto);
@@ -857,6 +879,70 @@ test('an agent that keeps renewing has to wait, and keeps its connection', async
 	const next = await tokens(await renew(server, refresh_token));
 	expect((await mcp(server, next.access_token)).status).toBe(200);
 }, 20_000);
+
+test('at its limit, an agent still gets what the same request just got', async () => {
+	let { refresh_token } = await connect(server, phone);
+	for (let i = 0; i < 19; i++) {
+		({ refresh_token } = await tokens(await renew(server, refresh_token)));
+	}
+	const { DB } = server;
+	let winner: Tokens | undefined;
+	// Sent twice: the other one takes the last renewal once this one has read its row.
+	server.env.DB = {
+		prepare(sql: string) {
+			const statement = DB.prepare(sql);
+			if (winner || !/insert into "attempts"/i.test(sql)) return statement;
+			return {
+				bind: (...values: unknown[]) => {
+					const held = async (run: 'all' | 'raw') => {
+						server.env.DB = DB;
+						winner = await tokens(await renew(server, refresh_token));
+						return statement.bind(...values)[run]();
+					};
+					return { all: () => held('all'), raw: () => held('raw') };
+				},
+			};
+		},
+	} as unknown as D1Database;
+	const slower = await tokens(await renew(server, refresh_token));
+	expect(winner).toBeDefined();
+	expect(tokenPair(slower)).toEqual(tokenPair(winner as Tokens));
+}, 20_000);
+
+test('an agent only writes when the person was told so, and renewing keeps it that way', async () => {
+	const { token: ana, userId } = await server.signIn((await server.invite(owner, 'Ana')).code);
+	const change = async (access: string) => {
+		const args = { name: 'X', exercises: [{ exerciseId: 'Plank', sets: [{}] }] };
+		const params = { name: 'create_routine', arguments: args };
+		const response = await mcp(server, access, 'tools/call', params);
+		const { result } = (await response.json()) as { result: { isError?: boolean } };
+		return !result.isError;
+	};
+	// An app from before this, or one that says anything else, approves reading only.
+	for (const approval of [undefined, {}, { canWrite: 'true' }, { canWrite: 1 }, '{']) {
+		const { access_token } = await connect(server, ana, CLAUDE, approval);
+		expect(await change(access_token), JSON.stringify(approval)).toBe(false);
+	}
+	expect((await appApi(server, ana).list()).map(({ canWrite }) => canWrite)).not.toContain(true);
+	await server.DB.prepare('DELETE FROM agents WHERE user_id = ?').bind(userId).run();
+	await server.DB.prepare('DELETE FROM attempts').run();
+	const first = await connect(server, ana, CLAUDE, { canWrite: true });
+	expect(await change(first.access_token)).toBe(true);
+	const next = await tokens(await renew(server, first.refresh_token));
+	expect(await change(next.access_token)).toBe(true);
+	expect((await appApi(server, ana).list()).map(({ canWrite }) => canWrite)).toEqual([true]);
+});
+
+test('a second yes does not add writing to the first', async () => {
+	const browser = await openPage(server);
+	const api = appApi(server, phone);
+	const id = await api.approve(browser.number);
+	expect((await api.answer(id, 'approve', { canWrite: true })).status).toBe(204);
+	const row = await server.DB.prepare('SELECT can_write AS yes FROM agent_requests WHERE id = ?')
+		.bind(id)
+		.first();
+	expect(row).toEqual({ yes: 0 });
+});
 
 test('the same answer again is never refused', async () => {
 	const first = await connect(server, phone);
