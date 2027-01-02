@@ -352,6 +352,10 @@ test('refuses quotes and cells in the wrong place', () => {
 	expect(reason(`${good}\nPush "day"${',"a"'.repeat(13)}`)).toBe('broken');
 	expect(reason(`${good}\n"one cell"`)).toBe('broken');
 	expect(reason(`${good},"one more"`)).toBe('broken');
+	// Cut inside the last cell, so no cell is missing.
+	const [header = '', line = ''] = good.split('\n');
+	expect(reason(`${header},"more"\n${line},"whole"`)).toBe('accepted');
+	expect(reason(`${header},"more"\n${line},"cut`)).toBe('broken');
 });
 
 test('refuses a number it does not understand in any column', () => {

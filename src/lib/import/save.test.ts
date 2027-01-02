@@ -127,6 +127,12 @@ test('sends what it added to the backup and tells the app once', async () => {
 	expect(saved).toHaveBeenCalledTimes(1);
 });
 
+test('an import asks the phone to flush to disk', async () => {
+	const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+	await saveImport(db, file(bench()), matches);
+	expect(spy).toHaveBeenCalledWith(expect.anything(), 'readwrite', { durability: 'strict' });
+});
+
 test('the same file again changes nothing at all', async () => {
 	const saved = vi.fn();
 	const export1 = file(bench(), sled());

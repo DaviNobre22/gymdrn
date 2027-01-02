@@ -703,6 +703,28 @@ test('nothing is saved, and nobody is told it was, when any table refuses its wr
 	expect(saved).not.toHaveBeenCalled();
 });
 
+test('a save the phone undoes after taking every record is not reported as saved', async () => {
+	const w = workout();
+	const saved = vi.fn();
+	db.onSaved = saved;
+	const put = IDBObjectStore.prototype.put;
+	vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+		this: IDBObjectStore,
+		...args
+	) {
+		const request = put.apply(this, args);
+		// The outbox is written last.
+		if (this.name === 'outbox') {
+			request.addEventListener('success', () => this.transaction.abort());
+		}
+		return request;
+	});
+	await expect(db.save({ workouts: [w] })).rejects.toThrow();
+	vi.restoreAllMocks();
+	expect(await allRows()).toEqual([[], [], [], [], []]);
+	expect(saved).not.toHaveBeenCalled();
+});
+
 test('a removal that fails halfway removes nothing', async () => {
 	const w = workout();
 	const [r, c] = [routine(), custom()];
@@ -823,6 +845,30 @@ test('only a new name moves the time of the name', async () => {
 	expect(await db.get('workouts', w.id)).toMatchObject({ namedAt: 7000, updatedAt: 7000 });
 });
 
+test('edits and removals keep what sync and older versions of the app left', async () => {
+	const [w, old] = [workout(), workout()];
+	const agent = {
+		name: 'Coach',
+		times: [5000],
+		mine: { name: 'Push A', exercises: [], updatedAt: 4000, deleted: false },
+	};
+	const r = routine({ agent });
+	await db.save({ workouts: [w, old], routines: [r] });
+	await db.transact(['workouts'], 'readwrite', undefined, async (tx, done) => {
+		const store = tx.objectStore('workouts');
+		await store.put({ ...w, updatedAt: 5000, deletedAt: null, received: 3 });
+		await store.put({ ...old, updatedAt: 5000, deletedAt: null });
+		await done;
+	});
+	await db.save({ workouts: [{ ...w, name: 'Push B' }] });
+	expect(await db.get('workouts', w.id)).toMatchObject({ name: 'Push B', received: 3 });
+	await db.save({}, { workouts: [old.id], routines: [r.id] });
+	const removed = (await raw<Workout>('workouts')).find(({ id }) => id === old.id);
+	expect(removed).toMatchObject({ namedAt: 5000 });
+	expect(removed?.deletedAt).toBeGreaterThan(5000);
+	expect((await raw<Routine>('routines'))[0]).not.toHaveProperty('agent');
+});
+
 test('a set removed in the same write as its workout does not come back with it', async () => {
 	const w = workout();
 	const [alone, kept] = [set(w.id), set(w.id)];
@@ -917,9 +963,14 @@ test('closing while it connects again leaves no connection behind', async () => 
 	const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
 	await db.openWorkout();
 	(spy.mock.contexts[0] as IDBDatabase).close();
-	const call = db.openWorkout();
-	db.close();
-	await expect(call).rejects.toThrow();
+	const { open } = indexedDB;
+	const reopen = vi.spyOn(indexedDB, 'open').mockImplementation((...args) => {
+		const request = open.apply(indexedDB, args);
+		db.close();
+		return request;
+	});
+	await expect(db.openWorkout()).rejects.toThrow('Database is closed');
+	expect(reopen).toHaveBeenCalledTimes(1);
 	// A connection left open would block this.
 	await new Promise<void>((done, fail) => {
 		const request = indexedDB.deleteDatabase(name);
