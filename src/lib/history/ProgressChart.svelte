@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { Kind } from '#lib/db/types.ts';
-import { formatDate, formatSet } from '#lib/history/format.ts';
-import type { Point } from '#lib/history/progress.ts';
+import { formatDate, formatSet, formatValue } from '#lib/history/format.ts';
+import type { Point, RecordName } from '#lib/history/progress.ts';
 import { axis } from '#lib/history/scale.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { formatTime } from '#lib/workout/values.ts';
@@ -15,10 +15,12 @@ const PAD_LEFT = 44;
 let {
 	points,
 	kind,
+	metric,
 	label,
 }: {
 	points: readonly Point[];
 	kind: Kind;
+	metric?: RecordName;
 	label: string;
 } = $props();
 
@@ -33,6 +35,8 @@ $effect(() => {
 });
 
 const lang = $derived(i18n.language);
+const activeMetric = $derived<RecordName>(metric ?? kind);
+const scaleKind = $derived<Kind>(activeMetric === 'oneRepMax' ? 'weight' : activeMetric);
 const chartWidth = $derived(width > 0 ? width : 328);
 const plotLeft = PAD_LEFT;
 const plotRight = $derived(Math.max(plotLeft + 1, chartWidth - PAD_RIGHT));
@@ -44,7 +48,7 @@ const plotHeight = Math.max(1, plotBottom - plotTop);
 const ticks = $derived(
 	axis(
 		points.map((p) => p.value),
-		kind,
+		scaleKind,
 	),
 );
 const axisMin = $derived(ticks[0] ?? 0);
@@ -64,7 +68,7 @@ function yOf(value: number): number {
 }
 
 function formatTick(value: number): string {
-	if (kind === 'time') return formatTime(value);
+	if (scaleKind === 'time') return formatTime(value);
 	const rounded = Math.round(value * 100) / 100;
 	const text = String(rounded);
 	return lang === 'pt' ? text.replace('.', ',') : text;
@@ -84,7 +88,14 @@ const pathData = $derived.by(() => {
 
 const safeIndex = $derived(Math.min(Math.max(0, selectedIndex), Math.max(0, points.length - 1)));
 const chosen = $derived(points[safeIndex]);
-const chosenText = $derived(chosen ? formatSet(chosen.set, lang) : '');
+const chosenText = $derived.by(() => {
+	if (!chosen) return '';
+	if (activeMetric === 'oneRepMax') {
+		const rounded = Math.round(chosen.value * 10) / 10;
+		return `${formatValue(rounded, 'weight', lang)} · ${formatSet(chosen.set, lang)}`;
+	}
+	return formatSet(chosen.set, lang);
+});
 const chosenDate = $derived(chosen ? formatDate(chosen.at, lang) : '');
 const chosenX = $derived(chosen ? xOf(chosen.at) : plotLeft);
 const chosenY = $derived(chosen ? yOf(chosen.value) : plotTop + plotHeight / 2);

@@ -124,7 +124,7 @@ $effect.pre(() => {
 
 // A sheet that closes uncovers the Dock, under a finger that may tap again.
 function handleSheetClosed(): void {
-	swappedAt = performance.now();
+	if (mode !== 'empty') swappedAt = performance.now();
 }
 
 // A second tap or key press, meant for what was there before, must never skip a rest or log a set.
@@ -198,12 +198,16 @@ function handleSetDone(): void {
 			<div class="progress-bar" style:transform="scaleX({rest.fraction})"></div>
 		</div>
 	{:else if mode === 'current' && current}
-		<div class="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-			<span class="truncate text-sm font-medium text-ink">
+		<button
+			type="button"
+			onclick={() => onRevealCurrent(current.exerciseId, current.entry.id)}
+			class="option reveal-btn pressable flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-control text-left leading-tight"
+		>
+			<span class="w-full truncate text-sm font-medium text-ink">
 				{isFailed ? w.dock.notSaved : w.dock.setOf(current.index + 1, current.count)}
 			</span>
-			<span class="truncate text-base font-semibold text-ink tabular-nums">{summary}</span>
-		</div>
+			<span class="w-full truncate text-base font-semibold text-ink tabular-nums">{summary}</span>
+		</button>
 		{#if thisCanRestart}
 			<Button variant="quiet" icon aria-label={w.dock.restart} onclick={() => rest.restart()}>
 				<Icon name="timer" />
@@ -276,6 +280,17 @@ function handleSetDone(): void {
 	transform-origin: left center;
 	background-color: var(--color-accent);
 	transition: transform 1s linear;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.reveal-btn:hover {
+		background-color: var(--color-glass-fill);
+	}
+}
+
+.reveal-btn:focus-visible {
+	outline: 2px solid var(--color-ink);
+	outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -34,7 +34,7 @@ export const exercises = {
 		name: 'Name',
 		nameMissing: 'Give the exercise a name.',
 		kind: 'How it’s logged',
-		kinds: { weight: 'Weight', reps: 'Reps', time: 'Time' },
+		kinds: { weight: 'Weight & reps', reps: 'Reps', time: 'Time' },
 		equipment: 'Equipment',
 		noEquipment: 'Not set',
 		mainMuscle: 'Main muscle',
@@ -45,6 +45,7 @@ export const exercises = {
 		failed: 'Couldn’t save. Nothing was lost: try again.',
 	},
 	clear: (name: string) => `Clear ${name}`,
+	clearSearch: 'Clear search',
 	all: 'All',
 	groupNames: {
 		back: 'Back',

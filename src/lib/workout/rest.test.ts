@@ -225,6 +225,11 @@ test('the length of the next rests is remembered, and only a known one is taken'
 	expect(rest.length).toBe(180);
 	rest.start('w', 'b', START);
 	expect(rest.left).toBe(180);
+	rest.length = 240;
+	await open();
+	expect(rest.length).toBe(240);
+	rest.start('w', 'c', START);
+	expect(rest.left).toBe(240);
 });
 
 test('something else saved under its name is ignored', async () => {

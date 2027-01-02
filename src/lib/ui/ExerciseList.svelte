@@ -29,7 +29,7 @@ import { SEARCH } from '#lib/ui/search-icon.ts';
 import VirtualList from '#lib/ui/VirtualList.svelte';
 import '#lib/ui/exercise-row.css';
 
-const ROW_HEIGHT = 64;
+const ROW_HEIGHT = 72;
 /** About where the first row starts on a phone. */
 const LIST_TOP = 290;
 // Phosphor.
@@ -108,6 +108,7 @@ let loadRequest = 0;
 
 let wrapperEl = $state<HTMLDivElement | undefined>(undefined);
 let controlsEl = $state<HTMLDivElement | undefined>(undefined);
+let searchEl = $state<HTMLInputElement | undefined>(undefined);
 
 export function captureState(): ListState {
 	return {
@@ -331,6 +332,7 @@ $effect(() => {
 			<div class="relative">
 				<label for={searchId} class="sr-only">{ex.search}</label>
 				<input
+					bind:this={searchEl}
 					id={searchId}
 					type="search"
 					bind:value={query}
@@ -340,9 +342,23 @@ $effect(() => {
 					autocapitalize="none"
 					autocorrect="off"
 					spellcheck="false"
-					class="field pl-11"
+					class={['field pl-11', query.length > 0 && 'pr-12']}
 				>
 				<Icon path={SEARCH} class="pointer-events-none absolute top-3 left-3 size-6 text-ink-2" />
+				{#if query.length > 0}
+					<button
+						type="button"
+						aria-label={ex.clearSearch}
+						onclick={() => {
+							query = '';
+							scrollToFirstRow();
+							searchEl?.focus({ preventScroll: true });
+						}}
+						class="chip-clear search-clear pressable absolute top-0 right-0 flex h-12 w-12 items-center justify-center rounded-control"
+					>
+						<Icon path={CROSS} class="size-5" />
+					</button>
+				{/if}
 			</div>
 
 			<div class="grid grid-cols-2 gap-2">
@@ -436,7 +452,7 @@ $effect(() => {
 				</div>
 				<div class="overflow-hidden rounded-card bg-surface">
 					{#each Array.from({ length: 8 }).keys() as index (index)}
-						<div class="flex h-16 flex-col justify-center gap-2 px-4">
+						<div class="flex h-[72px] flex-col justify-center gap-2 px-4">
 							<div class="h-4 w-1/2 rounded-chip bg-fill"></div>
 							<div class="h-3 w-1/3 rounded-chip bg-fill"></div>
 						</div>
@@ -479,6 +495,10 @@ $effect(() => {
 	inset: 0 0 0 auto;
 	width: 3rem;
 	color: var(--color-on-primary);
+}
+
+.chip-clear.search-clear {
+	color: var(--color-ink-2);
 }
 
 .sticky-controls {

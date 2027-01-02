@@ -69,6 +69,12 @@ let setSheet = $state<ReturnType<typeof SetEditSheet> | undefined>(undefined);
 let routineOptionsSheet = $state<ReturnType<typeof RoutineOptionsSheet> | undefined>(undefined);
 let exerciseOptionsSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
 let editingSet = $state.raw<{ exerciseId: string; index: number } | null>(null);
+const editingSetCount = $derived(
+	editingSet
+		? (editor?.routine?.exercises.find((e) => e.exerciseId === editingSet?.exerciseId)?.sets
+				.length ?? 1)
+		: 1,
+);
 let optionsFor = $state.raw<{
 	exerciseId: string;
 	name: string;
@@ -309,6 +315,20 @@ async function handleSaveSet(
 	const run = generation;
 	if (!current || !target) return 'failed';
 	const result = await current.setNumbers(target.exerciseId, target.index, numbers);
+	if (run !== generation) return result;
+	if (result === 'saved') clearProblem();
+	else if (result === 'changed') changedProblem();
+	return result;
+}
+
+async function handleSaveAllSets(
+	numbers: Pick<WorkoutSet, 'weight' | 'reps' | 'seconds'>,
+): Promise<Result> {
+	const current = editor;
+	const target = editingSet;
+	const run = generation;
+	if (!current || !target) return 'failed';
+	const result = await current.setAllNumbers(target.exerciseId, numbers);
 	if (run !== generation) return result;
 	if (result === 'saved') clearProblem();
 	else if (result === 'changed') changedProblem();
@@ -644,13 +664,23 @@ async function handleStart(): Promise<void> {
 				<div class="flex flex-col gap-8">
 					{#each exerciseGroups as group (group.exerciseId)}
 						<section
-							bind:this={sectionEls[group.exerciseId]}
+							bind:this={
+								() => sectionEls[group.exerciseId],
+								(el) => {
+									sectionEls[group.exerciseId] = el;
+								}
+							}
 							aria-labelledby={group.headingId}
 							class="flex flex-col gap-2"
 						>
 							<div class="flex min-h-12 items-start justify-between gap-2">
 								<h2
-									bind:this={headingEls[group.exerciseId]}
+									bind:this={
+										() => headingEls[group.exerciseId],
+										(el) => {
+											headingEls[group.exerciseId] = el;
+										}
+									}
 									id={group.headingId}
 									tabindex="-1"
 									class="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight text-ink wrap-anywhere focus:outline-none"
@@ -660,7 +690,12 @@ async function handleStart(): Promise<void> {
 								<Button
 									variant="quiet"
 									icon
-									bind:element={exOptionsBtnEls[group.exerciseId]}
+									bind:element={
+										() => exOptionsBtnEls[group.exerciseId],
+										(el) => {
+											exOptionsBtnEls[group.exerciseId] = el;
+										}
+									}
 									aria-label={w.exerciseOptions(group.name)}
 									aria-haspopup="dialog"
 									onclick={() => openExerciseOptions(group, exOptionsBtnEls[group.exerciseId])}
@@ -672,7 +707,12 @@ async function handleStart(): Promise<void> {
 							<div class="overflow-hidden rounded-card bg-surface">
 								{#each group.sets as item (item.index)}
 									<button
-										bind:this={rowEls[item.key]}
+										bind:this={
+											() => rowEls[item.key],
+											(el) => {
+												rowEls[item.key] = el;
+											}
+										}
 										type="button"
 										aria-label={item.label}
 										onclick={() =>
@@ -741,7 +781,9 @@ async function handleStart(): Promise<void> {
 	<SetEditSheet
 		bind:this={setSheet}
 		allowEmpty
+		setCount={editingSetCount}
 		onSave={handleSaveSet}
+		onSaveAll={handleSaveAllSets}
 		onRemove={handleRemoveSetFromSheet}
 		onDone={handleSetSheetDone}
 	/>
@@ -761,6 +803,16 @@ async function handleStart(): Promise<void> {
 				<Icon name="arrow-down" />
 				{w.moveDown}
 			</Button>
+			{#if optionsFor}
+				<Button
+					variant="row"
+					href={`/exercises/${encodeURIComponent(optionsFor.exerciseId)}`}
+					onclick={() => exerciseOptionsSheet?.close()}
+				>
+					<Icon name="exercises" />
+					{r.exerciseDetails}
+				</Button>
+			{/if}
 			<Button variant="danger-row" onclick={handleRemoveExercise}>
 				<Icon name="trash" />
 				{w.removeExercise}

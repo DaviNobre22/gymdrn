@@ -1,45 +1,66 @@
 <script lang="ts">
 import { onMount, tick } from 'svelte';
+import { formatDuration } from '#lib/history/format.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { takeRoutineNotice, takeRoutineStarted } from '#lib/routines/list-state.ts';
 import StartRoutines from '#lib/routines/StartRoutines.svelte';
 import Button from '#lib/ui/Button.svelte';
 import Dock from '#lib/ui/Dock.svelte';
 import ExerciseBlock from '#lib/ui/ExerciseBlock.svelte';
-import FinishDialog from '#lib/ui/FinishDialog.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import { messageTimer } from '#lib/ui/message.ts';
 import Screen from '#lib/ui/Screen.svelte';
-import Sheet from '#lib/ui/Sheet.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
 import Toast from '#lib/ui/Toast.svelte';
 import { type SetField, workoutStore } from '#lib/workout/store.svelte.ts';
+import type WorkoutSheets from '#lib/workout/WorkoutSheets.svelte';
 import { afterNavigate, beforeNavigate, preloadCode } from '$app/navigation';
 
 let { hidden }: { hidden: boolean } = $props();
 
 const w = $derived(i18n.messages.workout);
 const r = $derived(i18n.messages.routines);
+const title = $derived(
+	workoutStore.status === 'open' && workoutStore.workout?.name.trim()
+		? workoutStore.workout.name
+		: i18n.messages.shell.tabs.workout,
+);
 const exerciseIds = $derived(workoutStore.workout?.exerciseIds ?? []);
 const currentSet = $derived(workoutStore.current);
 const noSets = $derived(workoutStore.doneCount === 0 && workoutStore.notDoneCount === 0);
 const problem = $derived(workoutStore.actionError ? w[workoutStore.actionError] : '');
 
+let now = $state(Date.now());
+const startedAt = $derived(
+	workoutStore.status === 'open' ? (workoutStore.workout?.startedAt ?? null) : null,
+);
+const elapsed = $derived(startedAt !== null ? formatDuration(Math.max(0, now - startedAt)) : '');
+
 let finishBtnEl = $state<HTMLElement | undefined>(undefined);
 let menuBtnEl = $state<HTMLElement | undefined>(undefined);
-let finishDialogRef = $state<ReturnType<typeof FinishDialog> | undefined>(undefined);
+let sheetsRef = $state<ReturnType<typeof WorkoutSheets> | undefined>(undefined);
+let SheetsComponent = $state<typeof WorkoutSheets | null>(null);
+let sheetsLoading: Promise<typeof WorkoutSheets> | null = null;
 let undoBtnEl = $state<HTMLElement | undefined>(undefined);
-let optionsSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
-let navSheet = $state<ReturnType<typeof Sheet> | undefined>(undefined);
-// As it was when the sheet opened: it is still on screen after the change it made.
-let optionsFor = $state.raw<{
-	exerciseId: string;
-	setId?: string;
-	title: string;
-	isFirst: boolean;
-	isLast: boolean;
-} | null>(null);
 const TAP_GUARD_MS = 400;
+
+function ensureSheets(): Promise<typeof WorkoutSheets> {
+	if (SheetsComponent) return Promise.resolve(SheetsComponent);
+	sheetsLoading ??= import('#lib/workout/WorkoutSheets.svelte')
+		.then((mod) => {
+			SheetsComponent = mod.default;
+			return mod.default;
+		})
+		.catch((err) => {
+			sheetsLoading = null;
+			throw err;
+		});
+	return sheetsLoading;
+}
+
+function prepareOpen(): void {
+	void ensureSheets().catch(() => {});
+}
 
 let startWrapEl = $state<HTMLDivElement | undefined>(undefined);
 let routineNotice = $state<'deleted' | 'saved' | null>(null);
@@ -128,7 +149,7 @@ $effect(() => {
 $effect(() => {
 	if (hidden || workoutStore.actionError !== 'changedElsewhere') return;
 	// First, because closing can give the focus back to a field.
-	optionsSheet?.close();
+	sheetsRef?.closeOptions();
 	const field = document.activeElement;
 	if (field instanceof HTMLInputElement) field.blur();
 });
@@ -158,42 +179,87 @@ $effect(() => {
 	};
 });
 
+$effect(() => {
+	if (workoutStore.status === 'open') prepareOpen();
+});
+
 // A sheet still open would hold the whole page while nobody can see it.
 $effect(() => {
 	if (!hidden) return;
-	optionsSheet?.close();
-	navSheet?.close();
-	finishDialogRef?.close();
+	sheetsRef?.closeAll();
 });
 
-function openOptions(opener: HTMLElement | undefined, exerciseId: string, setId?: string): void {
+// Update elapsed duration on each minute boundary while visible; zero timers run when hidden.
+$effect(() => {
+	if (hidden || startedAt === null) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const schedule = () => {
+		clearTimeout(timer);
+		if (document.visibilityState !== 'visible') return;
+		const current = Date.now();
+		now = current;
+		const ms = Math.max(0, current - startedAt);
+		timer = setTimeout(schedule, 60_000 - (ms % 60_000));
+	};
+	schedule();
+	document.addEventListener('visibilitychange', schedule);
+	return () => {
+		clearTimeout(timer);
+		document.removeEventListener('visibilitychange', schedule);
+	};
+});
+
+async function openOptions(
+	opener: HTMLElement | undefined,
+	exerciseId: string,
+	setId?: string,
+): Promise<void> {
 	const at = exerciseIds.indexOf(exerciseId);
 	const sets = workoutStore.setsByExercise[exerciseId] ?? [];
 	const setNumber = sets.findIndex(({ id }) => id === setId) + 1;
 	const name = exerciseName(exerciseId);
-	optionsFor = {
-		exerciseId,
-		setId,
-		title: setId ? `${w.set(setNumber)} · ${name}` : name,
-		isFirst: at === 0,
-		isLast: at === exerciseIds.length - 1,
-	};
-	optionsSheet?.open(opener);
+	try {
+		await ensureSheets();
+		await tick();
+		sheetsRef?.openOptions(opener, {
+			exerciseId,
+			setId,
+			title: setId ? `${w.set(setNumber)} · ${name}` : name,
+			isFirst: at === 0,
+			isLast: at === exerciseIds.length - 1,
+		});
+	} catch {
+		// Retry on next tap.
+	}
 }
 
-async function handleMove(by: -1 | 1): Promise<void> {
-	if (!optionsFor) return;
-	const { exerciseId } = optionsFor;
-	optionsSheet?.close();
+async function openNav(opener?: HTMLElement | null): Promise<void> {
+	try {
+		await ensureSheets();
+		await tick();
+		sheetsRef?.openNav(opener);
+	} catch {
+		// Retry on next tap.
+	}
+}
+
+async function openFinish(opener?: HTMLElement | null): Promise<void> {
+	try {
+		await ensureSheets();
+		await tick();
+		sheetsRef?.openFinish(opener);
+	} catch {
+		// Retry on next tap.
+	}
+}
+
+async function handleMove(exerciseId: string, by: -1 | 1): Promise<void> {
 	workoutStore.moveExercise(exerciseId, by);
 	await tick();
 	blockRefs[exerciseId]?.followOptions();
 }
 
-async function handleRemove(): Promise<void> {
-	if (!optionsFor) return;
-	const { exerciseId, setId } = optionsFor;
-	optionsSheet?.close();
+async function handleRemove(exerciseId: string, setId?: string): Promise<void> {
 	if (setId) workoutStore.removeSet(exerciseId, setId);
 	else workoutStore.removeExercise(exerciseId);
 	await tick();
@@ -261,7 +327,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 {#snippet saveRoutineAction()}
 	<Button
 		variant="quiet"
-		href={`/routines/new?from=${encodeURIComponent(savedState?.forId ?? '')}`}
+		href={`/routines/new?from=${encodeURIComponent(savedState?.forId ?? '')}&origin=home`}
 		onclick={(event) => guard(startGuardAt, event)}
 	>
 		{r.saveAs}
@@ -278,14 +344,14 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 	>
 {/snippet}
 
-<Screen title={i18n.messages.shell.tabs.workout} {hidden}>
+<Screen {title} {hidden}>
 	{#snippet action()}
 		{#if workoutStore.status === 'open'}
 			<div class="flex items-center gap-2">
 				<Button
 					variant="quiet"
 					bind:element={finishBtnEl}
-					onclick={() => finishDialogRef?.open(finishBtnEl)}
+					onclick={() => void openFinish(finishBtnEl)}
 				>
 					{w.finish}
 				</Button>
@@ -295,7 +361,7 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 					bind:element={menuBtnEl}
 					aria-label={w.menu}
 					aria-haspopup="dialog"
-					onclick={() => navSheet?.open(menuBtnEl)}
+					onclick={() => void openNav(menuBtnEl)}
 				>
 					<Icon name="list" />
 				</Button>
@@ -328,10 +394,17 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			<StartRoutines
 				onStart={handleStart}
 				onReady={handleStartReady}
+				onPrepare={prepareOpen}
 				onSaved={(state) => (savedState = state)}
 			/>
 		</div>
 	{:else if workoutStore.status === 'open' && workoutStore.workout}
+		<p class="-mt-4 flex items-center gap-1.5 text-sm font-medium text-ink-2 tabular-nums">
+			<Icon name="timer" class="size-4 shrink-0" />
+			<span class="sr-only">{w.elapsed} </span>
+			<span>{elapsed}</span>
+		</p>
+
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div onclickcapture={(event) => guard(workoutGuardAt, event)} class="flex flex-col gap-8">
 			{#if exerciseIds.length === 0}
@@ -340,7 +413,13 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 
 			{#each exerciseIds as exerciseId (exerciseId)}
 				<ExerciseBlock
-					bind:this={blockRefs[exerciseId]}
+					bind:this={
+						() => blockRefs[exerciseId],
+						(ref) => {
+							if (ref) blockRefs[exerciseId] = ref;
+							else delete blockRefs[exerciseId];
+						}
+					}
 					{exerciseId}
 					name={exerciseName(exerciseId)}
 					sets={workoutStore.setsByExercise[exerciseId] ?? []}
@@ -357,42 +436,6 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 				</Button>
 			{/if}
 		</div>
-
-		<Sheet bind:this={optionsSheet} title={optionsFor?.title ?? ''}>
-			<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
-				{#if !optionsFor?.setId}
-					<Button variant="row" disabled={optionsFor?.isFirst} onclick={() => handleMove(-1)}>
-						<Icon name="arrow-up" />
-						{w.moveUp}
-					</Button>
-					<Button variant="row" disabled={optionsFor?.isLast} onclick={() => handleMove(1)}>
-						<Icon name="arrow-down" />
-						{w.moveDown}
-					</Button>
-				{/if}
-				<Button variant="danger-row" onclick={handleRemove}>
-					<Icon name="trash" />
-					{optionsFor?.setId ? w.removeSet : w.removeExercise}
-				</Button>
-			</div>
-		</Sheet>
-		<Sheet bind:this={navSheet} title={w.goTo}>
-			<div class="flex flex-col gap-3">
-				<p class="-mt-2 text-base text-ink-2">{w.staysOpen}</p>
-				<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
-					{#each ['today', 'nutrition', 'exercises', 'history', 'settings'] as const as tab (tab)}
-						<Button
-							variant="row"
-							href={tab === 'today' ? '/' : `/${tab}`}
-							onclick={() => navSheet?.close()}
-						>
-							<Icon name={tab} />
-							{i18n.messages.shell.tabs[tab]}
-						</Button>
-					{/each}
-				</div>
-			</div>
-		</Sheet>
 	{:else}
 		<Skeleton><div class="h-14 rounded-control bg-fill"></div></Skeleton>
 	{/if}
@@ -414,16 +457,20 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			action={workoutStore.actionError === 'actionFailed' ? retryAction : dismissAction}
 		/>
 	{/if}
-	<FinishDialog
-		bind:this={finishDialogRef}
-		onFinished={handleLeftWorkout}
-		onDiscarded={handleLeftWorkout}
-	/>
+	{#if SheetsComponent}
+		<SheetsComponent
+			bind:this={sheetsRef}
+			onMove={handleMove}
+			onRemove={handleRemove}
+			onFinished={handleLeftWorkout}
+			onDiscarded={handleLeftWorkout}
+		/>
+	{/if}
 </Screen>
 
 {#if !hidden && workoutStore.status === 'open' && workoutStore.workout}
 	<Dock
-		onFinish={(opener) => finishDialogRef?.open(opener)}
+		onFinish={(opener) => void openFinish(opener)}
 		onRevealCurrent={revealCurrent}
 		onFocusField={focusSetField}
 	/>

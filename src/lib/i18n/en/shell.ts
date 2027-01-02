@@ -9,6 +9,10 @@ export const shell = {
 		history: 'History',
 		settings: 'Settings',
 	},
+	importHevy: {
+		title: 'Import from Hevy',
+		hint: 'Bring your past workouts here',
+	},
 	notFound: {
 		title: 'Page not found',
 		text: 'There’s nothing at this address.',

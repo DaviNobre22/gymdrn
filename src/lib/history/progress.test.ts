@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { WorkoutSet } from '#lib/db/types.ts';
-import { progressOf } from './progress.ts';
+import { filterByRange, type Point, progressOf } from './progress.ts';
 
 let count = 0;
 const set = (more: Partial<WorkoutSet>): WorkoutSet => ({
@@ -105,4 +105,70 @@ test('after a change of type, only sets of one type count', () => {
 	// None of the new type yet: the type of the newest set.
 	expect(progressOf(sets, 'weight')).toMatchObject({ kind: 'reps', records: [{ value: 12 }] });
 	expect(progressOf([...sets].reverse(), 'weight')?.kind).toBe('reps');
+});
+
+test('oneRepMaxPoints keeps the best 1-12 rep estimate per workout, oldest first', () => {
+	const bestOld = lift(90, 10, { workoutId: 'old', doneAt: 100 }); // 120
+	const heavyHighReps = lift(80, 15, { workoutId: 'mid', doneAt: 200 }); // ignored (> 12 reps)
+	const bestNew = lift(100, 1, { workoutId: 'new', doneAt: 500 }); // 100
+	const tieFirst = lift(90, 5, { workoutId: 'tie', doneAt: 300 }); // 105
+	const tieSecond = lift(90, 5, { workoutId: 'tie', doneAt: 350 }); // 105
+	const sets = [
+		lift(100, 2, { workoutId: 'old', doneAt: 150 }), // 106.67
+		bestOld,
+		heavyHighReps,
+		tieSecond,
+		tieFirst,
+		bestNew,
+		lift(80, 13, { workoutId: 'new', doneAt: 450 }), // ignored (> 12 reps)
+		lift(0, 8, { workoutId: 'zero', doneAt: 600 }), // ignored (0 kg)
+	];
+	const result = progressOf(sets, 'weight');
+	expect(
+		result?.oneRepMaxPoints.map(({ workoutId, at, value, set: chosen }) => ({
+			workoutId,
+			at,
+			value,
+			id: chosen.id,
+		})),
+	).toEqual([
+		{ workoutId: 'old', at: 100, value: expect.closeTo(120), id: bestOld.id },
+		{ workoutId: 'tie', at: 300, value: expect.closeTo(105), id: tieFirst.id },
+		{ workoutId: 'new', at: 500, value: 100, id: bestNew.id },
+	]);
+	// Non-weight exercises have no oneRepMaxPoints.
+	expect(progressOf([reps(10)], 'reps')?.oneRepMaxPoints).toEqual([]);
+	expect(progressOf([time(60)], 'time')?.oneRepMaxPoints).toEqual([]);
+	// Weight exercise with only >12 rep sets has empty oneRepMaxPoints.
+	expect(progressOf([lift(60, 15)], 'weight')?.oneRepMaxPoints).toEqual([]);
+});
+
+test('filterByRange keeps points within 90 days, 365 days, or all', () => {
+	const DAY = 86_400_000;
+	const now = Date.UTC(2026, 11, 27, 12, 0, 0);
+	const pointAt = (id: string, at: number): Point => ({
+		workoutId: id,
+		at,
+		value: 100,
+		set: lift(100, 5, { workoutId: id, doneAt: at }),
+	});
+	const points = [
+		pointAt('d366', now - 366 * DAY),
+		pointAt('d365', now - 365 * DAY),
+		pointAt('d91', now - 91 * DAY),
+		pointAt('d90', now - 90 * DAY),
+		pointAt('today', now),
+	];
+
+	expect(filterByRange(points, '3m', now).map((p) => p.workoutId)).toEqual(['d90', 'today']);
+	expect(filterByRange(points, '1y', now).map((p) => p.workoutId)).toEqual([
+		'd365',
+		'd91',
+		'd90',
+		'today',
+	]);
+	const all = filterByRange(points, 'all', now);
+	expect(all.map((p) => p.workoutId)).toEqual(['d366', 'd365', 'd91', 'd90', 'today']);
+	expect(all).not.toBe(points);
+	expect(filterByRange([], '3m', now)).toEqual([]);
 });

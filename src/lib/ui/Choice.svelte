@@ -24,10 +24,10 @@ const name = $props.id();
 
 <fieldset class="flex flex-col gap-2">
 	<legend class="mb-2 text-sm font-semibold text-ink">{label}</legend>
-	<div class="flex gap-1 rounded-card bg-fill p-1">
+	<div class="grid auto-cols-fr grid-flow-col gap-1 rounded-card bg-fill p-1">
 		{#each options as option (option.value)}
 			<label
-				class="option pressable flex min-h-12 flex-auto cursor-pointer items-center justify-center rounded-control px-1.5 text-center text-base leading-none font-medium whitespace-nowrap text-ink select-none"
+				class="option pressable flex min-h-12 min-w-0 cursor-pointer items-center justify-center rounded-control px-1.5 py-1 text-center text-sm leading-tight font-medium text-ink select-none sm:text-base"
 			>
 				<input
 					class="sr-only"
@@ -40,7 +40,7 @@ const name = $props.id();
 						onchange?.(option.value);
 					}}
 				>
-				<span lang={option.lang}>{option.label}</span>
+				<span lang={option.lang} class="min-w-0 text-balance break-words">{option.label}</span>
 			</label>
 		{/each}
 	</div>

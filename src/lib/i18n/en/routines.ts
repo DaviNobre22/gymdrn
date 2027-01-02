@@ -42,6 +42,8 @@ export const routines = {
 	weightEmpty: (reps: number) => `Last weight${NBSP}×${NBSP}${reps}`,
 	repsEmpty: (weight: string) => `${weight}${NBSP}×${NBSP}last reps`,
 	sheetHint: 'Leave a number empty to use last time’s.',
+	applyAllSets: 'Apply to all sets',
+	exerciseDetails: 'Exercise details',
 	moveUp: (name: string) => `Move ${name} up`,
 	moveDown: (name: string) => `Move ${name} down`,
 	byAgent: ({ name, mine }: AgentChange) => `${mine.deleted ? 'Added' : 'Changed'} by ${name}`,
