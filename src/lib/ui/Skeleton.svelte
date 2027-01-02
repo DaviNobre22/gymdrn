@@ -69,12 +69,14 @@ function watchSwap(shapes: HTMLDivElement) {
 				if (getComputedStyle(node).position === 'fixed') continue;
 				let target: Element | undefined = node;
 				if (nextMain) {
+					// The skeleton already entered: keep the swapped header still and crossfade the new content.
+					for (const anim of node.getAnimations()) anim.cancel();
 					// Keep Screen's title and back link still; fade only its action wrapper.
 					if (node.localName === 'header') target = node.lastElementChild?.children[1];
 					else spot ??= node;
 				} else if (added.some((other) => other !== node && other.contains(node))) continue;
 				else if (node.parentElement === parent) spot ??= node;
-				if (target && !node.getAnimations().length) fadeIn(target);
+				if (target && !target.getAnimations().length) fadeIn(target);
 			}
 		}
 
