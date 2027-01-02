@@ -2,10 +2,10 @@
 import { onMount, tick } from 'svelte';
 import { database } from '#lib/db/index.ts';
 import type { Routine, Workout } from '#lib/db/types.ts';
-import { formatDate } from '#lib/history/format.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import { readDraft } from '#lib/routines/draft-read.ts';
-import { lastDone, rotation, setCount } from '#lib/routines/routines.ts';
+import { factsLine } from '#lib/routines/facts.ts';
+import { rotation } from '#lib/routines/routines.ts';
 import Button from '#lib/ui/Button.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -25,7 +25,6 @@ let {
 } = $props();
 
 const w = $derived(i18n.messages.workout);
-const h = $derived(i18n.messages.history);
 const r = $derived(i18n.messages.routines);
 
 const uid = $props.id();
@@ -94,14 +93,6 @@ async function loadRoutines(): Promise<void> {
 	onReady?.();
 	// After the first paint: opening comes first, then a start that needs no download.
 	if (list.length > 0) requestAnimationFrame(() => setTimeout(workoutStore.prepare));
-}
-
-function factsLine(item: Routine): string {
-	const parts = [h.exercises(item.exercises.length), r.sets(setCount(item.exercises))];
-	const doneAt = lastDone(item, finished);
-	if (doneAt !== null) parts.push(r.lastDone(formatDate(doneAt, i18n.language)));
-	if (item.agent && !item.agent.undone) parts.unshift(r.byAgent(item.agent));
-	return parts.join(' · ');
 }
 
 async function handleStart(routineId?: string): Promise<void> {
@@ -221,7 +212,7 @@ onMount(() => {
 						<span class="min-w-0 wrap-anywhere">{first.name}</span>
 						<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
 					</a>
-					<p class="text-sm text-ink-2">{factsLine(first)}</p>
+					<p class="text-sm text-ink-2">{factsLine(first, finished)}</p>
 				</div>
 				<Button
 					data-start
@@ -286,7 +277,7 @@ onMount(() => {
 										<span class="min-w-0 wrap-anywhere">{item.name}</span>
 										<Icon name="back" class="size-4 shrink-0 rotate-180 text-ink-2" />
 									</span>
-									<span class="text-[13px] leading-4 text-ink-2">{factsLine(item)}</span>
+									<span class="text-[13px] leading-4 text-ink-2">{factsLine(item, finished)}</span>
 								</a>
 								<Button
 									variant="quiet"

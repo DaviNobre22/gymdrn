@@ -31,11 +31,15 @@ const screens = readdirSync('src/routes', { recursive: true, encoding: 'utf8' })
 	.map((file) => file.replace(/\/?\+page[^/]*$/, '').replace(/\([^/]+\)\/?/g, ''))
 	.sort();
 const cases = [
-	...screens.map((screen) => ({ screen, workout: NEEDS_WORKOUT.includes(screen) })),
-	{ screen: '', workout: true },
+	...screens.map((screen) => ({
+		...{ screen, workout: NEEDS_WORKOUT.includes(screen), saved: screen in EXAMPLES },
+	})),
+	{ screen: 'workout', workout: true, saved: false },
+	// Today with a diet, a routine and a workout done another day.
+	{ screen: '', workout: false, saved: true },
 	// A routine still being made, on the screens of any other routine.
-	{ screen: 'routines/draft', workout: false },
-	{ screen: 'routines/draft/add', workout: false },
+	{ screen: 'routines/draft', workout: false, saved: false },
+	{ screen: 'routines/draft/add', workout: false, saved: false },
 ];
 
 /** Saves a finished workout, a diet and a routine, all with this exercise and a name of one long word. */
@@ -68,9 +72,9 @@ async function addSaved(page: Page, exerciseId: string) {
 
 /**
  * Opens a screen, with a custom exercise whose name and notes are one long word, a finished
- * workout and a routine with it, and with that exercise in an open workout if asked.
+ * workout and a routine with it if asked, and with that exercise in an open workout if asked.
  */
-async function open(page: Page, screen: string, workout: boolean) {
+async function open(page: Page, { screen, workout, saved }: (typeof cases)[number]) {
 	const path = EXAMPLES[screen] ?? screen;
 	expect(path, 'add an example of this screen to EXAMPLES').not.toContain('[');
 	await page.goto('/exercises/new');
@@ -80,9 +84,9 @@ async function open(page: Page, screen: string, workout: boolean) {
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG);
 	const custom = new URL(page.url()).pathname.split('/').pop() ?? '';
 	// The screens a new phone shows empty stay empty.
-	if (screen in EXAMPLES) await addSaved(page, custom);
+	if (saved) await addSaved(page, custom);
 	if (workout) {
-		await page.goto('/');
+		await page.goto('/workout');
 		await page.getByRole('button', { name: 'Start workout' }).tap();
 		await page.getByRole('link', { name: 'Add exercise' }).tap();
 		await page.getByRole('searchbox').fill(LONG);
@@ -103,7 +107,7 @@ async function open(page: Page, screen: string, workout: boolean) {
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Page not found');
 	if (ENDLESS.includes(screen)) await expect(page.getByRole('status')).toBeVisible();
-	if (workout && screen === '') {
+	if (workout && screen === 'workout') {
 		// Enough sets for the screen to scroll, or nothing could end up behind the Dock.
 		for (let number = 2; number <= 6; number++) {
 			await page.getByRole('button', { name: 'Add set' }).tap();
@@ -114,12 +118,14 @@ async function open(page: Page, screen: string, workout: boolean) {
 	expect(new URL(page.url()).pathname, 'the screen sent us elsewhere').toBe(address);
 }
 
-for (const { screen, workout } of cases) {
-	test.describe(`/${screen}${workout ? ' with an open workout' : ''}`, () => {
+for (const one of cases) {
+	const { screen, workout, saved } = one;
+	const having = workout ? ' with an open workout' : saved ? ' with saved data' : '';
+	test.describe(`/${screen}${having}`, () => {
 		for (const width of [360, 390]) {
 			test(`long text never widens the page at ${width} px`, async ({ page }) => {
 				await page.setViewportSize({ width, height: HEIGHT });
-				await open(page, screen, workout);
+				await open(page, one);
 				expect(await tooWide(page)).toBe('');
 				const fields = page.locator(
 					'main :is(textarea, input:not([type="checkbox"], [type="radio"], [type="number"], [type="file"]))',
@@ -138,7 +144,7 @@ for (const { screen, workout } of cases) {
 		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #62
 		test('the keyboard focus is never hidden', async ({ page }) => {
 			await page.setViewportSize({ width: 360, height: HEIGHT });
-			await open(page, screen, workout);
+			await open(page, one);
 			// From the top, wherever the screen put the focus or the last tap was.
 			await page.evaluate(() => {
 				document.body.tabIndex = -1;

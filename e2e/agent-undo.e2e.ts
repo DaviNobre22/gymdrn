@@ -40,7 +40,7 @@ test('a routine an agent changed says so, and Undo in the list gives back mine w
 	context,
 }) => {
 	await seed(page, 'en');
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(page.getByText('Changed by Claude', { exact: false })).toBeVisible();
 	await expect(page.getByText('Added by Claude', { exact: false })).toBeVisible();
 	await page.goto('/routines');
@@ -73,6 +73,6 @@ test('an open routine an agent changed says so and can be undone there', async (
 	await page.goto('/routines/legs');
 	await expect(page.getByText('Criada por Claude')).toBeVisible();
 	await page.getByRole('button', { name: 'Desfazer: Legs' }).click();
-	await expect(page).toHaveURL('/');
+	await expect(page).toHaveURL('/workout');
 	await expect(page.getByText('Rotina excluída.').first()).toBeVisible();
 });

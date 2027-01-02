@@ -499,7 +499,7 @@ test('leaving while a file is read or saved is safe', async ({ page }) => {
 });
 
 test('imports with no signal', async ({ page, context }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
 	await expect(title(page)).toBeVisible();

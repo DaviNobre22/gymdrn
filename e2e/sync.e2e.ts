@@ -68,7 +68,7 @@ test('a new phone gets what was logged on the old one, also before it had an acc
 }) => {
 	const owner = await ownerApi(request);
 	const { id, code } = await owner.invite('Ana');
-	await page.goto('/');
+	await page.goto('/workout');
 	await addWorkout(page, 'Before the account');
 
 	await page.goto('/settings');
@@ -132,7 +132,7 @@ test('a workout finished with no signal is backed up by itself when the signal i
 	const { id, code } = await owner.invite('Ana');
 	await signIn(page, code);
 	await page.evaluate(() => navigator.serviceWorker.ready);
-	await page.goto('/');
+	await page.goto('/workout');
 	await context.setOffline(true);
 	await page.reload();
 	await page.getByRole('button', { name: 'Start workout' }).tap();
@@ -147,6 +147,7 @@ test('a workout finished with no signal is backed up by itself when the signal i
 		.getByRole('button', { name: 'Finish workout' })
 		.tap();
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+	await page.getByRole('link', { name: 'Today' }).tap();
 	await page.getByRole('link', { name: 'Settings' }).tap();
 	await page.getByRole('link', { name: /Backup and sync/ }).tap();
 	await expect(status(page)).toContainText('No signal');
@@ -164,9 +165,16 @@ test('the app never talks to the server without an account', async ({ page }) =>
 	page.on('request', (request) => {
 		if (new URL(request.url()).pathname.startsWith('/api')) requests.push(request.url());
 	});
-	await page.goto('/');
+	await page.goto('/workout');
 	await addWorkout(page, 'Mine');
-	for (const address of ['/', '/history', '/exercises', '/settings', '/settings/account']) {
+	for (const address of [
+		'/',
+		'/workout',
+		'/history',
+		'/exercises',
+		'/settings',
+		'/settings/account',
+	]) {
 		await page.goto(address);
 		await expect(title(page)).toBeVisible();
 		await page.waitForTimeout(500);
@@ -184,7 +192,7 @@ test('asks the phone to keep the data, with or without an account', async ({ pag
 			return true;
 		};
 	});
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { persistCalls: number[] }).persistCalls))
 		.toHaveLength(1);
@@ -196,7 +204,7 @@ test('the history says that workouts are on their way instead of that there are 
 }) => {
 	const owner = await ownerApi(request);
 	const { id, code } = await owner.invite('Ana');
-	await page.goto('/');
+	await page.goto('/workout');
 	await addWorkout(page, 'From the old phone');
 	await signIn(page, code);
 	await expect(status(page)).toContainText('Everything is backed up');
@@ -215,7 +223,7 @@ test('the history says that workouts are on their way instead of that there are 
 		await held;
 		await route.continue();
 	});
-	await second.goto(new URL('/', page.url()).href);
+	await second.goto(new URL('/workout', page.url()).href);
 	await second.goto(new URL('/settings/account', page.url()).href);
 	await second.getByRole('textbox', { name: 'Invite code' }).fill(await owner.newCode(id));
 	await second.getByRole('button', { name: 'Sign in', exact: true }).tap();
@@ -281,7 +289,7 @@ test('people and phones says when it can’t be reached, and tries again', async
 
 test('signing out asks first, and keeps the workouts', async ({ page, request }) => {
 	const owner = await ownerApi(request);
-	await page.goto('/');
+	await page.goto('/workout');
 	await addWorkout(page, 'Still here');
 	await signIn(page, (await owner.invite('Ana')).code);
 	await page.getByRole('button', { name: 'Sign out' }).tap();
@@ -346,10 +354,10 @@ test('a routine made and edited on one phone shows up on the other, and starts t
 		'Push A',
 		'Pull A',
 	]);
-	await second.goto('/');
+	await second.goto('/workout');
 	await expect(second.getByRole('button', { name: 'Start Push A' })).toBeVisible();
 
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.getByRole('link', { name: 'Push A' }).tap();
 	await page
 		.getByRole('region', { name: 'Barbell Squat' })
@@ -380,11 +388,11 @@ test('a routine deleted on one phone while open on the other says so and stays d
 	const { second, context, backedUp } = await twoPhones(page, browser, request, baseURL, [
 		'Push A',
 	]);
-	await second.goto('/');
+	await second.goto('/workout');
 	await second.getByRole('link', { name: 'Push A' }).tap();
 	await expect(title(second)).toHaveText('Push A');
 
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.getByRole('link', { name: 'Push A' }).tap();
 	await page.getByRole('button', { name: 'Routine options' }).tap();
 	await page.getByRole('button', { name: 'Delete routine' }).tap();
@@ -412,7 +420,7 @@ test('a routine deleted on one phone while open on the other says so and stays d
 		.tap();
 	await expect(second.getByText('This routine is no longer here.')).toBeVisible();
 	await backedUp(second);
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 	await context.close();
 });
@@ -426,7 +434,7 @@ test('routines moved on one phone move on the other, and a tap meant for the old
 	const { second, context, backedUp } = await twoPhones(page, browser, request, baseURL, [
 		...['Push A', 'Pull A', 'Legs'],
 	]);
-	await second.goto('/');
+	await second.goto('/workout');
 	await expect(second.getByRole('button', { name: 'Start Push A' })).toBeVisible();
 	await page.goto('/routines');
 	await page.getByRole('button', { name: 'Move Legs up' }).tap();
@@ -455,7 +463,7 @@ test('routines moved on one phone move on the other, and a tap meant for the old
 });
 
 async function startSquats(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
 	await page.getByRole('link', { name: 'Add exercise' }).tap();
 	await page.getByRole('searchbox', { name: 'Search exercises' }).fill('Barbell Squat');
@@ -538,7 +546,7 @@ test('marking a set done answers in under 100 ms while 5 years of workouts go up
 	};
 
 	const up = await slowly(context);
-	await page.goto('/');
+	await page.goto('/workout');
 	await seedFiveYears(page);
 	await signIn(page, code);
 	await markWhileSyncing(page, context, async () => {
@@ -551,7 +559,7 @@ test('marking a set done answers in under 100 ms while 5 years of workouts go up
 	const newPhone = await browser.newContext({ ...devices['Pixel 7'], baseURL });
 	const second = await newPhone.newPage();
 	const down = await slowly(newPhone);
-	await second.goto('/');
+	await second.goto('/workout');
 	await signIn(second, await owner.newCode(id));
 	await markWhileSyncing(second, newPhone, async () => {
 		down.open = true;

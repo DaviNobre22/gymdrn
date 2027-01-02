@@ -36,13 +36,13 @@ async function pick(page: Page, names: string[]) {
 }
 
 async function openFromWorkout(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await button(page, 'Start workout').tap();
 	await link(page, 'Add exercise').tap();
 }
 
 async function openFromRoutine(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await link(page, 'New routine').tap();
 	await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Push A');
 	await button(page, 'Continue').tap();
@@ -152,7 +152,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 		test.describe(`${colorScheme}, ${locale}`, () => {
 			test.use({ colorScheme, locale, viewport: { width: 360, height: 740 } });
 			test('picking fits a small phone and is accessible', async ({ page }) => {
-				await page.goto('/');
+				await page.goto('/workout');
 				await page.getByRole('button', { name: /^(Start|Começar)/ }).tap();
 				await page.getByRole('link', { name: /^(Add|Adicionar) exerc/ }).tap();
 				const boxes = page.getByRole('checkbox');

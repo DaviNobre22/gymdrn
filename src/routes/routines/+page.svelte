@@ -117,7 +117,7 @@ onMount(() => {
 });
 </script>
 
-<Screen title={r.title} back={{ href: '/', label: w.back }}>
+<Screen title={r.title} back={{ href: '/workout', label: w.back }}>
 	{#if loadState === 'loading'}
 		<Skeleton class="overflow-hidden rounded-card bg-surface">
 			{#each Array.from({ length: 3 }).keys() as index (index)}

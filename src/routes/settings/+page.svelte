@@ -85,7 +85,10 @@ const restOptions: readonly ChoiceOption<string>[] = LENGTHS.map((seconds) => ({
 }));
 </script>
 
-<Screen title={i18n.messages.shell.tabs.settings}>
+<Screen
+	title={i18n.messages.shell.tabs.settings}
+	back={{ href: '/', label: i18n.messages.shell.tabs.today }}
+>
 	<div class="flex flex-col gap-8">
 		{#if account}
 			<div class="flex flex-col gap-3">

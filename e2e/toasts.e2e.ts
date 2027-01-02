@@ -86,7 +86,7 @@ const ALL: { name: string; says: string; button?: string; show: (page: Page) => 
 		{
 			...{ name: 'a removed set', says: 'Set removed.', button: 'Undo' },
 			async show(page) {
-				await page.goto('/');
+				await page.goto('/workout');
 				await removeSet(page);
 			},
 		},
@@ -94,7 +94,7 @@ const ALL: { name: string; says: string; button?: string; show: (page: Page) => 
 			...{ name: 'a change that was not saved', says: 'Couldn’t save that change.' },
 			button: 'Try again',
 			async show(page) {
-				await page.goto('/');
+				await page.goto('/workout');
 				await setFull(page, true);
 				await button(page, 'Add set').first().tap();
 			},
@@ -102,7 +102,7 @@ const ALL: { name: string; says: string; button?: string; show: (page: Page) => 
 		{
 			...{ name: 'a saved workout', says: 'Workout saved.', button: 'Save as routine' },
 			async show(page) {
-				await page.goto('/');
+				await page.goto('/workout');
 				await finish(page, 'Leg day');
 			},
 		},
@@ -223,7 +223,7 @@ for (const [language, says, undo] of [
 		await page.addInitScript((language) => localStorage.setItem('language', language), language);
 		await seed(page);
 		await addLong(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		await removeLong(page, language);
 		await still(page);
 		const text = messages(page).getByText(says).filter({ visible: true }).last();
@@ -264,7 +264,7 @@ test('no message moves the page', async ({ page }) => {
 			.first()
 			.evaluate((element) => element.getBoundingClientRect().top);
 
-	await page.goto('/');
+	await page.goto('/workout');
 	const before = await top();
 	await setFull(page, true);
 	await button(page, 'Add set').first().tap();
@@ -294,7 +294,7 @@ test('no message moves the page', async ({ page }) => {
 });
 
 async function finishFrom(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await finish(page, 'Leg day');
 	await expect(button(page, /^Start Pull/)).toBeVisible();
 	// Taps right after finishing were meant for the sheet.
@@ -311,12 +311,12 @@ test('what happened goes away by itself, and what needs the person stays', async
 	await expect(messages(page)).toHaveCount(0, { timeout: STAY_MS * 2 });
 
 	// With something to do it waits, until that screen is left.
-	await page.goto('/');
+	await page.goto('/workout');
 	await finish(page, 'Leg day');
 	await expect(page.getByRole('link', { name: 'Save as routine' })).toBeVisible();
 	await page.waitForTimeout(STAY_MS + 500);
 	await expect(page.getByRole('link', { name: 'Save as routine' })).toBeVisible();
-	await page.getByRole('navigation').getByRole('link', { name: 'Settings' }).tap();
+	await page.getByRole('navigation').getByRole('link', { name: 'Nutrition' }).tap();
 	await page.getByRole('navigation').getByRole('link', { name: 'Workout' }).tap();
 	await expect(button(page, 'Start workout')).toBeVisible();
 	await expect(messages(page)).toHaveCount(0);
@@ -325,7 +325,7 @@ test('what happened goes away by itself, and what needs the person stays', async
 test('a workout with nothing left to do about it is only told for a while', async ({ page }) => {
 	await shortMessages(page);
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	// There is a routine of that name already.
 	await finish(page, 'Pull');
 	await expect(messages(page)).toContainText('Workout saved.');
@@ -335,7 +335,7 @@ test('a workout with nothing left to do about it is only told for a while', asyn
 
 test('a second tap on "Finish workout" never opens a new routine', async ({ page }) => {
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => {
 		const look = () => {
 			const link = document.querySelector<HTMLElement>('a[href^="/routines/new?from="]');
@@ -348,7 +348,7 @@ test('a second tap on "Finish workout" never opens a new routine', async ({ page
 	await finish(page, 'Leg day');
 	await expect(page.locator('body[data-tapped]')).toBeAttached();
 	await page.waitForTimeout(500);
-	expect(new URL(page.url()).pathname).toBe('/');
+	expect(new URL(page.url()).pathname).toBe('/workout');
 	await page.getByRole('link', { name: 'Save as routine' }).tap();
 	await expect(page.getByRole('heading', { level: 1, name: 'New routine' })).toBeVisible();
 });
@@ -357,7 +357,7 @@ test('a change that was not saved stays, and Try again saves it', async ({ page 
 	await shortMessages(page);
 	await limitWrites(page);
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	const sets = main(page).getByRole('region', { name: 'Barbell Squat' }).getByRole('group');
 	await expect(sets).toHaveCount(3);
 	await setFull(page, true);
@@ -396,7 +396,7 @@ test('a change that was not saved stays, and Try again saves it', async ({ page 
 test('a start that failed can be put away', async ({ page }) => {
 	await limitWrites(page);
 	await seed(page, { open: false });
-	for (const path of ['/', '/routines/routine']) {
+	for (const path of ['/workout', '/routines/routine']) {
 		await page.goto(path);
 		await expect(button(page, 'Start Pull')).toBeVisible();
 		await setFull(page, true);
@@ -504,7 +504,7 @@ for (const [says, action] of [
 	test(`at the usual text size "${action}" stays beside its message`, async ({ page }) => {
 		await page.setViewportSize({ width: 360, height: 640 });
 		await seed(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		await finish(page, 'Leg day');
 		await expect(page.getByRole('link', { name: 'Save as routine' })).toBeVisible();
 		const height = await messages(page).evaluate(
@@ -525,7 +525,7 @@ for (const [says, action] of [
 test('Try again also saves a set whose Done failed meanwhile', async ({ page }) => {
 	await limitWrites(page);
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	const squat = main(page).getByRole('region', { name: 'Barbell Squat' });
 	const done = squat.getByRole('button', { name: 'Done', exact: true }).first();
 	await expect(done).toBeVisible();
@@ -550,7 +550,7 @@ test('Try again also saves a set whose Done failed meanwhile', async ({ page }) 
 test('a Done that failed keeps saying so when something else is saved', async ({ page }) => {
 	await limitWrites(page);
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	const squat = main(page).getByRole('region', { name: 'Barbell Squat' });
 	const done = squat.getByRole('button', { name: 'Done', exact: true }).first();
 	await expect(done).toBeVisible();
@@ -571,7 +571,7 @@ test('a Done that failed keeps saying so when something else is saved', async ({
 test('Try again tapped twice leaves nothing behind', async ({ page }) => {
 	await limitWrites(page);
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	const squat = main(page).getByRole('region', { name: 'Barbell Squat' });
 	await setFull(page, true);
 	await button(page, 'Add set').first().tap();
@@ -614,7 +614,7 @@ for (const path of ['/history/past', '/routines/routine']) {
 test('the focus goes to the title once a message is put away', async ({ page }) => {
 	await limitWrites(page);
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	const title = page.getByRole('heading', { level: 1 });
 	await setFull(page, true);
 	await button(page, 'Add set').first().tap();
@@ -654,7 +654,7 @@ for (const [width, percent] of [
 		await limitWrites(page);
 		await seed(page);
 		await addLong(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		await page.addStyleTag({ content: `html { font-size: ${percent}% }` });
 		const fits = async (name: string) => {
 			await still(page);
@@ -687,7 +687,7 @@ for (const [width, percent] of [
 test('in forced colours what to do still looks like a button', async ({ page }) => {
 	await page.emulateMedia({ forcedColors: 'active' });
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	await removeSet(page);
 	await still(page);
 	expect(
@@ -761,7 +761,7 @@ test('all messages fade out where they are when their screen is left', async ({ 
 					top: element.getBoundingClientRect().top,
 				}));
 		const frames = [look()];
-		document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
+		(document.querySelector('nav a[href="/nutrition"]') as HTMLElement).click();
 		const start = performance.now();
 		while (performance.now() - start < 700) {
 			await new Promise(requestAnimationFrame);
@@ -780,7 +780,7 @@ test('all messages fade out where they are when their screen is left', async ({ 
 
 test('a screen reader hears each message once, also the same one twice', async ({ page }) => {
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	// It has to be there before the news, or some phones say nothing.
 	const region = main(page).getByRole('status');
 	await expect(region).toHaveCount(1);
