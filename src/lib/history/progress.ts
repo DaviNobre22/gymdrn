@@ -15,9 +15,18 @@ export interface PersonalRecord {
 	set: WorkoutSet;
 }
 
+export type TimeRange = '3m' | '1y' | 'all';
+
+const DAY_MS = 86_400_000;
+const RANGE_DAYS: Record<Exclude<TimeRange, 'all'>, number> = {
+	'3m': 90,
+	'1y': 365,
+};
+
 export interface Progress {
 	kind: Kind;
 	points: Point[];
+	oneRepMaxPoints: Point[];
 	records: PersonalRecord[];
 }
 
@@ -67,6 +76,29 @@ function oneRepMaxOf(set: WorkoutSet): number | null {
 	return reps === 1 ? weight : weight * (1 + reps / 30);
 }
 
+function isBetterEstimate(
+	estimate: number,
+	set: WorkoutSet,
+	current: { value: number; set: WorkoutSet } | undefined,
+): boolean {
+	return (
+		!current ||
+		estimate > current.value ||
+		(estimate === current.value && earlier(set, current.set))
+	);
+}
+
+/** Keeps points within the requested window ending at `now`. */
+export function filterByRange(
+	points: readonly Point[],
+	range: TimeRange,
+	now = Date.now(),
+): Point[] {
+	if (range === 'all') return [...points];
+	const cutoff = now - RANGE_DAYS[range] * DAY_MS;
+	return points.filter((point) => point.at >= cutoff);
+}
+
 /** Works out chart points and personal records from the live done sets of one exercise. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #61
 export function progressOf(sets: readonly WorkoutSet[], kind: Kind): Progress | null {
@@ -91,21 +123,22 @@ export function progressOf(sets: readonly WorkoutSet[], kind: Kind): Progress | 
 	if (!first) return null;
 
 	let best = first;
-	let bestMax: { value: number; set: WorkoutSet } | null = null;
+	let bestMax: { value: number; set: WorkoutSet } | undefined;
 	const byWorkout = new Map<string, WorkoutSet>();
+	const oneRepMaxByWorkout = new Map<string, { value: number; set: WorkoutSet }>();
 
 	for (const set of filtered) {
 		if (beats(set, best, activeKind)) best = set;
 
 		if (activeKind === 'weight') {
 			const estimate = oneRepMaxOf(set);
-			if (
-				estimate !== null &&
-				(!bestMax ||
-					estimate > bestMax.value ||
-					(estimate === bestMax.value && earlier(set, bestMax.set)))
-			) {
-				bestMax = { value: estimate, set };
+			if (estimate !== null) {
+				if (isBetterEstimate(estimate, set, bestMax)) {
+					bestMax = { value: estimate, set };
+				}
+				if (isBetterEstimate(estimate, set, oneRepMaxByWorkout.get(set.workoutId))) {
+					oneRepMaxByWorkout.set(set.workoutId, { value: estimate, set });
+				}
 			}
 		}
 
@@ -131,5 +164,16 @@ export function progressOf(sets: readonly WorkoutSet[], kind: Kind): Progress | 
 	}
 	points.sort((a, b) => a.at - b.at || a.workoutId.localeCompare(b.workoutId));
 
-	return { kind: activeKind, points, records };
+	const oneRepMaxPoints: Point[] = [];
+	for (const entry of oneRepMaxByWorkout.values()) {
+		oneRepMaxPoints.push({
+			workoutId: entry.set.workoutId,
+			at: entry.set.doneAt ?? 0,
+			value: entry.value,
+			set: entry.set,
+		});
+	}
+	oneRepMaxPoints.sort((a, b) => a.at - b.at || a.workoutId.localeCompare(b.workoutId));
+
+	return { kind: activeKind, points, oneRepMaxPoints, records };
 }

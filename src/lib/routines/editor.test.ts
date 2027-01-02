@@ -275,3 +275,29 @@ test('a move that lands while an edit is being saved is kept', async () => {
 	expect(await editor.addSet('squat')).toBe('saved');
 	expect(await list()).toEqual(['b', 'a']);
 });
+
+test('setAllNumbers updates every set of one exercise atomically and keeps pending undo', async () => {
+	const editor = await open();
+	await editor.removeSet('row', 0);
+	expect(editor.canUndo).toBe(true);
+
+	const numbers = { weight: 100, reps: 5, seconds: null };
+	expect(await editor.setAllNumbers('missing', numbers)).toBe('failed');
+	expect(await editor.setAllNumbers('squat', numbers)).toBe('saved');
+	expect(editor.canUndo).toBe(true);
+	expect((await kept())?.[0]?.sets).toEqual([
+		{ kind: 'weight', ...numbers },
+		{ kind: 'weight', ...numbers },
+	]);
+	// Other exercises are unchanged.
+	expect((await kept())?.[1]?.sets).toEqual([reps(10)]);
+
+	full = true;
+	expect(await editor.setAllNumbers('squat', { weight: 120, reps: 3, seconds: null })).toBe(
+		'failed',
+	);
+	expect((await kept())?.[0]?.sets).toEqual([
+		{ kind: 'weight', ...numbers },
+		{ kind: 'weight', ...numbers },
+	]);
+});

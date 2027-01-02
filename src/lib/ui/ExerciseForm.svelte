@@ -47,6 +47,7 @@ const sortedMuscles = $derived(
 const muscleOptions = $derived(
 	sortedMuscles.map((value) => ({ value, label: muscleNames[value] })),
 );
+const secondaryOptions = $derived(sortedMuscles.filter((m) => m !== primaryMuscle));
 const equipmentOptions = $derived(
 	[...EQUIPMENT]
 		.sort((a, b) => collator.compare(equipmentNames[a], equipmentNames[b]))
@@ -65,6 +66,15 @@ let primaryMuscle = $state(untrack(() => initial.primaryMuscle));
 let secondaryMuscles = $state<string[]>(untrack(() => [...initial.secondaryMuscles]));
 let notes = $state(untrack(() => initial.notes));
 const formId = untrack(() => initial.id ?? newId());
+
+$effect(() => {
+	const current = primaryMuscle;
+	if (!current) return;
+	const existing = untrack(() => secondaryMuscles);
+	if (existing.includes(current)) {
+		secondaryMuscles = existing.filter((item) => item !== current);
+	}
+});
 
 let nameError = $state(false);
 let failure = $state<'save' | 'add' | null>(null);
@@ -179,7 +189,7 @@ async function fail(what: 'save' | 'add'): Promise<void> {
 		<fieldset class="flex flex-col gap-2">
 			<legend class="mb-2 text-sm font-semibold text-ink">{form.otherMuscles}</legend>
 			<div class="flex flex-wrap gap-2">
-				{#each sortedMuscles as muscle (muscle)}
+				{#each secondaryOptions as muscle (muscle)}
 					<label class="chip pressable">
 						<input
 							type="checkbox"

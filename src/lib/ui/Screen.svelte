@@ -51,15 +51,15 @@ $effect(() => {
 				<span class="truncate">{back.label}</span>
 			</a>
 		{/if}
-		<div class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+		<div class="flex min-h-12 flex-wrap items-start justify-between gap-x-3 gap-y-2">
 			<h1
 				tabindex="-1"
-				class="title min-w-0 max-w-full text-3xl leading-tight font-bold tracking-tight text-ink focus:outline-none"
+				class="title max-w-full min-w-0 self-center text-3xl leading-tight font-bold tracking-tight text-ink focus:outline-none"
 			>
 				{title}
 			</h1>
 			{#if action}
-				<div class="shrink-0">{@render action()}</div>
+				<div class="ml-auto max-w-full shrink-0">{@render action()}</div>
 			{/if}
 		</div>
 	</header>

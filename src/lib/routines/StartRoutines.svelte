@@ -17,10 +17,12 @@ const TAP_GUARD_MS = 400;
 let {
 	onStart,
 	onReady,
+	onPrepare,
 	onSaved,
 }: {
 	onStart: (routineId?: string) => Promise<boolean>;
 	onReady?: () => void;
+	onPrepare?: () => void;
 	onSaved?: (state: { forId: string; canSave: boolean }) => void;
 } = $props();
 
@@ -92,7 +94,14 @@ async function loadRoutines(): Promise<void> {
 	if (request !== loadRequest) return;
 	onReady?.();
 	// After the first paint: opening comes first, then a start that needs no download.
-	if (list.length > 0) requestAnimationFrame(() => setTimeout(workoutStore.prepare));
+	if (list.length > 0) {
+		requestAnimationFrame(() =>
+			setTimeout(() => {
+				workoutStore.prepare();
+				onPrepare?.();
+			}),
+		);
+	}
 }
 
 async function handleStart(routineId?: string): Promise<void> {
@@ -303,7 +312,7 @@ onMount(() => {
 						<h2 id={nextHeadingId} class="text-xl leading-snug font-bold tracking-tight text-ink">
 							{r.firstTitle}
 						</h2>
-						<p class="text-base text-ink-2">{r.firstText}</p>
+						<p class="text-base text-pretty text-ink-2">{r.firstText}</p>
 					</div>
 					<Button
 						href={make.href}
@@ -323,6 +332,22 @@ onMount(() => {
 			>
 				{startingEmpty ? r.starting : w.start}
 			</Button>
+			{#if loadState === 'ready'}
+				<a
+					href="/settings/import"
+					class="pressable flex min-h-16 items-center gap-3 rounded-card bg-surface px-4 py-3"
+				>
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span class="truncate text-base leading-[1.15] font-[560] text-ink"
+							>{i18n.messages.shell.importHevy.title}</span
+						>
+						<span class="min-h-4 truncate text-[13px] leading-4 text-ink-2"
+							>{i18n.messages.shell.importHevy.hint}</span
+						>
+					</span>
+					<Icon name="back" class="size-6 shrink-0 rotate-180 text-ink-2" />
+				</a>
+			{/if}
 		{/if}
 	</div>
 {/if}
@@ -330,7 +355,7 @@ onMount(() => {
 <style>
 .tiles :global(.flat) {
 	min-height: 6rem;
-	justify-content: space-between;
+	justify-content: flex-start;
 	border-radius: var(--radius-card);
 }
 

@@ -1,8 +1,30 @@
 <script lang="ts">
+import { formatDuration } from '#lib/history/format.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
+import type { Language } from '#lib/i18n/language.ts';
 import Button from '#lib/ui/Button.svelte';
 import Sheet from '#lib/ui/Sheet.svelte';
 import { workoutStore } from '#lib/workout/store.svelte.ts';
+
+const volumeFormatters: Record<Language, Intl.NumberFormat> = {
+	en: new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }),
+	pt: new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }),
+};
+
+function computeVolume(): number {
+	const workout = workoutStore.workout;
+	if (!workout) return 0;
+	let total = 0;
+	for (const id of workout.exerciseIds) {
+		for (const entry of workoutStore.setsByExercise[id] ?? []) {
+			if (entry.confirmedDoneAt === null || entry.kind !== 'weight') continue;
+			if (entry.weight !== null && entry.reps !== null) {
+				total += entry.weight * entry.reps;
+			}
+		}
+	}
+	return Math.round(total * 100) / 100;
+}
 
 let {
 	onFinished,
@@ -14,6 +36,7 @@ let {
 
 const w = $derived(i18n.messages.workout);
 // The last ones while the workout was open: the sheet is still on screen after it is gone.
+let openedAt = $state(Date.now());
 let lastCounts = { done: 0, notDone: 0 };
 const counts = $derived.by(() => {
 	const { status, doneCount: done, notDoneCount: notDone } = workoutStore;
@@ -22,6 +45,28 @@ const counts = $derived.by(() => {
 });
 const doneCount = $derived(counts.done);
 const notDoneCount = $derived(counts.notDone);
+
+let lastStats = { duration: '', volume: 0 };
+const stats = $derived.by(() => {
+	const { status, workout } = workoutStore;
+	if (status === 'open' && workout) {
+		lastStats = {
+			duration: formatDuration(Math.max(0, openedAt - workout.startedAt)),
+			volume: computeVolume(),
+		};
+	}
+	return lastStats;
+});
+
+const summaryMeta = $derived.by(() => {
+	if (doneCount === 0) return '';
+	const parts: string[] = [];
+	if (stats.duration) parts.push(stats.duration);
+	if (stats.volume > 0) {
+		parts.push(`${volumeFormatters[i18n.language].format(stats.volume)}\u00a0${w.units.weight}`);
+	}
+	return parts.join(' · ');
+});
 
 const uid = $props.id();
 const nameId = `${uid}-name`;
@@ -48,6 +93,7 @@ $effect(() => {
 });
 
 export function open(trigger?: HTMLElement | null): void {
+	openedAt = Date.now();
 	isDiscarding = false;
 	name = workoutStore.workout?.name ?? '';
 	finishError = false;
@@ -125,6 +171,9 @@ async function confirmDiscard(): Promise<void> {
 					<p>{w.noneDone}</p>
 				{:else}
 					<p>{w.doneCount(doneCount)}</p>
+					{#if summaryMeta}
+						<p class="text-sm tabular-nums">{summaryMeta}</p>
+					{/if}
 					{#if notDoneCount > 0}
 						<p>{w.notDoneCount(notDoneCount)}</p>
 					{/if}

@@ -64,20 +64,22 @@ $effect(() => {
 });
 </script>
 
-<Screen {title} back={{ href: '/exercises', label: ex.back }}>
-	{#snippet action()}
-		{#if exercise.custom}
-			<Button
-				variant="quiet"
-				href={`/exercises/${encodeURIComponent(exercise.id)}/edit`}
-				class="whitespace-nowrap"
-			>
-				<Icon name="edit" class="size-5" />
-				<span>{ex.edit}</span>
-			</Button>
-		{/if}
-	{/snippet}
+{#snippet editAction()}
+	<Button
+		variant="quiet"
+		href={`/exercises/${encodeURIComponent(exercise.id)}/edit`}
+		class="whitespace-nowrap"
+	>
+		<Icon name="edit" class="size-5" />
+		<span>{ex.edit}</span>
+	</Button>
+{/snippet}
 
+<Screen
+	{title}
+	back={{ href: '/exercises', label: ex.back }}
+	action={exercise.custom ? editAction : undefined}
+>
 	<div class={['flex flex-col items-start gap-4', metaLine && '-mt-5']}>
 		{#if metaLine}
 			<p class="text-base text-ink-2">{metaLine}</p>

@@ -91,6 +91,13 @@ html {
 	color-scheme: light dark;
 }
 
+@media (min-width: 48rem) {
+	html {
+		/* Keep centered desktop content balanced on browsers with classic scrollbars. */
+		scrollbar-gutter: stable both-edges;
+	}
+}
+
 html[data-theme="light"] {
 	color-scheme: light;
 }
@@ -241,6 +248,11 @@ html[data-theme="dark"] {
 		font-family: var(--font-sans);
 		font-variant-numeric: tabular-nums;
 		-webkit-tap-highlight-color: transparent;
+	}
+
+	input[type="search"]::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		appearance: none;
 	}
 
 	:focus-visible {

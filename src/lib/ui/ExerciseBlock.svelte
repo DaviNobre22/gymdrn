@@ -112,7 +112,13 @@ export function focusSetField(setId: string, field: SetField): void {
 	<div class="flex flex-col gap-1">
 		{#each sets as entry, index (entry.id)}
 			<SetRow
-				bind:this={setRefs[entry.id]}
+				bind:this={
+					() => setRefs[entry.id],
+					(ref) => {
+						if (ref) setRefs[entry.id] = ref;
+						else delete setRefs[entry.id];
+					}
+				}
 				{entry}
 				{index}
 				current={currentSetId === entry.id}

@@ -3,9 +3,16 @@ import { database } from '#lib/db/index.ts';
 import type { Workout, WorkoutSet } from '#lib/db/types.ts';
 import { formatDate, formatSet, formatValue } from '#lib/history/format.ts';
 import ProgressChart from '#lib/history/ProgressChart.svelte';
-import { type PersonalRecord, progressOf } from '#lib/history/progress.ts';
+import {
+	filterByRange,
+	type PersonalRecord,
+	progressOf,
+	type RecordName,
+	type TimeRange,
+} from '#lib/history/progress.ts';
 import { i18n } from '#lib/i18n/index.svelte.ts';
 import Button from '#lib/ui/Button.svelte';
+import Choice from '#lib/ui/Choice.svelte';
 import Icon from '#lib/ui/Icon.svelte';
 import Screen from '#lib/ui/Screen.svelte';
 import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -15,6 +22,7 @@ import { page } from '$app/state';
 import type { PageProps } from './$types';
 
 const ROW_HEIGHT = 64;
+const NINETY_DAYS_MS = 90 * 86_400_000;
 
 const MEDAL =
 	'M216,96A88,88,0,1,0,72,163.83V240a8,8,0,0,0,11.58,7.16L128,225l44.43,22.21A8.07,8.07,0,0,0,176,248a8,8,0,0,0,8-8V163.83A87.85,87.85,0,0,0,216,96ZM56,96a72,72,0,1,1,72,72A72.08,72.08,0,0,1,56,96Zm16,0a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z';
@@ -35,6 +43,8 @@ let status = $state<'loading' | 'failed' | 'ready'>('loading');
 let sets = $state.raw<WorkoutSet[]>([]);
 let openWorkoutId = $state<string | null>(null);
 let backWorkout = $state.raw<Workout | null>(null);
+let chartMetric = $state<'weight' | 'oneRepMax'>('weight');
+let range = $state<TimeRange>('all');
 let loadRequest = 0;
 
 function loadProgress(id = exercise.id, workoutId = backWorkoutId): void {
@@ -43,6 +53,8 @@ function loadProgress(id = exercise.id, workoutId = backWorkoutId): void {
 	sets = [];
 	openWorkoutId = null;
 	backWorkout = null;
+	chartMetric = 'weight';
+	range = 'all';
 
 	database()
 		.then(async (db) => {
@@ -85,6 +97,31 @@ const back = $derived.by(() => {
 
 const progress = $derived(progressOf(sets, exercise.kind));
 const newestPoints = $derived(progress ? [...progress.points].reverse() : []);
+const canToggleMetric = $derived(
+	Boolean(progress && progress.kind === 'weight' && progress.oneRepMaxPoints.length > 0),
+);
+const activeMetric = $derived<RecordName>(
+	progress ? (canToggleMetric ? chartMetric : progress.kind) : 'weight',
+);
+const activePoints = $derived(
+	progress ? (activeMetric === 'oneRepMax' ? progress.oneRepMaxPoints : progress.points) : [],
+);
+const showRange = $derived.by(() => {
+	if (!progress) return false;
+	const first = progress.points[0];
+	const last = progress.points.at(-1);
+	return Boolean(first && last && last.at - first.at > NINETY_DAYS_MS);
+});
+const visiblePoints = $derived(showRange ? filterByRange(activePoints, range) : activePoints);
+const metricOptions = $derived([
+	{ value: 'weight' as const, label: h.names.weight },
+	{ value: 'oneRepMax' as const, label: h.names.oneRepMax },
+]);
+const rangeOptions = $derived([
+	{ value: '3m' as const, label: h.ranges['3m'] },
+	{ value: '1y' as const, label: h.ranges['1y'] },
+	{ value: 'all' as const, label: h.ranges.all },
+]);
 
 function workoutHref(workoutId: string): string {
 	return workoutId === openWorkoutId ? '/workout' : `/history/${encodeURIComponent(workoutId)}`;
@@ -103,7 +140,13 @@ function recordMeta(record: PersonalRecord): string {
 }
 </script>
 
-<Screen {title} {back}>
+{#snippet infoAction()}
+	<Button variant="quiet" href={`/exercises/${encodeURIComponent(exercise.id)}`}>
+		{h.exerciseInfo}
+	</Button>
+{/snippet}
+
+<Screen {title} {back} action={backWorkoutId ? infoAction : undefined}>
 	{#if status === 'failed'}
 		<div class="flex flex-col items-start gap-4">
 			<p role="alert" class="text-base text-ink-2">{h.progressFailed}</p>
@@ -150,12 +193,27 @@ function recordMeta(record: PersonalRecord): string {
 			<h2 id={progressHeadingId} class="text-xl font-bold tracking-tight text-ink">
 				{h.progress}
 			</h2>
+			{#if canToggleMetric}
+				<Choice label={h.metricLabel} options={metricOptions} bind:value={chartMetric} />
+			{/if}
+			{#if showRange}
+				<Choice label={h.rangeLabel} options={rangeOptions} bind:value={range} />
+			{/if}
 			<div class="rounded-card bg-surface p-4">
-				<ProgressChart
-					points={progress.points}
-					kind={progress.kind}
-					label={h.chart(h.names[progress.kind])}
-				/>
+				{#if visiblePoints.length === 0}
+					<p
+						class="flex min-h-[212px] items-center justify-center text-center text-base text-ink-2"
+					>
+						{h.rangeEmpty}
+					</p>
+				{:else}
+					<ProgressChart
+						points={visiblePoints}
+						kind={progress.kind}
+						metric={activeMetric}
+						label={h.chart(h.names[activeMetric])}
+					/>
+				{/if}
 			</div>
 		</section>
 

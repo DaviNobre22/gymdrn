@@ -35,7 +35,16 @@ let optionsBtnEl = $state<HTMLElement | undefined>(undefined);
 let undoBtnEl = $state<HTMLElement | undefined>(undefined);
 let setSheet = $state<ReturnType<typeof SetEditSheet> | undefined>(undefined);
 let optionsSheet = $state<ReturnType<typeof WorkoutOptionsSheet> | undefined>(undefined);
-const rowEls: Record<string, HTMLElement | undefined> = {};
+const rowEls = new Map<string, HTMLElement>();
+
+function trackRow(id: string) {
+	return (node: HTMLElement) => {
+		rowEls.set(id, node);
+		return () => {
+			if (rowEls.get(id) === node) rowEls.delete(id);
+		};
+	};
+}
 
 const undoTimer = messageTimer(
 	() => {
@@ -165,7 +174,7 @@ async function handleSetSheetDone(
 ): Promise<void> {
 	if (result !== 'saved') return;
 	await tick();
-	if (action === 'save') rowEls[setId]?.focus();
+	if (action === 'save') rowEls.get(setId)?.focus();
 	else undoBtnEl?.focus();
 }
 
@@ -185,7 +194,7 @@ async function handleUndo(): Promise<void> {
 		hideUndo();
 		undoSet = null;
 		await tick();
-		if (target) rowEls[target.id]?.focus();
+		if (target) rowEls.get(target.id)?.focus();
 	} else if (result === 'changed') {
 		hideUndo();
 		undoSet = null;
@@ -319,11 +328,11 @@ async function handleDelete(): Promise<Result> {
 							<div class="overflow-hidden rounded-card bg-surface">
 								{#each group.sets as item (item.set.id)}
 									<button
-										bind:this={rowEls[item.set.id]}
+										{@attach trackRow(item.set.id)}
 										type="button"
 										aria-label={item.label}
 										onclick={() =>
-											setSheet?.open(item.set, item.index + 1, group.name, rowEls[item.set.id])}
+											setSheet?.open(item.set, item.index + 1, group.name, rowEls.get(item.set.id))}
 										class={[
 											'set-row pressable flex min-h-12 w-full items-center gap-4 px-4 py-2 text-left text-base',
 											item.index > 0 && 'divided',

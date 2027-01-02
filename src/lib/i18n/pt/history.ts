@@ -33,6 +33,15 @@ export const history: typeof import('../en/history').history = {
 		time: 'Maior tempo',
 	},
 	chart: (name) => `${name} por treino`,
+	metricLabel: 'Métrica do gráfico',
+	rangeLabel: 'Período',
+	ranges: {
+		'3m': '3M',
+		'1y': '1A',
+		all: 'Tudo',
+	},
+	rangeEmpty: 'Nenhum treino neste período.',
+	exerciseInfo: 'Sobre o exercício',
 	progressEmpty: 'Conclua uma série deste exercício para ver seu progresso aqui.',
 	progressFailed: 'Não foi possível abrir seu progresso.',
 };

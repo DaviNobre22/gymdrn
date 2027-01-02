@@ -25,6 +25,8 @@ export const workout: typeof import('../en/workout').workout = {
 	moveUp: 'Mover para cima',
 	moveDown: 'Mover para baixo',
 	removeExercise: 'Remover exercício',
+	exerciseDetails: 'Detalhes do exercício',
+	elapsed: 'Tempo decorrido',
 	undo: 'Desfazer',
 	removedSet: 'Série removida.',
 	removedExercise: (name) => `Removido: ${name}.`,

@@ -33,6 +33,15 @@ export const history = {
 		time: 'Longest time',
 	},
 	chart: (name: string) => `${name} per workout`,
+	metricLabel: 'Chart metric',
+	rangeLabel: 'Timeframe',
+	ranges: {
+		'3m': '3M',
+		'1y': '1Y',
+		all: 'All',
+	},
+	rangeEmpty: 'No workouts in this period.',
+	exerciseInfo: 'Exercise info',
 	progressEmpty: 'Finish a set of this exercise to see your progress here.',
 	progressFailed: 'Couldn’t open your progress.',
 };

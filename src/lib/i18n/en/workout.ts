@@ -25,6 +25,8 @@ export const workout = {
 	moveUp: 'Move up',
 	moveDown: 'Move down',
 	removeExercise: 'Remove exercise',
+	exerciseDetails: 'Exercise details',
+	elapsed: 'Elapsed time',
 	undo: 'Undo',
 	removedSet: 'Set removed.',
 	removedExercise: (name: string) => `Removed ${name}.`,

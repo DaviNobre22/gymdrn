@@ -34,7 +34,7 @@ export const exercises: typeof import('../en/exercises').exercises = {
 		name: 'Nome',
 		nameMissing: 'Dê um nome ao exercício.',
 		kind: 'Como é registrado',
-		kinds: { weight: 'Carga', reps: 'Repetições', time: 'Tempo' },
+		kinds: { weight: 'Carga e reps', reps: 'Repetições', time: 'Tempo' },
 		equipment: 'Equipamento',
 		noEquipment: 'Não definido',
 		mainMuscle: 'Músculo principal',
@@ -45,6 +45,7 @@ export const exercises: typeof import('../en/exercises').exercises = {
 		failed: 'Não foi possível salvar. Nada foi perdido: tente de novo.',
 	},
 	clear: (name) => `Limpar ${name}`,
+	clearSearch: 'Limpar busca',
 	all: 'Tudo',
 	groupNames: {
 		back: 'Costas',

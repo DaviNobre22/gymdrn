@@ -40,6 +40,8 @@ export const routines: typeof import('../en/routines').routines = {
 	weightEmpty: (reps) => `Última carga${NBSP}×${NBSP}${reps}`,
 	repsEmpty: (weight) => `${weight}${NBSP}×${NBSP}últimas reps`,
 	sheetHint: 'Deixe um número vazio para usar o da última vez.',
+	applyAllSets: 'Aplicar a todas as séries',
+	exerciseDetails: 'Detalhes do exercício',
 	moveUp: (name) => `Mover ${name} para cima`,
 	moveDown: (name) => `Mover ${name} para baixo`,
 	byAgent: ({ name, mine }) => `${mine.deleted ? 'Criada' : 'Alterada'} por ${name}`,

@@ -2,7 +2,7 @@ import { readSetting, readStored, removeSetting, writeSetting } from '#lib/stora
 
 export const REST_KEY = 'rest';
 export const LENGTH_KEY = 'restLength';
-export const LENGTHS = [60, 90, 120, 180] as const;
+export const LENGTHS = [60, 90, 120, 180, 240] as const;
 
 const DEFAULT_LENGTH = 120;
 const MAX_SECONDS = 3600;

@@ -241,6 +241,21 @@ export class RoutineEditor {
 		});
 	}
 
+	setAllNumbers(exerciseId: string, numbers: Numbers): Promise<Result> {
+		const plain = { weight: numbers.weight, reps: numbers.reps, seconds: numbers.seconds };
+		return this.#mutate((current) => {
+			const exIndex = current.exercises.findIndex((exercise) => exercise.exerciseId === exerciseId);
+			const target = current.exercises[exIndex];
+			if (!target || target.sets.length === 0) return 'failed';
+			const sets = target.sets.map((entry) => ({ kind: entry.kind, ...plain }));
+			const exercises = current.exercises.map((exercise, i) =>
+				i === exIndex ? { ...exercise, sets } : exercise,
+			);
+			// Keep a pending undo so saving an edit restores the Undo option.
+			return { exercises, nextUndo: this.#removed };
+		});
+	}
+
 	removeSet(exerciseId: string, index: number): Promise<Result> {
 		return this.#mutate((current) => {
 			const exIndex = current.exercises.findIndex((exercise) => exercise.exerciseId === exerciseId);
