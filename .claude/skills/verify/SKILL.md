@@ -54,7 +54,7 @@ localStorage.setItem('language', 'en');
 location.reload();
 ```
 
-The page title and the heading say "Workout". With no data it shows "Make your first routine".
+The page title and the heading say "Today", or "Workout" when a workout is under way. With no data it shows "Make your first routine". Workout is at `/workout`.
 
 ## 3. Drive
 
@@ -62,7 +62,7 @@ Use role and accessible name in `preview_act`, and never coordinates: `role=butt
 
 ### Log a workout
 
-1. Workout: button "Start workout" ("Start empty workout" once there are routines).
+1. Tab "Workout": button "Start workout" ("Start empty workout" once there are routines).
 2. Link "Add exercise". Type `Barbell Squat` in the searchbox "Search exercises", then press the item with exactly that name.
 3. In the region "Barbell Squat", group "Set 1": fill "Weight (kg)" with 60 and "Reps" with 5, then press "Done".
 4. **Works when** "Done" is pressed, the rest timer runs in the bar at the bottom, and both are still there after a reload.
@@ -72,7 +72,7 @@ Use role and accessible name in `preview_act`, and never coordinates: `role=butt
 
 ### Make a routine and start it
 
-1. Workout: link "New routine". Fill "Name", then "Continue".
+1. Tab "Workout": link "New routine". Fill "Name", then "Continue".
 2. Link "Add exercise", search, pick one. It goes back to the routine.
 3. "Save routine": "Routine saved." shows, and the routine's card has "Start <name>".
 4. **Works when** "Start <name>" opens a workout with that exercise.
@@ -81,7 +81,7 @@ Use role and accessible name in `preview_act`, and never coordinates: `role=butt
 
 ### Find an exercise
 
-1. Tab "Exercises", searchbox "Search exercises", type `bench`.
+1. Workout: link "Exercises" (at the top right), searchbox "Search exercises", type `bench`.
 2. **Works when** the list changes with each letter, and an exercise opens with its instructions.
 
 - **Traps:** only the rows near the screen are in the page, so an exercise that isn't in the snapshot may still be in the list.
@@ -99,7 +99,7 @@ Use role and accessible name in `preview_act`, and never coordinates: `role=butt
    bun run owner-code | Select-String 'Owner code'
    node node_modules/wrangler/bin/wrangler.js d1 execute gymdrn --local --persist-to '<run folder>\state' --file .wrangler/owner-code.sql
    ```
-2. Settings, "Backup and sync": type the code, "Sign in".
+2. Settings (the gear on Today), "Backup and sync": type the code, "Sign in".
 3. **Works when** it says "Everything is backed up" and "Last backed up ...".
 
 - **Traps:** with a workout under way it says "Everything else is backed up", because that one goes up when it is finished. During a workout, open `/settings/account` by its address.

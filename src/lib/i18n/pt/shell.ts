@@ -2,6 +2,7 @@ export const shell: typeof import('../en/shell').shell = {
 	navigation: 'Principal',
 	loading: 'Carregando',
 	tabs: {
+		today: 'Hoje',
 		workout: 'Treino',
 		nutrition: 'Nutrição',
 		exercises: 'Exercícios',

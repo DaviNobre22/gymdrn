@@ -2,14 +2,17 @@ import { chromium, expect, type Page, test } from '@playwright/test';
 import { scan } from './support/accessibility';
 
 const TABS = [
-	{ path: '/', en: 'Workout', pt: 'Treino' },
+	{ path: '/', en: 'Today', pt: 'Hoje' },
+	{ path: '/workout', en: 'Workout', pt: 'Treino' },
 	{ path: '/nutrition', en: 'Nutrition', pt: 'Nutrição' },
-	{ path: '/exercises', en: 'Exercises', pt: 'Exercícios' },
-	{ path: '/settings', en: 'Settings', pt: 'Ajustes' },
 ];
-/** Opens from a button on Workout, and Workout stays the open tab. */
-const HISTORY = { path: '/history', en: 'History', pt: 'Histórico' };
-const SCREENS = [...TABS, HISTORY];
+/** Each opens from a button on a tab, which stays the open one. */
+const INNER = [
+	{ path: '/exercises', en: 'Exercises', pt: 'Exercícios', tab: 'Workout' },
+	{ path: '/history', en: 'History', pt: 'Histórico', tab: 'Workout' },
+	{ path: '/settings', en: 'Settings', pt: 'Ajustes', tab: 'Today' },
+];
+const SCREENS = [...TABS, ...INNER];
 const LIGHT_BAR = /^#f/i;
 const DARK_BAR = /^#[01]/i;
 
@@ -71,21 +74,23 @@ test('every tab opens with no signal, by touch and by keyboard', async ({ page, 
 		await navigated();
 	}
 
-	await nav.getByRole('link', { name: 'Workout', exact: true }).tap();
-	await title(page, 'Workout');
-	await navigated();
 	const main = page.getByRole('main');
-	const history = main.getByRole('link', { name: 'History', exact: true });
-	for (const open of [() => history.tap(), () => history.press('Enter')]) {
-		await open();
-		await title(page, 'History');
-		expect(new URL(page.url()).pathname).toBe('/history');
-		await expect(page).toHaveTitle('History · gymdrn');
-		await expect(nav.locator('[aria-current="page"]')).toHaveText('Workout');
+	for (const { path, en, tab } of INNER) {
+		await nav.getByRole('link', { name: tab, exact: true }).tap();
+		await title(page, tab);
 		await navigated();
-		await main.getByRole('link', { name: 'Workout', exact: true }).tap();
-		await title(page, 'Workout');
-		await navigated();
+		const link = main.getByRole('link', { name: en, exact: true });
+		for (const open of [() => link.tap(), () => link.press('Enter')]) {
+			await open();
+			await title(page, en);
+			expect(new URL(page.url()).pathname).toBe(path);
+			await expect(page).toHaveTitle(`${en} · gymdrn`);
+			await expect(nav.locator('[aria-current="page"]')).toHaveText(tab);
+			await navigated();
+			await main.getByRole('link', { name: tab, exact: true }).tap();
+			await title(page, tab);
+			await navigated();
+		}
 	}
 
 	await page.goto('/any/deep/address');
@@ -175,12 +180,12 @@ test('the app font is there with no signal, and its digits line up', async ({ pa
 	await page.goto('/');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
-	await title(page, 'Workout');
+	await title(page, 'Today');
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('Network.clearBrowserCache');
 	await context.setOffline(true);
 	await page.reload();
-	await title(page, 'Workout');
+	await title(page, 'Today');
 
 	const { loaded, widths } = await page.evaluate(async () => {
 		await document.fonts.ready;
@@ -230,7 +235,7 @@ test.describe('before the app code runs', () => {
 					if (new URL(response.url()).pathname.endsWith('.js')) bodies.push(response.text());
 				});
 				await page.goto('/', { waitUntil: 'networkidle' });
-				await title(page, own === 'pt' ? 'Treino' : 'Workout');
+				await title(page, own === 'pt' ? 'Hoje' : 'Today');
 				await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${own}`));
 				const code = (await Promise.all(bodies)).join('\n');
 				for (const screen of SCREENS.slice(1)) {
@@ -302,12 +307,12 @@ test.describe('when the app code can not be loaded', () => {
 	});
 
 	test('a screen says so and offers to try again, instead of "not found"', async ({ page }) => {
-		await page.getByRole('link', { name: 'Exercises', exact: true }).tap();
+		await page.getByRole('link', { name: 'Nutrition', exact: true }).tap();
 		await title(page, 'Couldn’t open this screen');
 		await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 		await page.unroute('**/_app/**');
 		await page.getByRole('button', { name: 'Try again' }).tap();
-		await title(page, 'Exercises');
+		await title(page, 'Nutrition');
 	});
 
 	test('a language goes back to the one in use', async ({ page }) => {
@@ -459,7 +464,7 @@ test('the tab bar keeps its size where the browser shows a scrollbar', async ({ 
 test('a button that is not the main one is flat, with an edge only for who asks for one', async ({
 	page,
 }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	const look = () =>
 		page.getByRole('link', { name: 'History' }).evaluate((element) => {
 			const { boxShadow, borderTopWidth, borderTopStyle } = getComputedStyle(element);
@@ -475,7 +480,7 @@ test('a button that is not the main one is flat, with an edge only for who asks 
 test('a button keeps its strong edge when the phone asks for more contrast, pressed or not', async ({
 	page,
 }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.emulateMedia({ contrast: 'more' });
 	const start = page.getByRole('button', { name: 'Start workout' });
 	const edge = () => start.evaluate((element) => getComputedStyle(element).boxShadow);

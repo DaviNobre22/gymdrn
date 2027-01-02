@@ -9,16 +9,16 @@ let navEl: HTMLElement;
 onMount(() => takePlace(navEl));
 
 const baseTabs: { href: string; icon: IconName; label: () => string }[] = [
-	{ href: '/', icon: 'workout', label: () => i18n.messages.shell.tabs.workout },
+	{ href: '/', icon: 'today', label: () => i18n.messages.shell.tabs.today },
+	{ href: '/workout', icon: 'workout', label: () => i18n.messages.shell.tabs.workout },
 	{ href: '/nutrition', icon: 'nutrition', label: () => i18n.messages.shell.tabs.nutrition },
-	{ href: '/exercises', icon: 'exercises', label: () => i18n.messages.shell.tabs.exercises },
-	{ href: '/settings', icon: 'settings', label: () => i18n.messages.shell.tabs.settings },
 ];
 
 function isCurrent(href: string): boolean {
 	const path = page.url.pathname;
 	const within = (screen: string) => path === screen || path.startsWith(`${screen}/`);
-	if (href === '/') return path === '/' || within('/routines') || within('/history');
+	if (href === '/') return path === '/' || within('/settings');
+	if (href === '/workout') return [href, '/routines', '/history', '/exercises'].some(within);
 	return within(href);
 }
 

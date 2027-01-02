@@ -30,7 +30,7 @@ async function saved(page: Page) {
 }
 
 async function begin(page: Page, called = 'Legs B') {
-	await page.goto('/');
+	await page.goto('/workout');
 	await link(page, 'New routine').tap();
 	await title(page, 'New routine');
 	await name(page).fill(called);
@@ -85,7 +85,7 @@ async function neverAnswer(page: Page) {
 test('a routine is made in one place, without the main bar, until it is saved', async ({
 	page,
 }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(mainBar(page)).toBeVisible();
 	await link(page, 'New routine').tap();
 	await title(page, 'New routine');
@@ -132,7 +132,7 @@ test('a routine is made in one place, without the main bar, until it is saved', 
 });
 
 test('the bar of the new routine has the place and size of the main bar', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	const before = await mainBar(page).boundingBox();
 	await begin(page);
 	await still(page);
@@ -159,7 +159,7 @@ test('an unfinished routine is still there after the app is closed', async ({ ba
 		await expect(mainBar(page)).toHaveCount(0);
 
 		({ page } = await phone.open());
-		await page.goto('/');
+		await page.goto('/workout');
 		await expect(button(page, 'Start workout')).toBeVisible();
 		await expect(link(page, 'New routine')).toHaveCount(0);
 		await page
@@ -182,7 +182,7 @@ test('an unfinished routine is still there after the app is closed', async ({ ba
 });
 
 test('discarding asks first, and leaves nothing', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/workout');
 	await link(page, 'New routine').tap();
 	await name(page).fill('Legs B');
 	// Nothing was saved yet, so there is nothing to ask.
@@ -251,7 +251,7 @@ test('going back never opens the form of an exercise for a finished routine', as
 		// Every step of the way back, up to where the flow began.
 		for (let step = 0; step < 4; step++) {
 			await page.goBack();
-			await expect(page).toHaveURL('/');
+			await expect(page).toHaveURL('/workout');
 			await title(page, 'Workout');
 			await expect(mainBar(page)).toBeVisible();
 		}
@@ -344,7 +344,7 @@ test('an unfinished routine takes the place of a new one, also next to other rou
 	await still(page);
 	const before = await link(page, 'New routine').boundingBox();
 	await begin(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	await expect(button(page, 'Start Push A')).toBeVisible();
 	await expect(link(page, 'New routine')).toHaveCount(0);
 	await still(page);
@@ -373,7 +373,7 @@ test('the name of an unfinished routine takes one line, however long it is', asy
 		const heights: (number | undefined)[] = [];
 		for (const called of ['Legs B', long]) {
 			await begin(page, called);
-			await page.goto('/');
+			await page.goto('/workout');
 			await still(page);
 			heights.push(await height(called));
 			await link(page, `Continue making ${called}`).tap();
@@ -389,7 +389,7 @@ test('the name of an unfinished routine takes one line, however long it is', asy
 test('with a workout under way, "Routine saved." is not told after it ends', async ({ page }) => {
 	await begin(page);
 	await add(page, 'Barbell Squat');
-	await page.goto('/');
+	await page.goto('/workout');
 	await button(page, 'Start workout').tap();
 	await expect(link(page, 'Add exercise').or(button(page, 'Finish')).first()).toBeVisible();
 	await page.goto('/routines/draft');
@@ -534,7 +534,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 				await check('question');
 				await page.keyboard.press('Escape');
 				await closed(page);
-				await page.goto('/');
+				await page.goto('/workout');
 				await expect(main(page).locator('a[href="/routines/draft"]')).toBeVisible();
 				await check('start');
 			});

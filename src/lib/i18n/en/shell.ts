@@ -2,6 +2,7 @@ export const shell = {
 	navigation: 'Main',
 	loading: 'Loading',
 	tabs: {
+		today: 'Today',
 		workout: 'Workout',
 		nutrition: 'Nutrition',
 		exercises: 'Exercises',

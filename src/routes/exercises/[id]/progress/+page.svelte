@@ -87,7 +87,7 @@ const progress = $derived(progressOf(sets, exercise.kind));
 const newestPoints = $derived(progress ? [...progress.points].reverse() : []);
 
 function workoutHref(workoutId: string): string {
-	return workoutId === openWorkoutId ? '/' : `/history/${encodeURIComponent(workoutId)}`;
+	return workoutId === openWorkoutId ? '/workout' : `/history/${encodeURIComponent(workoutId)}`;
 }
 
 function recordHeadline(record: PersonalRecord): string {

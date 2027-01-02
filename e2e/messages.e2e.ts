@@ -122,7 +122,7 @@ const squats = (page: Page) => main(page).getByRole('region', { name: 'Barbell S
 const SCREENS = [
 	{
 		name: 'the open workout',
-		path: '/',
+		path: '/workout',
 		sets: (page: Page) => squats(page).getByRole('button', { name: /^Options for set/ }),
 	},
 	{
@@ -320,10 +320,10 @@ test.describe('with motion', () => {
 		await deletePast(page);
 		await expect(page.getByRole('status')).toHaveText('Workout deleted.');
 		await still(page);
-		const frames = await record(page, () => tab(page, 'Settings').tap(), 600);
+		const frames = await record(page, () => tab(page, 'Nutrition').tap(), 600);
 		expectLeaves(frames, 'Workout deleted.');
 		const last = only(frames, 'Workout deleted.').at(-1);
-		expect(frames.find(({ path }) => path === '/settings')?.at).toBeLessThan(last?.at ?? 0);
+		expect(frames.find(({ path }) => path === '/nutrition')?.at).toBeLessThan(last?.at ?? 0);
 		expect(Math.max(...frames.map(({ screens }) => screens))).toBe(1);
 		// The copy that fades out is not for a screen reader, and doesn't stay.
 		expect(await page.locator('body').getByText('Workout deleted.').count()).toBe(0);
@@ -352,14 +352,14 @@ test.describe('with motion', () => {
 				const message = document.querySelector('main .message.open > *');
 				const opacity = Number(message && getComputedStyle(message).opacity);
 				const there = location.pathname === '/history' && opacity > 0.05 && opacity < 0.7;
-				if (there) document.querySelector<HTMLElement>('nav a[href="/settings"]')?.click();
+				if (there) (document.querySelector('nav a[href="/nutrition"]') as HTMLElement).click();
 				else requestAnimationFrame(look);
 			};
 			requestAnimationFrame(look);
 		});
 		const frames = await record(page, () => deletePast(page), 900);
 		const left = only(
-			frames.filter(({ path }) => path === '/settings'),
+			frames.filter(({ path }) => path === '/nutrition'),
 			'Workout deleted.',
 		);
 		expect(partly(left).length).toBeGreaterThan(0);
@@ -377,17 +377,17 @@ test.describe('with motion', () => {
 		await endRestIn(page, 200);
 		await expect(page.getByRole('complementary', { name: 'Rest over' })).toBeVisible();
 		await still(page);
-		const frames = await record(page, () => tab(page, 'Settings').tap(), 600);
+		const frames = await record(page, () => tab(page, 'Nutrition').tap(), 600);
 		expectLeaves(frames, 'Rest over');
 	});
 
 	test('"Rest over" comes and goes smoothly', async ({ page }) => {
 		await seed(page);
 		await page.goto('/history');
-		await expect(tab(page, 'Settings')).toBeVisible();
+		await expect(tab(page, 'Nutrition')).toBeVisible();
 		const arriving = await record(page, () => endRestIn(page, 300), 1000);
 		expectArrives(only(arriving, 'Rest over'));
-		const leaving = await record(page, () => tab(page, 'Settings').tap(), 600);
+		const leaving = await record(page, () => tab(page, 'Nutrition').tap(), 600);
 		expectLeaves(leaving, 'Rest over');
 	});
 
@@ -439,7 +439,7 @@ test.describe('with motion', () => {
 
 	test('starting a workout turns the tab bar into the Dock', async ({ page }) => {
 		await seed(page, { open: false });
-		await page.goto('/');
+		await page.goto('/workout');
 		const start = page.getByRole('button', { name: 'Start empty workout' });
 		await expect(start).toBeVisible();
 		expectSwap(await record(page, () => start.tap(), 700), 'section');
@@ -469,7 +469,7 @@ test.describe('with motion', () => {
 		test(`on opening ${open ? 'the Dock' : 'the tab bar'} shows at once`, async ({ page }) => {
 			await seed(page, { open });
 			// The first time ever, reading may take so long that the tab bar comes to help.
-			await page.goto('/');
+			await page.goto('/workout');
 			await expect(page.locator('nav.glass, section.glass')).toBeVisible();
 			await page.addInitScript(() => {
 				window.seen = [];
@@ -497,7 +497,7 @@ test.describe('with motion', () => {
 		const [place] = SCREENS;
 		if (!place) throw new Error('No screen');
 		await seed(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		await remove(page, place);
 		await expect(undo(page)).toBeVisible();
 		await page.getByRole('button', { name: 'Go to another screen' }).tap();
@@ -567,7 +567,7 @@ test.describe('with motion', () => {
 
 	test('the bar of a new routine comes and goes smoothly', async ({ page }) => {
 		await seed(page, { open: false });
-		await page.goto('/');
+		await page.goto('/workout');
 		const link = (name: string) => main(page).getByRole('link', { name, exact: true });
 		await expect(link('New routine')).toBeVisible();
 		expectBarLeaves(await record(page, () => link('New routine').tap(), 700), 'nav');
@@ -592,7 +592,7 @@ test.describe('with motion', () => {
 
 	test('the bar of a new routine answers a tap while it arrives', async ({ page }) => {
 		await seed(page, { open: false });
-		await page.goto('/');
+		await page.goto('/workout');
 		// From a screen with a bar: on opening the app, bars don't arrive.
 		await main(page).getByRole('link', { name: 'New routine', exact: true }).tap();
 		await page.getByRole('textbox', { name: 'Name' }).fill('Legs B');

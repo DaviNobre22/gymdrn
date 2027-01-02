@@ -92,7 +92,7 @@ onMount(() => {
 
 // After the navigation, which would otherwise undo the scroll and the focus.
 afterNavigate(async ({ from, to }) => {
-	if (to?.url.pathname !== '/') return;
+	if (to?.url.pathname !== '/workout') return;
 	// Still here from before, so it wasn't read when it was built.
 	if (from?.url.pathname === '/workout/add') void workoutStore.load();
 	routineNotice = takeRoutineNotice() ?? routineNotice;
@@ -108,7 +108,7 @@ afterNavigate(async ({ from, to }) => {
 });
 
 beforeNavigate(({ to }) => {
-	if (to?.url.pathname !== '/') {
+	if (to?.url.pathname !== '/workout') {
 		workoutStore.dismissSavedNotice();
 		workoutStore.dismissProblem();
 		routineNotice = null;
@@ -301,9 +301,13 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 				</Button>
 			</div>
 		{:else if workoutStore.loaded}
-			<Button variant="quiet" icon href="/history" aria-label={i18n.messages.shell.tabs.history}>
-				<Icon name="history" />
-			</Button>
+			<div class="flex items-center gap-2">
+				{#each ['exercises', 'history'] as const as tab (tab)}
+					<Button variant="quiet" icon href="/{tab}" aria-label={i18n.messages.shell.tabs[tab]}>
+						<Icon name={tab} />
+					</Button>
+				{/each}
+			</div>
 		{/if}
 	{/snippet}
 
@@ -376,8 +380,12 @@ function focusSetField(exerciseId: string, setId: string, field: SetField): void
 			<div class="flex flex-col gap-3">
 				<p class="-mt-2 text-base text-ink-2">{w.staysOpen}</p>
 				<div class="flex flex-col divide-y divide-line overflow-hidden rounded-control bg-fill">
-					{#each ['nutrition', 'exercises', 'history', 'settings'] as const as tab (tab)}
-						<Button variant="row" href="/{tab}" onclick={() => navSheet?.close()}>
+					{#each ['today', 'nutrition', 'exercises', 'history', 'settings'] as const as tab (tab)}
+						<Button
+							variant="row"
+							href={tab === 'today' ? '/' : `/${tab}`}
+							onclick={() => navSheet?.close()}
+						>
 							<Icon name={tab} />
 							{i18n.messages.shell.tabs[tab]}
 						</Button>

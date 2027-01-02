@@ -183,7 +183,7 @@ $effect(() => {
 
 $effect(() => {
 	if (isDraft && editor?.status === 'missing') {
-		void goto('/', { replaceState: true });
+		void goto('/workout', { replaceState: true });
 	}
 });
 
@@ -439,7 +439,7 @@ async function handleUndoAgent(): Promise<void> {
 	else if (current.status === 'deleted') {
 		undoTimer.stop();
 		markRoutineNotice('deleted');
-		await goto('/', { replaceState: true });
+		await goto('/workout', { replaceState: true });
 	} else {
 		hideUndo();
 		clearProblem();
@@ -480,7 +480,7 @@ async function handleDelete(): Promise<Result> {
 	if (result === 'saved') {
 		undoTimer.stop();
 		markRoutineNotice('deleted');
-		await goto('/', { replaceState: true });
+		await goto('/workout', { replaceState: true });
 	} else if (result === 'changed') changedProblem();
 	return result;
 }
@@ -496,7 +496,7 @@ async function handleSaveDraft(): Promise<void> {
 	if (result === 'saved') {
 		undoTimer.stop();
 		markRoutineNotice('saved');
-		await goto('/', { replaceState: true });
+		await goto('/workout', { replaceState: true });
 	} else if (result === 'changed') {
 		finishing = false;
 		hideUndo();
@@ -517,7 +517,7 @@ async function handleDiscardDraft(): Promise<Result> {
 	if (run !== generation) return result;
 	if (result === 'saved') {
 		undoTimer.stop();
-		await goto('/', { replaceState: true });
+		await goto('/workout', { replaceState: true });
 	} else if (result === 'changed') {
 		hideUndo();
 		if (current.status !== 'missing') changedProblem();
@@ -541,7 +541,7 @@ async function handleStart(): Promise<void> {
 	// Saved but not read back: that screen says so and can try again.
 	if (ok || workoutStore.status === 'failed') {
 		if (ok) markRoutineStarted();
-		await goto('/');
+		await goto('/workout');
 	} else {
 		starting = false;
 		if (workoutStore.actionError === 'startFailed') pageError = { kind: 'startFailed' };
@@ -562,7 +562,7 @@ async function handleStart(): Promise<void> {
 	<Button variant="quiet" class="dismiss" onclick={() => (pageError = null)}>{w.dismiss}</Button>
 {/snippet}
 
-<Screen {title} back={isDraft ? undefined : { href: '/', label: w.back }}>
+<Screen {title} back={isDraft ? undefined : { href: '/workout', label: w.back }}>
 	{#snippet action()}
 		{#if editor?.status === 'ready' && exercisesById}
 			<Button
@@ -607,7 +607,7 @@ async function handleStart(): Promise<void> {
 	{:else if editor.status === 'missing'}
 		<div class="flex flex-col items-start gap-4">
 			<p class="text-base text-ink-2">{r.missing}</p>
-			<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
+			<Button variant="quiet" href="/workout">{i18n.messages.shell.notFound.home}</Button>
 		</div>
 	{:else if editor.status === 'ready' && editor.routine}
 		<div class="flex flex-col gap-6">
@@ -631,7 +631,7 @@ async function handleStart(): Promise<void> {
 					{showStarting ? r.starting : r.start(editor.routine.name)}
 				</Button>
 			{:else if !isDraft && (workoutStore.status === 'open' || workoutStore.status === 'failed')}
-				<Button variant="quiet" href="/" class="w-full">{r.workoutOpen}</Button>
+				<Button variant="quiet" href="/workout" class="w-full">{r.workoutOpen}</Button>
 			{/if}
 
 			{#if exerciseGroups.length === 0}

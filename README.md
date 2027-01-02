@@ -18,6 +18,7 @@ The owner and a few friends who already train and want to log their workouts. Ac
 
 ## MVP scope
 
+- **Today:** the app opens on what is left to do: the next workout, the kcal and protein left, and the next meal. During a workout it opens there instead.
 - **Log a workout:** add exercises and sets, and mark each set as done. A set is weight and reps, reps only, or time, depending on the exercise.
 - **Last time's numbers:** each set shows what you did in the previous workout.
 - **Rest timer:** starts when you finish a set. It can send a notification when the rest ends, also with the phone locked.

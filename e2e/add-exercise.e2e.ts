@@ -53,7 +53,7 @@ const middle = (times: number[]) => [...times].sort((a, b) => a - b)[times.lengt
 
 test('adding an exercise is quick, with 5 years of workouts', async ({ page, context }) => {
 	test.setTimeout(60_000);
-	await page.goto('/');
+	await page.goto('/workout');
 	await seedFiveYears(page);
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
@@ -88,7 +88,7 @@ test('adding an exercise is quick, with 5 years of workouts', async ({ page, con
 
 /** Six finished workouts, legs last, and none under way. */
 async function addHistory(page: Page) {
-	await page.goto('/');
+	await page.goto('/workout');
 	await addDatabase(page);
 	await page.evaluate(async () => {
 		const push = ['Barbell_Bench_Press_-_Medium_Grip', 'Side_Lateral_Raise', 'Triceps_Pushdown'];

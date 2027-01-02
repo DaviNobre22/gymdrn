@@ -419,7 +419,7 @@ test('the list loads apart from the instructions, and both work offline', async 
 			loaded.push(body.includes('Lie back on a flat bench') ? 'instructions' : 'list');
 		}
 	});
-	await page.goto('/', { waitUntil: 'networkidle' });
+	await page.goto('/workout', { waitUntil: 'networkidle' });
 	expect(loaded).toEqual([]);
 	await openLibrary(page);
 	await page.waitForLoadState('networkidle');

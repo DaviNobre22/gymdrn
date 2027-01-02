@@ -30,7 +30,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 	test(`a set turns green smoothly, and back (${reducedMotion})`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion });
 		await seed(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		const done = page.getByRole('main').getByRole('button', { name: 'Done', exact: true }).first();
 		await expect(done).toBeVisible();
 		await still(page);
@@ -65,7 +65,7 @@ for (const media of [
 	test(`the current set has a number of its own colour, and no box (${look})`, async ({ page }) => {
 		await page.emulateMedia(media);
 		await seed(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		await expect(page.locator('main fieldset').first()).toBeVisible();
 		await still(page);
 		const rows = await page.locator('main fieldset').evaluateAll((all) =>
@@ -120,7 +120,7 @@ const bandsOfDoneSets = () => {
 
 test('done sets share one green band, larger than their controls', async ({ page }) => {
 	await seed(page);
-	await page.goto('/');
+	await page.goto('/workout');
 	const exercise = page.locator('main section').first();
 	const done = exercise.getByRole('button', { name: 'Done', exact: true });
 	await expect(done.first()).toBeVisible();
@@ -149,7 +149,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 	test(`the bands of two sets join and part smoothly (${reducedMotion})`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion });
 		await seed(page);
-		await page.goto('/');
+		await page.goto('/workout');
 		const done = page.getByRole('main').getByRole('button', { name: 'Done', exact: true });
 		await done.first().tap();
 		await expect(done.first()).toHaveAttribute('aria-pressed', 'true');
@@ -174,7 +174,7 @@ async function prepareSlowReads(page: Page) {
 				const ms = Number(document.documentElement.dataset.slow ?? 0);
 				// A read that others follow in the same transaction can't wait: it would end.
 				const { result } = event.target as IDBRequest;
-				if (ms && (Array.isArray(result) || !location.pathname.startsWith('/workout')))
+				if (ms && (Array.isArray(result) || !location.pathname.startsWith('/workout/')))
 					setTimeout(() => call(event), ms);
 				else call(event);
 			};
@@ -217,13 +217,13 @@ const lookAtLoading = () => {
 const LOADING = [
 	{
 		name: 'the history',
-		from: '/',
+		from: '/workout',
 		to: '/history',
 		content: 'main a[href="/history/past"]',
 	},
 	{ name: 'a past workout', from: '/history', to: '/history/past', content: 'main section h2' },
-	{ name: 'a routine', from: '/', to: '/routines/routine', content: 'main section h2' },
-	{ name: 'the exercises', from: '/settings', to: '/exercises', content: 'main li' },
+	{ name: 'a routine', from: '/workout', to: '/routines/routine', content: 'main section h2' },
+	{ name: 'the exercises', from: '/workout', to: '/exercises', content: 'main li' },
 ];
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
@@ -312,7 +312,7 @@ test('grey shapes leave as faint as they were', async ({ page }) => {
 for (const { to, content, open, ms } of [
 	{ to: '/routines/routine/add', content: 'main li', open: false, ms: 400 },
 	{ to: '/workout/add', content: 'main li', open: true, ms: 400 },
-	{ to: '/', content: '[data-start]', open: false, ms: 400 },
+	{ to: '/workout', content: '[data-start]', open: false, ms: 400 },
 	{ to: '/exercises/new?routine=draft', content: 'main input', open: false, ms: 400 },
 ]) {
 	test(`${to} is never blank while it loads in steps`, async ({ page }) => {
@@ -361,6 +361,14 @@ for (const { to, content, open, ms } of [
 	});
 }
 
+/** Leaves as a tap on a link would. Settings has no grey shapes of its own, and every tab does. */
+const toSettings = (page: Page) =>
+	page.evaluate(() => {
+		const link = Object.assign(document.createElement('a'), { href: '/settings' });
+		document.body.append(link);
+		link.click();
+	});
+
 for (const loaded of [true, false]) {
 	test(`grey shapes are forgotten once gone, ${loaded ? 'replaced' : 'left'}`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -383,7 +391,7 @@ for (const loaded of [true, false]) {
 			await openSlowly(page, '/history', content, loaded ? 250 : 5000);
 			await expect(page.locator('main [data-skeleton]')).toBeVisible();
 			if (loaded) await expect(page.locator(content)).toBeVisible();
-			await page.locator('nav a[href="/settings"]').tap();
+			await toSettings(page);
 			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 		}
 		await page.waitForTimeout(MOST_MS);
@@ -408,9 +416,7 @@ test('grey shapes go with their screen when it is left', async ({ page }) => {
 	await seed(page, { open: false });
 	await openSlowly(page, '/history', 'main h1', 3000);
 	await expect(page.locator('[data-skeleton]')).toBeVisible();
-	const frames = await framesOf(page, lookAtLoading, () =>
-		page.locator('nav a[href="/settings"]').tap(),
-	);
+	const frames = await framesOf(page, lookAtLoading, () => toSettings(page));
 	const after = frames.filter(({ path }) => path === '/settings');
 	expect(after.length).toBeGreaterThan(5);
 	// From the second frame: the address can change just before the screen does.
@@ -428,7 +434,7 @@ test('grey shapes that are still coming in leave from where they are', async ({ 
 	});
 	await prepareSlowReads(page);
 	await seed(page, { open: false });
-	await page.goto('/');
+	await page.goto('/workout');
 	const link = page.locator('a[href="/history"]').first();
 	await expect(link).toBeVisible();
 	await page.evaluate(() => {
@@ -443,7 +449,7 @@ test('grey shapes that are still coming in leave from where they are', async ({ 
 });
 
 const QUESTIONS = [
-	{ path: '/', opener: 'Finish', ask: 'Discard workout', confirm: 'Yes, discard it' },
+	{ path: '/workout', opener: 'Finish', ask: 'Discard workout', confirm: 'Yes, discard it' },
 	{
 		path: '/history/past',
 		opener: 'Workout options',
@@ -490,7 +496,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 			await page.emulateMedia({ reducedMotion });
 			await seed(page);
 			await page.goto(path);
-			if (path === '/') {
+			if (path === '/workout') {
 				await page.getByRole('button', { name: 'Done', exact: true }).first().tap();
 			}
 			await page.getByRole('button', { name: opener, exact: true }).tap();

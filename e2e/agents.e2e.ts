@@ -65,7 +65,7 @@ test('a browser that has gymdrn installed shows the page too, with the same numb
 	request,
 }) => {
 	await phoneOf(request);
-	await page.goto('/');
+	await page.goto('/workout');
 	await page.evaluate(() => navigator.serviceWorker.ready);
 	await page.reload();
 	expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);

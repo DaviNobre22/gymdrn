@@ -44,7 +44,7 @@ $effect(() => {
 
 $effect(() => {
 	if (isDraft && editor?.status === 'missing') {
-		void goto('/', { replaceState: true });
+		void goto('/workout', { replaceState: true });
 	}
 });
 
@@ -99,10 +99,10 @@ async function handleSelect(exercises: readonly Exercise[]): Promise<void> {
 		{/if}
 	</Screen>
 {:else if editor.status === 'missing'}
-	<Screen title={w.addExerciseTitle} back={{ href: '/', label: w.back }}>
+	<Screen title={w.addExerciseTitle} back={{ href: '/workout', label: w.back }}>
 		<div class="flex flex-col items-start gap-4">
 			<p class="text-base text-ink-2">{r.missing}</p>
-			<Button variant="quiet" href="/">{i18n.messages.shell.notFound.home}</Button>
+			<Button variant="quiet" href="/workout">{i18n.messages.shell.notFound.home}</Button>
 		</div>
 	</Screen>
 {:else}

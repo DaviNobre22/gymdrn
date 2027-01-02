@@ -46,7 +46,7 @@ async function turnedOn(page: Page, context: BrowserContext) {
 
 /** Marks the first of 3 sets as done. */
 async function rest(page: Page, open = true) {
-	if (open) await page.goto('/');
+	if (open) await page.goto('/workout');
 	await page.getByRole('button', { name: 'Start workout' }).tap();
 	await page.getByRole('link', { name: 'Add exercise' }).tap();
 	await page.getByRole('searchbox', { name: 'Search exercises' }).fill('Pullups');
