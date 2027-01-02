@@ -5,22 +5,23 @@ import {
 	type Database,
 	OPEN,
 	type Removals,
-	type Routine,
 	type Seen,
-	type Stamps,
 	type Store,
 	type Table,
 	type Tables,
 	type Workout,
 	type WorkoutSet,
 } from './types';
+import {
+	assertNoConflict,
+	assertValidNumbers,
+	newId,
+	storesForWrite,
+	track,
+	writeChanges,
+} from './write';
 
-const TABLES: readonly Table[] = ['workouts', 'sets', 'routines', 'customExercises'];
-
-/** An id made on the phone, unique across phones. */
-export function newId(): string {
-	return crypto.randomUUID();
-}
+export { newId };
 
 function getErrorName(error: unknown): string | undefined {
 	return typeof error === 'object' &&
@@ -31,52 +32,46 @@ function getErrorName(error: unknown): string | undefined {
 		: undefined;
 }
 
-/** Prevents unhandled rejections on requests aborted when a write fails. */
-function track<T>(promise: Promise<T>): Promise<T> {
-	promise.catch(() => {});
-	return promise;
-}
-
-function nextUpdatedAt(now: number, previous: number | undefined): number {
-	return previous === undefined ? now : Math.max(now, previous + 1);
-}
-
-/** Workouts saved before sync existed have none. */
-function namedAt(workout: Workout): number {
-	return workout.namedAt ?? workout.updatedAt;
-}
-
-function assertValidNumbers(put: Changes): void {
-	const numbers = [
-		...(put.workouts ?? []).flatMap((w) => [w.startedAt, w.finishedAt]),
-		...(put.sets ?? []).flatMap((s) => [s.weight, s.reps, s.seconds, s.order, s.doneAt]),
-	];
-	if (numbers.some((value) => value !== null && !Number.isFinite(value))) {
-		throw new Error('Invalid number');
+function abortQuietly(tx: { abort(): void }): void {
+	try {
+		tx.abort();
+	} catch {
+		// Already aborting or finished.
 	}
 }
 
-function assertNoConflict(put: Changes, remove: Removals): void {
-	for (const table of TABLES) {
-		const removed = new Set(remove[table]);
-		const both = put[table]?.find((record) => removed.has(record.id));
-		if (both) throw new Error(`Cannot both put and remove ${table} record ${both.id}`);
-	}
-	const removedWorkouts = new Set(remove.workouts);
-	const orphan = put.sets?.find((set) => removedWorkouts.has(set.workoutId));
-	if (orphan) {
-		throw new Error(`Cannot put set ${orphan.id} while removing workout ${orphan.workoutId}`);
-	}
+/** Why a transaction really failed: its requests only say that it was aborted. */
+function causeOf(error: unknown, txError: DOMException | null): unknown {
+	const aborted = getErrorName(error) === 'AbortError';
+	return aborted && txError && txError.name !== 'AbortError' ? txError : error;
 }
 
-function storesForWrite(put: Changes, remove: Removals): Table[] {
-	const stores = new Set<Table>();
-	for (const table of TABLES) {
-		if (put[table]?.length || remove[table]?.length) stores.add(table);
+async function isFinished(
+	tx: IDBPTransaction<unknown, Store[], 'readonly'>,
+	workoutId: string,
+): Promise<boolean> {
+	const workout = (await tx.objectStore('workouts').get(workoutId)) as Workout | undefined;
+	return workout !== undefined && workout.deletedAt === null && workout.finishedAt !== OPEN;
+}
+
+/** The last finished workout that has a done set of the exercise. */
+async function lastWorkoutWith(
+	tx: IDBPTransaction<unknown, Store[], 'readonly'>,
+	exerciseId: string,
+): Promise<string | undefined> {
+	const range = IDBKeyRange.bound([exerciseId], [exerciseId, []]);
+	const checked = new Map<string, boolean>();
+	let cursor = await tx.objectStore('sets').index('byExercise').openCursor(range, 'prev');
+	while (cursor) {
+		const { workoutId, deletedAt, doneAt } = cursor.value as WorkoutSet;
+		if (deletedAt === null && doneAt !== null) {
+			const finished = checked.get(workoutId) ?? (await isFinished(tx, workoutId));
+			if (finished) return workoutId;
+			checked.set(workoutId, finished);
+		}
+		cursor = await cursor.continue();
 	}
-	if (remove.workouts?.length) stores.add('sets');
-	if (put.sets?.length) stores.add('workouts');
-	return [...stores];
+	return undefined;
 }
 
 export async function openDatabase(
@@ -105,11 +100,7 @@ export async function openDatabase(
 				})().catch((error: unknown) => {
 					migrationFailed = true;
 					migrationError = error;
-					try {
-						tx.abort();
-					} catch {
-						// Already aborting or finished.
-					}
+					abortQuietly(tx);
 				});
 			},
 			blocked(currentVersion, blockedVersion) {
@@ -178,7 +169,20 @@ export async function openDatabase(
 		}
 	}
 
-	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
+	function begin<M extends IDBTransactionMode>(
+		db: IDBPDatabase<unknown>,
+		stores: Store[],
+		mode: M,
+		options?: IDBTransactionOptions,
+	): IDBPTransaction<unknown, Store[], M> {
+		try {
+			return db.transaction(stores, mode, options) as IDBPTransaction<unknown, Store[], M>;
+		} catch (error) {
+			if (getErrorName(error) === 'UnknownError') dropConnection(db);
+			throw error;
+		}
+	}
+
 	async function openTransaction<M extends IDBTransactionMode>(
 		stores: Store[],
 		mode: M,
@@ -186,26 +190,15 @@ export async function openDatabase(
 	): Promise<{ db: IDBPDatabase<unknown>; tx: IDBPTransaction<unknown, Store[], M> }> {
 		const db = await getConnection();
 		try {
-			const tx = db.transaction(stores, mode, options) as IDBPTransaction<unknown, Store[], M>;
-			return { db, tx };
+			return { db, tx: begin(db, stores, mode, options) };
 		} catch (error) {
-			if (closed || getErrorName(error) !== 'InvalidStateError') {
-				if (getErrorName(error) === 'UnknownError') dropConnection(db);
-				throw error;
-			}
+			if (closed || getErrorName(error) !== 'InvalidStateError') throw error;
 			dropConnection(db);
-			const fresh = await getConnection();
-			try {
-				const tx = fresh.transaction(stores, mode, options) as IDBPTransaction<unknown, Store[], M>;
-				return { db: fresh, tx };
-			} catch (retryError) {
-				if (getErrorName(retryError) === 'UnknownError') dropConnection(fresh);
-				throw retryError;
-			}
 		}
+		const fresh = await getConnection();
+		return { db: fresh, tx: begin(fresh, stores, mode, options) };
 	}
 
-	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 	async function withTransaction<M extends 'readonly' | 'readwrite', T>(
 		stores: Store[],
 		mode: M,
@@ -219,18 +212,10 @@ export async function openDatabase(
 		} catch (error) {
 			const txError = tx.error;
 			if (tx.mode === 'readwrite') {
-				try {
-					tx.abort();
-				} catch {
-					// Already aborting or finished.
-				}
+				abortQuietly(tx);
 				await done.catch(() => {});
 			}
-			const specificError = txError ?? tx.error;
-			const cause =
-				getErrorName(error) === 'AbortError' && specificError && specificError.name !== 'AbortError'
-					? specificError
-					: error;
+			const cause = causeOf(error, txError ?? tx.error);
 			if (getErrorName(cause) === 'UnknownError') dropConnection(db);
 			throw cause;
 		}
@@ -259,174 +244,7 @@ export async function openDatabase(
 				[...new Set(stores)],
 				'readwrite',
 				{ durability: 'strict' },
-				// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
-				async (tx, done) => {
-					let base: Workout | undefined;
-					if (seen) {
-						const row = (await tx.objectStore(seenTable).get(seen.id)) as Workout | undefined;
-						if (
-							!row ||
-							row.deletedAt !== null ||
-							row.updatedAt !== seen.updatedAt ||
-							row.received !== seen.received
-						) {
-							const error = new Error(`${seen.id} changed since it was read`);
-							error.name = 'StaleError';
-							throw error;
-						}
-						if (!seen.table) base = row;
-					}
-
-					if (putCopy.sets?.length) {
-						const restoredWorkouts = new Set(putCopy.workouts?.map((w) => w.id));
-						const checkIds = new Set<string>();
-						for (const set of putCopy.sets) {
-							if (!restoredWorkouts.has(set.workoutId)) checkIds.add(set.workoutId);
-						}
-						if (checkIds.size > 0) {
-							const workoutStore = tx.objectStore('workouts');
-							const ids = [...checkIds];
-							const rows = (await Promise.all(ids.map((id) => track(workoutStore.get(id))))) as (
-								| Workout
-								| undefined
-							)[];
-							for (let i = 0; i < rows.length; i++) {
-								const row = rows[i];
-								if (row && row.deletedAt !== null) {
-									throw new Error(`Cannot put set into removed workout ${ids[i]}`);
-								}
-							}
-						}
-					}
-
-					const now = Date.now();
-					const writes: Promise<unknown>[] = [];
-					const dirty = new Map<string, [string, string]>();
-					const mark = (kind: Exclude<Table, 'sets'>, id: string) => {
-						dirty.set(`${kind}\0${id}`, [kind, id]);
-					};
-					const restoredWorkoutIds: string[] = [];
-					const savedSetIds = new Set(putCopy.sets?.map((s) => s.id));
-
-					for (const table of TABLES) {
-						const records = putCopy[table];
-						if (!records?.length) continue;
-						const store = tx.objectStore(table);
-						const previous = (await Promise.all(
-							records.map((record) => track(store.get(record.id))),
-						)) as (Stamps | undefined)[];
-						const seenIds = new Map<string, number>();
-
-						for (let i = 0; i < records.length; i++) {
-							const record = records[i];
-							if (!record) continue;
-							const prev = previous[i];
-							const prevUpdatedAt = seenIds.get(record.id) ?? prev?.updatedAt;
-							const updatedAt = nextUpdatedAt(now, prevUpdatedAt);
-							seenIds.set(record.id, updatedAt);
-							const received = (prev as Routine | undefined)?.received;
-							const next = { ...record, updatedAt, deletedAt: null, ...(received && { received }) };
-							if (table === 'routines') {
-								const [row, old] = [next as Routine, prev as Routine | undefined];
-								const orderedAt = old && (old.orderedAt ?? old.updatedAt);
-								if (old && seen?.table) row.order = old.order;
-								row.orderedAt =
-									old?.order === row.order ? orderedAt : nextUpdatedAt(now, orderedAt);
-							} else if (table === 'workouts') {
-								const [row, old] = [next as Workout, prev as Workout | undefined];
-								const at = old && namedAt(old);
-								row.namedAt = old?.name === row.name ? at : nextUpdatedAt(now, at);
-							}
-							writes.push(track(store.put(next)));
-							if (table === 'sets') mark('workouts', (record as WorkoutSet).workoutId);
-							else mark(table, record.id);
-							if (table === 'workouts' && prev && prev.deletedAt !== null) {
-								restoredWorkoutIds.push(record.id);
-							}
-						}
-					}
-
-					const removedWorkouts = new Map<string, number>();
-					const removedSetIds = new Set(removeCopy.sets);
-
-					for (const table of TABLES) {
-						const ids = removeCopy[table];
-						if (!ids?.length) continue;
-						const uniqueIds = [...new Set(ids)];
-						const store = tx.objectStore(table);
-						const previous = (await Promise.all(uniqueIds.map((id) => track(store.get(id))))) as (
-							| (Tables[Table] & Stamps)
-							| undefined
-						)[];
-
-						for (let i = 0; i < uniqueIds.length; i++) {
-							const id = uniqueIds[i];
-							const row = previous[i];
-							if (!id || !row || row.deletedAt !== null) continue;
-							const updatedAt = nextUpdatedAt(now, row.updatedAt);
-							const next = { ...row, updatedAt, deletedAt: updatedAt };
-							if (table === 'workouts') (next as Workout).namedAt = namedAt(row as Workout);
-							if (table === 'routines') {
-								(next as Routine).orderedAt = (row as Routine).orderedAt ?? row.updatedAt;
-								delete (next as Routine).agent;
-							}
-							writes.push(track(store.put(next)));
-							if (table === 'sets') mark('workouts', (row as WorkoutSet).workoutId);
-							else mark(table, id);
-							if (table === 'workouts') removedWorkouts.set(id, updatedAt);
-						}
-					}
-
-					if (restoredWorkoutIds.length > 0 || removedWorkouts.size > 0) {
-						const setsStore = tx.objectStore('sets');
-						const byWorkout = setsStore.index('byWorkout');
-						const restoreGroups = (await Promise.all(
-							restoredWorkoutIds.map((id) => track(byWorkout.getAll(id))),
-						)) as WorkoutSet[][];
-						for (const group of restoreGroups) {
-							for (const set of group) {
-								if (!set.withWorkout || savedSetIds.has(set.id) || removedSetIds.has(set.id)) {
-									continue;
-								}
-								const { withWorkout: _, ...rest } = set;
-								writes.push(track(setsStore.put({ ...rest, deletedAt: null })));
-							}
-						}
-
-						const removeEntries = [...removedWorkouts.entries()];
-						const removeGroups = (await Promise.all(
-							removeEntries.map(([id]) => track(byWorkout.getAll(id))),
-						)) as WorkoutSet[][];
-						for (let i = 0; i < removeEntries.length; i++) {
-							const deletedAt = removeEntries[i]?.[1] ?? now;
-							for (const set of removeGroups[i] ?? []) {
-								if (set.deletedAt !== null || removedSetIds.has(set.id)) continue;
-								removedSetIds.add(set.id);
-								writes.push(track(setsStore.put({ ...set, deletedAt, withWorkout: true })));
-							}
-						}
-					}
-
-					// The same time that writing or removing the workout above gives it.
-					const updatedAt = base && nextUpdatedAt(now, base.updatedAt);
-					const written =
-						putCopy.workouts?.some(({ id }) => id === base?.id) ||
-						removeCopy.workouts?.includes(base?.id ?? '');
-					if (base && updatedAt !== undefined && !written) {
-						const next = { ...base, updatedAt, namedAt: namedAt(base) };
-						writes.push(track(tx.objectStore('workouts').put(next)));
-						mark('workouts', base.id);
-					}
-
-					const outbox = tx.objectStore('outbox');
-					for (const [kind, id] of dirty.values()) {
-						writes.push(track(outbox.put({ kind, id, change: newId() })));
-					}
-
-					await Promise.all(writes);
-					await done;
-					return updatedAt;
-				},
+				(tx, done) => writeChanges(tx, done, putCopy, removeCopy, seen),
 			);
 			database.onSaved?.();
 			return result;
@@ -473,35 +291,13 @@ export async function openDatabase(
 		},
 
 		lastSets(exerciseId: string): Promise<WorkoutSet[]> {
-			// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 			return withTransaction(['sets', 'workouts'], 'readonly', undefined, async (tx) => {
-				const setsStore = tx.objectStore('sets');
-				const workoutsStore = tx.objectStore('workouts');
-				const range = IDBKeyRange.bound([exerciseId], [exerciseId, []]);
-				const checked = new Map<string, boolean>();
-				let targetWorkoutId: string | undefined;
-
-				let cursor = await setsStore.index('byExercise').openCursor(range, 'prev');
-				while (cursor) {
-					const row = cursor.value as WorkoutSet;
-					if (row.deletedAt === null && row.doneAt !== null) {
-						let eligible = checked.get(row.workoutId);
-						if (eligible === undefined) {
-							const workout = (await workoutsStore.get(row.workoutId)) as Workout | undefined;
-							eligible =
-								workout !== undefined && workout.deletedAt === null && workout.finishedAt !== OPEN;
-							checked.set(row.workoutId, eligible);
-						}
-						if (eligible) {
-							targetWorkoutId = row.workoutId;
-							break;
-						}
-					}
-					cursor = await cursor.continue();
-				}
-
-				if (!targetWorkoutId) return [];
-				const rows = (await setsStore.index('byWorkout').getAll(targetWorkoutId)) as WorkoutSet[];
+				const workoutId = await lastWorkoutWith(tx, exerciseId);
+				if (!workoutId) return [];
+				const rows = (await tx
+					.objectStore('sets')
+					.index('byWorkout')
+					.getAll(workoutId)) as WorkoutSet[];
 				return rows
 					.filter(
 						(row) => row.deletedAt === null && row.exerciseId === exerciseId && row.doneAt !== null,

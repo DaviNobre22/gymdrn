@@ -345,3 +345,54 @@ test('refuses dates it does not understand instead of guessing', () => {
 		expect(reason(hevyFile([row({ start_time: start })])), start).toBe('date');
 	}
 });
+
+test('refuses quotes and cells in the wrong place', () => {
+	const good = hevyFile([row()]);
+	expect(reason(`${good}\n"Push day"x${',"a"'.repeat(13)}`)).toBe('broken');
+	expect(reason(`${good}\nPush "day"${',"a"'.repeat(13)}`)).toBe('broken');
+	expect(reason(`${good}\n"one cell"`)).toBe('broken');
+	expect(reason(`${good},"one more"`)).toBe('broken');
+	// Cut inside the last cell, so no cell is missing.
+	const [header = '', line = ''] = good.split('\n');
+	expect(reason(`${header},"more"\n${line},"whole"`)).toBe('accepted');
+	expect(reason(`${header},"more"\n${line},"cut`)).toBe('broken');
+});
+
+test('refuses a number it does not understand in any column', () => {
+	for (const column of ['weight_kg', 'reps', 'duration_seconds', 'distance_km', 'rpe'] as const) {
+		expect(reason(hevyFile([row(), row({ [column]: '1,5x' })])), column).toBe('broken');
+		expect(reason(hevyFile([row(), row({ [column]: '-1' })])), column).toBe('broken');
+	}
+});
+
+test('refuses a file without one of the columns it needs, and accepts one without the others', () => {
+	const without = (column: string) => reason(hevyFile([row()]).replace(`"${column}"`, '"other"'));
+	for (const column of [
+		'title',
+		'start_time',
+		'end_time',
+		'exercise_title',
+		'set_type',
+		'weight_kg',
+		'reps',
+		'duration_seconds',
+	]) {
+		expect(without(column), column).toBe('not-hevy');
+	}
+	for (const column of [
+		'description',
+		'superset_id',
+		'exercise_notes',
+		'set_index',
+		'distance_km',
+		'rpe',
+	]) {
+		expect(without(column), column).toBe('accepted');
+	}
+});
+
+test('refuses an end it does not understand too', () => {
+	for (const end of ['9 Mar 2026, 09:60', '32 Mar 2026, 09:10', '']) {
+		expect(reason(hevyFile([row({ end_time: end })])), end).toBe('date');
+	}
+});

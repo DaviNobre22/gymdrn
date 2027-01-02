@@ -1,3 +1,4 @@
+import type { Kind } from '../db/types';
 import type { Exercise } from '../exercises/types';
 import type { HevyExercise } from './hevy';
 
@@ -71,70 +72,52 @@ function normalize(text: string): string {
 	return cleaned.split(' ').sort().join(' ');
 }
 
-function addCandidate(map: Map<string, Set<string>>, key: string, id: string): void {
-	let ids = map.get(key);
-	if (!ids) {
-		ids = new Set();
-		map.set(key, ids);
+function keyOf(kind: Kind, name: string): string | undefined {
+	const normalized = normalize(name);
+	return normalized ? `${kind}\0${normalized}` : undefined;
+}
+
+/** Exercise ids by what they measure and their name, in both languages. */
+function idsByKey(exercises: readonly Exercise[]): Map<string, Set<string>> {
+	const ids = new Map<string, Set<string>>();
+	for (const { id, kind, en, pt } of exercises) {
+		for (const key of [keyOf(kind, en), keyOf(kind, pt)]) {
+			if (key) ids.set(key, (ids.get(key) ?? new Set()).add(id));
+		}
 	}
-	ids.add(id);
+	return ids;
+}
+
+/** Never chooses between two. */
+function onlyOne(ids: Set<string> | undefined): string | undefined {
+	return ids?.size === 1 ? [...ids][0] : undefined;
 }
 
 /** Hevy name to exercise id. Names without a sure match are absent. */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: older than the rule, see #58
 export function matchExercises(
 	found: readonly HevyExercise[],
 	exercises: readonly Exercise[],
 ): Map<string, string> {
-	const customByKey = new Map<string, Set<string>>();
-	const libraryByKey = new Map<string, Set<string>>();
-	const libraryById = new Map<string, Exercise>();
+	const library = exercises.filter(({ custom }) => !custom);
+	const libraryById = new Map(library.map((exercise) => [exercise.id, exercise]));
+	const libraryByKey = idsByKey(library);
+	const ownByKey = idsByKey(exercises.filter(({ custom }) => custom));
 
-	for (const exercise of exercises) {
-		if (exercise.custom) {
-			const en = normalize(exercise.en);
-			if (en) addCandidate(customByKey, `${exercise.kind}\0${en}`, exercise.id);
-			const pt = normalize(exercise.pt);
-			if (pt) addCandidate(customByKey, `${exercise.kind}\0${pt}`, exercise.id);
-		} else {
-			libraryById.set(exercise.id, exercise);
-			const en = normalize(exercise.en);
-			if (en) addCandidate(libraryByKey, `${exercise.kind}\0${en}`, exercise.id);
-			const pt = normalize(exercise.pt);
-			if (pt) addCandidate(libraryByKey, `${exercise.kind}\0${pt}`, exercise.id);
-		}
-	}
+	const find = ({ name, kind }: HevyExercise): string | undefined => {
+		const key = keyOf(kind, name);
+		if (!key) return undefined;
+		const own = ownByKey.get(key);
+		if (own) return onlyOne(own);
+		const mapped = Object.hasOwn(HEVY_NAMES, name)
+			? libraryById.get(HEVY_NAMES[name] ?? '')
+			: undefined;
+		return mapped?.kind === kind ? mapped.id : onlyOne(libraryByKey.get(key));
+	};
 
 	const result = new Map<string, string>();
 	for (const item of found) {
-		const normalized = normalize(item.name);
-		if (!normalized) continue;
-		const key = `${item.kind}\0${normalized}`;
-
-		const customHits = customByKey.get(key);
-		if (customHits && customHits.size > 0) {
-			if (customHits.size === 1) {
-				const [id] = customHits;
-				if (id) result.set(item.name, id);
-			}
-			continue;
-		}
-
-		if (Object.hasOwn(HEVY_NAMES, item.name)) {
-			const mappedId = HEVY_NAMES[item.name];
-			const exercise = mappedId ? libraryById.get(mappedId) : undefined;
-			if (exercise && exercise.kind === item.kind) {
-				result.set(item.name, exercise.id);
-				continue;
-			}
-		}
-
-		const libraryHits = libraryByKey.get(key);
-		if (libraryHits && libraryHits.size === 1) {
-			const [id] = libraryHits;
-			if (id) result.set(item.name, id);
-		}
+		const id = find(item);
+		if (id) result.set(item.name, id);
 	}
-
 	return result;
 }

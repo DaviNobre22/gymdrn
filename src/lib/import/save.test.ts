@@ -127,6 +127,12 @@ test('sends what it added to the backup and tells the app once', async () => {
 	expect(saved).toHaveBeenCalledTimes(1);
 });
 
+test('an import asks the phone to flush to disk', async () => {
+	const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+	await saveImport(db, file(bench()), matches);
+	expect(spy).toHaveBeenCalledWith(expect.anything(), 'readwrite', { durability: 'strict' });
+});
+
 test('the same file again changes nothing at all', async () => {
 	const saved = vi.fn();
 	const export1 = file(bench(), sled());
@@ -608,6 +614,89 @@ test('saves nothing when one write fails', async () => {
 	expect((await everything()).flat()).toEqual([]);
 	expect(await outbox()).toEqual([]);
 	expect(saved).not.toHaveBeenCalled();
+});
+
+test('saves nothing, and says nothing was saved, whichever table refuses its write', async () => {
+	await saveImport(db, file(sled()), matches);
+	const [own] = await db.list('customExercises');
+	await db.save({}, { customExercises: [own?.id ?? ''] });
+	await clearOutbox();
+	const before = await everything();
+	const saved = vi.fn();
+	db.onSaved = saved;
+	const { put } = IDBObjectStore.prototype;
+	// Brings one own exercise back and makes another.
+	const newer = file(
+		sled(),
+		sled({ ...second }),
+		sled({ ...second, exercise_title: 'New' }),
+		bench({ ...second }),
+	);
+	for (const table of ['workouts', 'sets', 'customExercises', 'outbox']) {
+		const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+			this: IDBObjectStore,
+			...args: Parameters<IDBObjectStore['put']>
+		) {
+			if (this.name === table) throw new DOMException('full', 'QuotaExceededError');
+			return put.apply(this, args);
+		});
+		await expect(saveImport(db, newer, matches), table).rejects.toThrow('full');
+		spy.mockRestore();
+		expect(await everything(), table).toEqual(before);
+		expect(await outbox(), table).toEqual([]);
+	}
+	expect(saved).not.toHaveBeenCalled();
+	expect(await saveImport(db, newer, matches)).toEqual({ workouts: 1, sets: 3 });
+	expect(saved).toHaveBeenCalledTimes(1);
+});
+
+test('an import that fails after its last record was accepted is not reported as saved', async () => {
+	const { put } = IDBObjectStore.prototype;
+	vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+		this: IDBObjectStore,
+		...args: Parameters<IDBObjectStore['put']>
+	) {
+		const request = put.apply(this, args);
+		const entry = args[0] as { kind?: string };
+		if (this.name === 'outbox' && entry.kind === 'workouts') {
+			request.addEventListener('success', () => this.transaction.abort());
+		}
+		return request;
+	});
+	const saved = vi.fn();
+	db.onSaved = saved;
+	await expect(saveImport(db, file(bench()), matches)).rejects.toThrow();
+	vi.restoreAllMocks();
+	expect((await everything()).flat()).toEqual([]);
+	expect(saved).not.toHaveBeenCalled();
+});
+
+test('a look and an import both fail when the phone cannot be read, and change nothing', async () => {
+	await saveImport(db, file(bench(), sled()), matches);
+	const before = await everything();
+	const newer = file(bench(), sled(), sled({ ...second }));
+	const broken = () => {
+		throw new DOMException('cannot read', 'DataError');
+	};
+	const look = () => checkImport(db, newer);
+	const save = () => saveImport(db, newer, matches);
+	for (const [spy, read] of [
+		[vi.spyOn(IDBObjectStore.prototype, 'getAll'), look],
+		[vi.spyOn(IDBIndex.prototype, 'getAll'), look],
+		[vi.spyOn(IDBObjectStore.prototype, 'get'), look],
+		[vi.spyOn(IDBObjectStore.prototype, 'getKey'), save],
+		[vi.spyOn(IDBObjectStore.prototype, 'get'), save],
+	] as const) {
+		spy.mockImplementationOnce(broken);
+		await expect(read()).rejects.toThrow('cannot read');
+		spy.mockReset();
+	}
+	vi.restoreAllMocks();
+	db.close();
+	await expect(checkImport(db, newer)).rejects.toThrow();
+	await expect(saveImport(db, newer, matches)).rejects.toThrow();
+	db = await openDatabase(`import-${count}`);
+	expect(await everything()).toEqual(before);
 });
 
 test('remembers how an exercise was matched last time', async () => {
